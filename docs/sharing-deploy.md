@@ -515,14 +515,28 @@ Hosting service-agent binding.
    ```
 
 2. Dispatch **Rehearse hosting** on `main` with `with_rule` on only after Check has published the main tip.
-   The latest successful Check push on main must match the dispatched commit, have a successful
-   `publish-sites` job and still have an unexpired `site` artifact. The workflow checks all three.
+   The latest successful Check push must match the dispatched commit and have an unexpired
+   `site` artifact. Both `publish-sites` and its **Publish the app and the home page** step must
+   succeed, since a stale retry can skip publication. If Check for the main tip fails for an
+   unrelated reason, the gate fails closed by design. Wait for the next green Check or rerun it.
    Keep `SHOWCASE` off during rehearsal. With it on, page OPTIONS returns 204 and verification fails.
-3. If both sites publish and verification passes, record **none observed** for the missing
-   permission and role and go to step 5. If deployment fails, verify the denial before granting
-   anything. Match the run time, publisher identity, exact service and denied permission in
-   Cloud Audit Logs. Substitute the publisher account and the run's UTC time window below.
-   Keep the output private.
+3. With no verified denial, record **none observed** and grant nothing. If both sites publish
+   and verification passes, go to step 5. Otherwise keep the following evidence privately.
+
+   - If deployment fails, keep the exact blocking CLI error naming the permission and resource.
+     Confirm the run used the publisher identity. Ignore debug-only errors and optional list
+     denials that the CLI tolerates during backend discovery.
+   - If deployment succeeds but the `/d/**` probes fail, save each status and sanitized response
+     body. Check routing and `SHOWCASE` first. For an invocation denial, investigate the
+     unauthenticated caller and `run.routes.invoke` on `sruja-share`. A probe failure alone
+     cannot establish that the publisher lacked `run.services.get`. Stop and investigate
+     any unresolved failure before continuing.
+
+   Optional corroboration for `run.services.get` is available only if the project had
+   [Cloud Run Data Access logging](https://docs.cloud.google.com/run/docs/audit-logging)
+   enabled for `ADMIN_READ` at run time. This is off by default. The maintainer decides
+   whether to enable it after considering retention and cost. An empty result is inconclusive.
+   Substitute the publisher account and UTC run window and keep the output private.
 
    ```sh
    PUBLISHER='<publisher-service-account-email>'
@@ -534,16 +548,14 @@ Hosting service-agent binding.
      --format='json(timestamp,protoPayload.resourceName,protoPayload.authorizationInfo)'
    ```
 
-   An empty result is inconclusive. The CLI tolerates some list denials during optional backend
-   discovery. Ignore debug-only or optional failures. A sign-in rejection or a verification
-   mismatch also gives no reason to grant access.
 4. Proceed only if the blocking denial identifies `sruja-app-publisher` and denies
    `run.services.get` on `sruja-share` in `asia-south1` in this project. For any other denial
    or uncertainty, stop and reassess. With maintainer approval, create a new single-permission
    role and bind it only on that service.
 
    ```sh
-   ROLE_ID='<new-custom-role-id>'
+   PUBLISHER='<publisher-service-account-email>'
+   ROLE_ID='<newCustomRoleId>'
    gcloud iam roles create "$ROLE_ID" --project="$PROJECT_ID" \
      --title='Read Hosting rewrite target' --permissions=run.services.get --stage=GA &&
      gcloud run services add-iam-policy-binding sruja-share \
@@ -555,7 +567,9 @@ Hosting service-agent binding.
    [`roles/run.viewer`](https://docs.cloud.google.com/run/docs/reference/iam/roles),
    also exposes IAM policy, revision and tag information within scope. After propagation,
    rerun with the rule on. Record the confirmed permission and role names if granted.
-5. After a passing run, keep the same channel and commit. Turn `with_rule` off to prove removal,
+5. After a passing run, use the same channel. Every dispatch takes the current `main` tip.
+   If it moves between runs, establish a passing baseline on the new tip and restart the
+   off/on/repeat sequence. Turn `with_rule` off to prove removal,
    then on to prove reintroduction. Run once more with the rule still on and unchanged to prove
    the website can publish again with the rule present. Require both releases and verification
    to pass each time. Add the passing run link and the result above in a follow-up docs commit.
