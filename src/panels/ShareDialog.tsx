@@ -103,6 +103,8 @@ function ShareForm() {
       const holds = had && publicLinkCopyOf(had)
       // Share opens as the link was last sent. Publish goes to other people, so it never takes this choice from the link.
       const includeEvidence = holds === 'with-evidence' && !useUi.getState().publishing
+      // A signed-in person is the proof the service would otherwise ask Turnstile for: the check is a guest's to make.
+      const guest = firebaseAuth().current() === null
       maxBytes.current = asked.value.maxBytes
       // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
       const home = originOf(diagram.current)
@@ -118,11 +120,11 @@ function ShareForm() {
       setSheet(withAuth({
         restrictedEnabled: asked.value.restrictedLinks,
         personalEnabled: asked.value.personalTeams === true,
-        check: asked.value.turnstile ?? 'none',
+        check: guest ? (asked.value.turnstile ?? 'none') : 'none',
         link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: holds === 'out-of-date' } : null,
         tooLarge: useDiagrams.getState().toShare(includeEvidence).size > asked.value.maxBytes,
         doing: 'nothing',
-        ready: asked.value.turnstile === null,
+        ready: !guest || asked.value.turnstile === null,
         trouble: null,
         copying: 'idle',
         stopping: false,

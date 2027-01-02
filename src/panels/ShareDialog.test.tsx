@@ -36,8 +36,8 @@ const ID = 'abcdefghijklmnop'
 const DOMAIN = 'acme.example'
 const DIAGRAM = 'open-copy'
 const ORIGINAL = firebaseAuth()
-const { toShare, openTeamVersion } = useDiagrams.getState()
-const ACTIONS = { toShare, openTeamVersion }
+const { toShare, openTeamVersion, share } = useDiagrams.getState()
+const ACTIONS = { toShare, openTeamVersion, share }
 const MODEL = { ...emptyModel(), nodes: [{ id: 'core', name: 'Orders', type: 'service', props: {} }] }
 const SHARE = { title: 'Orders', days: 90 as const, note: '', summary: '', lastSeen: null, diagram: MODEL }
 
@@ -518,6 +518,42 @@ it('offers a link that was made after Share closed and could not be kept', async
   message!.action!.run()
   useUi.getState().dismissToast(message!.id)
   await vi.waitFor(() => expect(useUi.getState().toasts).toMatchObject([{ stays: true, detail: 'https://sruja.test/#s=made', message: expect.stringContaining('copy it yourself') }]))
+})
+
+/** Wires the fake service with both Turnstile keys, so its `/config` answers with a site key. */
+const checkedService = () => {
+  const checked = fakeTeamService(Date.now, false, { TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' })
+  shareFetchIs(checked.request)
+  return checked
+}
+
+it('asks a guest for the check before a first link', async () => {
+  checkedService()
+  signIn(null)
+  useUi.setState({ sharing: true })
+  await see('share__check')
+  expect(panel.button('Make a link').disabled).toBe(true)
+})
+
+it('asks a signed-in person for no check and makes the link at once', async () => {
+  const checked = checkedService()
+  checked.signUp('ana', DOMAIN)
+  signIn('ana')
+  useUi.setState({ sharing: true })
+  await vi.waitFor(() => {
+    draw()
+    expect(panel.button('Make a link').disabled).toBe(false)
+  })
+  expect(draw()).not.toContain('share__check')
+  let bearer: string | null = null
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'PUT') bearer = new Request(input, init).headers.get('Authorization')
+    return checked.request(input, init)
+  })
+  click('Make a link')
+  // The made link's own field stands beside the copy's: the input is there only once a link was made.
+  await see('id="share-link"')
+  expect(bearer).toBe('Bearer ana')
 })
 
 /** Opens Publish on version 1 and publishes after someone else has published version 2. */
