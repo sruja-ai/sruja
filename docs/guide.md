@@ -6,7 +6,7 @@ What the app can do, how sharing works and how to set up Google Drive. New here?
 
 The [first review guide](first-review.md) walks through a first review. These steps show the shortest path from an empty canvas to a useful finding.
 
-1. **Start with a sample or your system.** On an empty canvas, choose **Orders example** or **Import existing system**. To browse other examples, open **Sruja — Library → Examples**. To draw from scratch, choose **Add a block**.
+1. **Start with a sample or your system.** On an empty canvas, choose **Open an example** or **Import existing system**. To browse other examples, open **Sruja — Library → Examples**. To draw from scratch, choose **Add a block**.
 2. **Draw the flow.** Add a block from the canvas catalogue or start typing on the canvas. Drag from a block’s connection dot to another block, or press `Shift+L` and choose both blocks with the keyboard. Click a block or connection to edit its properties.
 3. **Review the questions.** Choose **Review**, open a question, then read **Why this question** before changing a property. The explanation gives the reason, a suggestion and plain meanings of technical terms. Use **Start here** for the first three priority questions, or **All questions** for the full list.
 4. **Keep a copy.** Changes save in this browser. Use **More → Download** for a portable file, or save to Google Drive when it is configured. See [Everything you can do](#everything-you-can-do) for import, sharing and recovery details.
@@ -23,16 +23,16 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 - **Describe a connection:** Select it and choose under **What it does** whether it calls, sends, takes, reads, writes, streams, uses, depends on or implements. The sentence under **Joins** explains the arrow and appears on the line unless you label it. **Protocol** describes how it is carried. Dashed means the sender does not wait; dotted means **Unspecified**. Dependencies and implementations have no timeout or protocol because nothing travels on them. Narrow gaps wrap the label or place it over the blocks.
 - **Set retry and timeout behavior:** Select a connection and set **Retries** to the number of extra attempts, and **Timeout** to how long a call waits. Mark a call safe to repeat only when repeating it cannot cause a second effect. See [the retry walkthrough](retry-walkthrough.md).
 - **Draw common system parts:** Use **Add a block → Browse categories** for people, scheduled work and file stores. **Likely next** suggests connected blocks and explains each suggestion.
-- **Rename or annotate:** Select a block to rename it or add a note. Drag its lower-right corner to resize it.
-- **Select and arrange:** Shift-click blocks or press `Shift+B` and drag a box. `Ctrl/Cmd+A` selects everything. Choose **Align left** or **Align top** from the right-click menu, or spread/order/lock/copy from the selection bar. Choose **Group** to group blocks; drag a block into or out of a group. Select a group and press `Ctrl/Cmd+G` or choose **Ungroup** to remove the group while keeping its contents. Set its Kind to Region, Zone, Project, Network, Team or Group.
-- **Show layers:** Use **More** for stage bands, layer highlighting and the mini-map. **Layers** offers one-click layers from an enabled pack when the diagram does not have them yet.
-- **Inspect connections:** Select a block and use its connection indicators to see what it connects to. Use **More → Find overlaps** to locate blocks drawn over one another.
-- **Move around the canvas:** Drag the background to pan. Use the zoom controls, or choose **Fit all** to bring the full diagram into view.
+- **Rename or annotate:** Select a block and press `F2` to rename it, or add a note. Drag any edge or corner to resize it.
+- **Select and arrange:** Shift-click blocks or press `Shift+B` and drag a box. `Ctrl/Cmd+A` selects everything. Choose **Align left** or **Align top** from the right-click menu, or right-click for order, lock and copy actions. Choose **Group** to group blocks; drag a block into or out of a group. Select a group and press `Ctrl/Cmd+Shift+G` or choose **Ungroup** to remove the group while keeping its contents. Set its Kind to Region, Zone, Project, Network, Team or Group.
+- **Show layers:** In **Diagram settings → Layers**, use the eye control to highlight a layer. Use **More** to show or hide layer bands and the mini-map. **Layers** offers one-click layers from an enabled pack when the diagram does not have them yet.
+- **Inspect connections:** Select a block and use its connection indicators to see what it connects to. If blocks overlap, the status bar reports the count; open **Review** and choose **Move apart**.
+- **Move around the canvas:** Press `Shift+H` for the hand tool, then drag the canvas to pan. Press `1` or choose **Fit all** to fit the diagram; `Shift+M` opens or hides the system map.
 - **Undo or delete:** Undo and redo with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` (or `Ctrl/Cmd+Y`). Select an item and press Delete or Backspace to remove it.
 
 ### Review and decide
 
-- **Answer a question:** Open **Review**, select a card and inspect its affected blocks or connections. Read **Why this question** for the reason, suggestion and technical terms before editing.
+- **Answer a question:** Open **Review**, select a card and inspect its affected blocks or connections. Read **Why this question** for the reason, suggestion and technical terms before editing. **Answer** records a comment for that question; it does not change the design.
 - **Find blocking checks:** In **This diagram**, use **Show CI blockers** for proven violations or **Show unverified checks** for assumptions that need confirmation. Press the same control again to move to the next matching card. Each list remembers its position. Answering or putting a question aside does not remove a check; confirming an assumption can clear it or reveal a violation.
 - **Set a question aside:** Use the card’s × to put the whole question aside, or the × by a block to put aside only that item. **Show N put aside** at the end of the list brings them back.
 - **Review a proposed change:** Use **Changes → Proposed change** to preview an agent handoff, another diagram or a deployed file. Check how many questions it settles and blockers it adds or worsens; accept or reject each item. [Review a proposed change](#review-a-proposed-change) covers the details.
@@ -43,6 +43,8 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 - **Mark a diagram checked:** In the inspector with nothing selected, choose **Mark as checked** to record who checked it and when.
 - **Find diagram tools:** Choose **All changes** in Overview or **Changes** on the canvas. **Plan and assess** contains target plans, code checks and maturity; **Compare and apply** contains proposals, design comparisons and deployed files; **History** opens diagram versions. For paired drawings, use **Current vs target → Plan history**.
 - **Check a drawing against code:** For a personal drawing, open **Changes → Check against code**, select up to ten items and copy the reviewed prompt to a coding agent with the intended repository revision. Paste its JSON reply to inspect citations. Agent findings do not confirm diagram facts. For team diagrams, use an [approved MCP connection](remote-mcp.md).
+- **Copy context for an agent:** On a block, scenario or review question, choose **Copy context for an agent** and check the copied names, decisions and owners before sharing.
+- **Count review questions:** Open **What the review has asked, counted** at the foot of Review to see counts for diagrams kept in this browser. **Download the counts as a JSON file** to share them yourself; the counts are not sent anywhere.
 - **Find the next risk:** Open **Overview**. **Review now** opens the highest-priority open question; **All questions** opens the full system review. Counts and tools under **Open diagram** cover only the current drawing.
 
 ### Find and organize diagrams
