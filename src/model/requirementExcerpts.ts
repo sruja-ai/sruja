@@ -39,17 +39,33 @@ export function cleanRequirementExcerpts(raw: unknown, warnings: string[] = []):
       problems.push('an entry without an id or a text')
       continue
     }
+    // A value that only carried surrounding spaces is rewritten, not dropped: the rewrite is said, like every other.
+    const said = (field: string, value: unknown, cleaned: string | undefined): void => {
+      if (cleaned !== undefined && typeof value === 'string' && value !== cleaned) warnings.push(`requirements "${id}": the ${field} is kept without its surrounding spaces`)
+    }
+    said('id', source.id, id)
+    said('text', source.text, text)
     for (const key of Object.keys(source)) {
       if (!KNOWN_ENTRY_KEYS.includes(key)) problems.push(`the field "${key}" of the entry "${id}"`)
     }
     if (!Array.isArray(source.targets)) warnings.push(`requirements "${id}": targets is not a list, so it is read as naming no block`)
     const targets = Array.isArray(source.targets)
-      ? source.targets.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
+      ? source.targets.filter((entry) => {
+          if (typeof entry !== 'string') warnings.push(`requirements "${id}": a target that is not a name, so it is left out`)
+          else if (entry.trim() === '') warnings.push(`requirements "${id}": an empty target, so it is left out`)
+          return typeof entry === 'string' && entry.trim() !== ''
+        })
       : []
     const excerpt: RequirementExcerpt = { id, text, targets }
     const sourceUrl = clean(source.sourceUrl)
+    said('sourceUrl', source.sourceUrl, sourceUrl)
+    if (source.sourceUrl !== undefined && sourceUrl === undefined) warnings.push(`requirements "${id}": the sourceUrl is not an address, so it is left out`)
     const sourceLabel = clean(source.sourceLabel)
+    said('sourceLabel', source.sourceLabel, sourceLabel)
+    if (source.sourceLabel !== undefined && sourceLabel === undefined) warnings.push(`requirements "${id}": the sourceLabel is not text, so it is left out`)
     const copiedAt = clean(source.copiedAt)
+    said('copiedAt', source.copiedAt, copiedAt)
+    if (source.copiedAt !== undefined && copiedAt === undefined) warnings.push(`requirements "${id}": the copiedAt is not text, so it is left out`)
     if (sourceUrl !== undefined) excerpt.sourceUrl = sourceUrl
     if (sourceLabel !== undefined) excerpt.sourceLabel = sourceLabel
     if (copiedAt !== undefined) excerpt.copiedAt = copiedAt

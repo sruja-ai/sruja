@@ -149,6 +149,8 @@ export const esMessages: Record<MessageKey, string> = {
   'context.requirement.copied': 'copiado el {date}',
   'context.requirement.noRevision': 'revisión no registrada',
   'context.requirement.newTab': '(se abre en una pestaña nueva)',
+  'excerpts.heading': 'Requisitos',
+  'excerpts.prototype': 'Prototipo: requisitos copiados de un documento guardado en otro lugar. La fuente sigue siendo la autoridad.',
   'context.settled.decisions': 'Decisiones',
   'context.settled.putAside': 'Apartado con un motivo',
   'context.putAside.noReason': 'No se muestra aquí un motivo.',

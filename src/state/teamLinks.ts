@@ -23,6 +23,9 @@ export const ORIGIN_MADE_KEY = 'sruja:originMadeAt'
 /** Where the record of each team link's last publish from this browser is kept. */
 export const TEAM_LINKS_KEY = 'sruja:teamLinks'
 
+/** Where this browser remembers diagrams that arrived through an ordinary share link, so what a link leaves out can be said where the copy is read. */
+export const LINK_ORIGINS_KEY = 'sruja:linkOrigins'
+
 const linkListeners = new Set<() => void>()
 let linkRevision = 0
 
@@ -202,6 +205,21 @@ function write(key: string, storage: StorageLike, book: Record<string, unknown>)
 function wholeOrigin(value: Record<string, unknown>): Origin | null {
   if (!(isText(value.share) && SHARE_ID.test(value.share) && isNumber(value.version) && Number.isInteger(value.version) && value.version >= 1)) return null
   return { share: value.share, version: value.version }
+}
+
+/** Remembers that a diagram arrived through an ordinary share link. A team link keeps an Origin instead; the two are never mixed. */
+export function setLinkOrigin(diagramId: string, storage: StorageLike = pageStorage()): void {
+  write(LINK_ORIGINS_KEY, storage, { ...read(LINK_ORIGINS_KEY, storage, wholeLinkOrigin), [diagramId]: { at: new Date().toISOString() } })
+}
+
+/** Whether a diagram arrived through an ordinary share link, as far as this browser knows. */
+export function linkOriginOf(diagramId: string, storage: StorageLike = pageStorage()): boolean {
+  return read(LINK_ORIGINS_KEY, storage, wholeLinkOrigin)[diagramId] !== undefined
+}
+
+/** What is kept of an ordinary link origin as one, or null where it is not. */
+function wholeLinkOrigin(value: Record<string, unknown>): { at: string } | null {
+  return isText(value.at) ? { at: value.at } : null
 }
 
 function clearBinding(diagramId: string, storage: StorageLike): void {

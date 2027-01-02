@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { Translate } from '../i18n/catalog.ts'
 import { useT } from '../i18n/useT.ts'
 import { safeHref } from '../model/about.ts'
@@ -8,6 +9,7 @@ import type { BriefingDecision } from '../model/reviewBriefing.ts'
 import { mergeFindings, presentationKey } from '../rules/engine.ts'
 import { previewJourney } from '../state/diagramNav.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { linkOriginOf } from '../state/teamLinks.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -102,10 +104,10 @@ export function ReviewContext() {
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
   const openId = useDiagrams((state) => state.id)
-  // A diagram on a team link — the copy a link brought here, or the one published through it — came from a share.
-  // Sharing today leaves the requirement excerpts in the source file; a copy from an older share can still carry them.
-  const fromShare = openId !== '' && teamOriginOf(openId) !== null
-  const briefing = reviewBriefingOf(model, packs)
+  // A diagram that arrived through a link — a team link's copy or the one published through it, or an ordinary share
+  // link's import — carries only what sharing kept: the requirement excerpts stay in the source file.
+  const fromShare = openId !== '' && (teamOriginOf(openId) !== null || linkOriginOf(openId))
+  const briefing = useMemo(() => reviewBriefingOf(model, packs), [model, packs])
   const openQuestions = mergeFindings(findings).toSorted(
     (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
   )

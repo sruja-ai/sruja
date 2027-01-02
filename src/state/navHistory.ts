@@ -132,7 +132,7 @@ export function restoreJourney(
   return true
 }
 
-const TABS: readonly Tab[] = ['changes', 'review', 'properties', 'challenge', 'flows']
+const TABS: readonly Tab[] = ['changes', 'review', 'properties', 'challenge', 'flows', 'context']
 
 function tabOf(value: unknown): Tab | undefined {
   return TABS.find((tab) => tab === value)

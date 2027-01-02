@@ -147,6 +147,8 @@ export const enMessages = {
   'context.requirement.copied': 'copied {date}',
   'context.requirement.noRevision': 'revision not recorded',
   'context.requirement.newTab': '(opens in a new tab)',
+  'excerpts.heading': 'Requirements',
+  'excerpts.prototype': 'Prototype: requirements copied from a document kept elsewhere. The source stays authoritative.',
   'context.settled.decisions': 'Decisions',
   'context.settled.putAside': 'Put aside with a reason',
   'context.putAside.noReason': 'No reason shown here.',

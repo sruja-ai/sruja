@@ -10,6 +10,7 @@ import { treeProblems } from '../io/systems.ts'
 import { fakeShareService } from '../testing/shareService.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import type { ShareOutcome } from './diagrams.ts'
+import { linkOriginOf, originOf } from './teamLinks.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
@@ -114,6 +115,19 @@ describe('making a link to the open diagram', () => {
     expect(useDiagram.getState().model.edges.map((e) => e.id)).toEqual(['e1'])
     expect(now().listing).toHaveLength(1)
     expect(lastToast()).toMatchObject({ tone: 'success', message: 'Opened "Orders" from a shared link: 2 blocks, 1 connection.' })
+  })
+
+  it('remembers that the copy came through a link, but never as a team link', async () => {
+    await openOrders()
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+
+    // What a link leaves out is said where the copy is read, and team-link places stay out of its reach.
+    expect(linkOriginOf(now().id, storage)).toBe(true)
+    expect(linkOriginOf('another-diagram', storage)).toBe(false)
+    expect(originOf(now().id, storage)).toBeNull()
   })
 
   it("takes the link out of the page's address once its diagram is open", async () => {

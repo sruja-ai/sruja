@@ -14,6 +14,11 @@ describe('the browser history of diagrams', () => {
     expect(entryOf({ id: '', trail: [] })).toBeNull()
   })
 
+  it('keeps the Context tab in an entry, and drops a tab it does not know', () => {
+    expect(entryOf({ id: 'd1', trail: [], pick: null, tab: 'context', panelOpen: true })).toEqual({ id: 'd1', trail: [], pick: null, tab: 'context', panelOpen: true })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, tab: 'no-such-tab' })).toEqual({ id: 'd1', trail: [], pick: null })
+  })
+
   it('reads the system an entry names, and an entry from before the systems change as it is', () => {
     expect(entryOf({ id: 'd1', trail: [], pick: null, systemId: 's1' })).toEqual({ id: 'd1', trail: [], pick: null, systemId: 's1' })
     // What an entry wrote is what comes back out: nothing made up along the way.

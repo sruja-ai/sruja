@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installCatalog } from '../i18n/catalog.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { esMessages } from '../i18n/messages.es.ts'
+import { linkOriginOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
@@ -14,6 +15,7 @@ import { ReviewContext } from './ReviewContext.tsx'
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('../state/teamOrigin.ts', () => ({ teamOriginOf: vi.fn(() => null) }))
+vi.mock('../state/teamLinks.ts', () => ({ linkOriginOf: vi.fn(() => false) }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...panelReactHooks(() => panel.slots(), { callback: true }),
@@ -34,6 +36,7 @@ function draw(over: Partial<Model> = {}) {
 beforeEach(async () => {
   panel.reset()
   vi.mocked(teamOriginOf).mockReturnValue(null)
+  vi.mocked(linkOriginOf).mockReturnValue(false)
   const { useDiagrams } = await import('../state/diagrams.ts')
   useDiagrams.setState({ id: '' })
 })
@@ -63,6 +66,19 @@ describe('the review context briefing', () => {
     const carried = draw({ requirements: [{ id: 'r1', text: 'Audit every change.', targets: ['svc1'] }] })
     expect(carried).toContain('A link can share this diagram without its requirement excerpts')
     expect(carried).toContain('Audit every change.')
+  })
+
+  it('says the same where the copy came through an ordinary share link, and stays quiet for a diagram that did not', async () => {
+    const { useDiagrams } = await import('../state/diagrams.ts')
+    useDiagrams.setState({ id: 'd1' })
+    vi.mocked(linkOriginOf).mockReturnValue(true)
+    const bare = draw({ nodes: [] })
+    expect(bare).toContain('A link can share this diagram without its requirement excerpts')
+    expect(bare).not.toContain('No requirements recorded yet.')
+    // A diagram this browser did not receive through a link says plainly what it holds.
+    vi.mocked(linkOriginOf).mockReturnValue(false)
+    vi.mocked(teamOriginOf).mockReturnValue(null)
+    expect(draw({ nodes: [] })).toContain('No requirements recorded yet.')
   })
 
   it('shows an accepted decision with what it is about, and keeps a superseded one beneath it', () => {
