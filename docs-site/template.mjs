@@ -137,13 +137,13 @@ function renderSearchDialog() {
 export function renderDocsPage({ page, contentHtml, headings }) {
   const path = pageUrlPath(page.slug)
   const canonicalUrl = `${SITE_ORIGIN}${path}`
+  // Keep existing bookmarks working when a guide gets a clearer title.
+  const previousTitle = page.previousTitleId ? ` id="${escapeHtml(page.previousTitleId)}"` : ''
   const fullTitle = `${page.title} | Sruja`
   const safeTitle = escapeHtml(fullTitle)
   const safeDesc = escapeHtml(page.description)
   const safeCanonical = escapeHtml(canonicalUrl)
   const editUrl = `${REPO_BLOB_BASE}${page.source}`
-  // Keep existing bookmarks working when a guide gets a clearer title.
-  const previousTitle = page.previousTitleId ? ` id="${escapeHtml(page.previousTitleId)}"` : ''
   const isLanding = page.slug === ''
   const breadcrumb = isLanding
     ? `<span>Docs</span>`
