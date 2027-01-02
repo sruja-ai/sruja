@@ -160,6 +160,9 @@ function runChild(request: CardRequest, options: Resolved, signal?: AbortSignal)
   })
 }
 
+/** A preview as the caller gets it: the PNG, and the most memory the child that drew it held. */
+export type DrawnPreview = { png: Buffer; peakRssBytes: number }
+
 /**
  * A drawer for one instance. `draw` runs the worker for a card request and always answers with a picture.
  * `preview` runs it for a Slack preview on the same line, so cards and previews never run two children at
@@ -167,7 +170,7 @@ function runChild(request: CardRequest, options: Resolved, signal?: AbortSignal)
  */
 export type CardDrawer = {
   draw(request: CardDrawing, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard>
-  preview(diagramJson: string, callOptions?: { signal?: AbortSignal; animated?: boolean }): Promise<Buffer | undefined>
+  preview(diagramJson: string, callOptions?: { signal?: AbortSignal; animated?: boolean }): Promise<DrawnPreview | undefined>
 }
 
 // Bun accepts --max-old-space-size but does not enforce the V8 limit. Resolve Node
@@ -258,7 +261,7 @@ export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
       try {
         // Not held to a card's picture size cap: a preview keeps the size it had before the worker drew it.
         const drawn = await runChild({ kind: 'slack-preview', diagramJson, animated: callOptions?.animated === true }, resolved, signal)
-        return drawn.ok && drawn.png.byteLength > 0 ? drawn.png : undefined
+        return drawn.ok && drawn.png.byteLength > 0 ? { png: drawn.png, peakRssBytes: drawn.peakRssBytes } : undefined
       } finally {
         releaseSlot()
       }

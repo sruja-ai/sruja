@@ -347,13 +347,12 @@ without measuring traffic. The 3D link opens the same authenticated version. Tes
 The service [requests a single-use upload URL](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/),
 posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
-Each process allows two previews in flight. A preview renders in the service process, outside the card
-worker's heap limit, so the two share one container, and the memory a preview leaves behind shows only
-after many of them. Before enabling, measure the deployed image under the production container limit,
-after the service has already rendered many previews and while one card draw and two previews run
-together. Enable only if the whole container stays below the limit with about 30 MiB to spare, the
-headroom the card measurement is held to, with no restart. Otherwise move the preview into the isolated
-worker first.
+Each process allows two previews in flight. A preview is drawn in the same worker child as a card, under
+the same time and memory limits, so the service never carries the rasteriser, and a preview that runs out of
+either becomes a link-only card. The largest picture the exporter accepts needs more memory than a card
+does, so before enabling, measure it in the deployed image as for a card below, with the
+`slack preview: largest` case beside a card draw. Enable only if the whole container stays below the limit
+with about 30 MiB to spare, the headroom the card measurement is held to, with no restart.
 A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
@@ -496,15 +495,15 @@ The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licenc
 checksums (`sha256.txt`) alongside the service, along with the shared modules under `src/model`,
 `src/packs`, `src/rules`, `src/canvas/bandLabels.ts` and the listed `src/io/` files. No network
 calls, system fonts or files outside the image are used when drawing a card. The rasteriser
-(`@resvg/resvg-js`) is never loaded when the HTTP service starts: a card loads it inside the
-short-lived worker child process (`server/src/card/worker.ts`), and an opt-in Slack preview loads
-it lazily in the service itself (`server/src/slackPreview.ts`) from the first preview on.
-The service runs on Bun. The isolated renderer uses Node 26 so V8 enforces its per-process heap
-limit. The image smoke test draws a stock card and renders a Slack preview under the same 256 MiB
-container limit.
+(`@resvg/resvg-js`) is loaded only inside the short-lived worker child process
+(`server/src/card/worker.ts`), for a card and for an opt-in Slack preview alike: never when the HTTP
+service starts, and never in the service itself. The service runs on Bun. The isolated renderer uses
+Node 26 so V8 enforces its per-process heap limit. The image smoke test draws a stock card and a Slack
+preview through the same drawer under the 256 MiB container limit.
 
 `server/src/card/measure.ts` is left out of the image. To re-measure time and peak RSS inside the
-built container at the service's 256 MiB limit:
+built container at the service's 256 MiB limit, for every card case and for the
+`slack preview: largest` case alike:
 
 ```sh
 docker build -f server/Dockerfile -t sruja-share-card .

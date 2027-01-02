@@ -10,10 +10,10 @@ import { publicDiagramSvg, stockCardSvg } from './svg.ts'
 import { cleanAuthorName } from '../showcaseText.ts'
 
 /*
- * The child that draws a card: one request in, one answer out. The service itself never carries the
- * rasteriser at start: a card loads it here, in a process of its own, and the opt-in Slack preview
- * is the one other place, loaded lazily from the first preview on. A refusal names only what the
- * format's own reader names, so nothing from a file reaches a log through it.
+ * The child that draws: one request in, one answer out. This is the only place the rasteriser is loaded, so
+ * the service itself never carries it: a card loads it here, in a process of its own, and so does an opt-in
+ * Slack preview, from the first preview on. A refusal names only what the format's own reader names, so
+ * nothing from a file reaches a log through it.
  */
 
 /** An opt-in Slack preview: the stored diagram of a pinned version, drawn as its entry picture. With `animated`, one GIF of its entry picture in motion. */

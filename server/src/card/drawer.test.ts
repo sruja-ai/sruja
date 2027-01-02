@@ -241,8 +241,9 @@ function garbageWorker(): string {
 }
 
 it('draws a Slack preview in the real worker, with no picture but the preview', async () => {
-  const png = await cardDrawer().preview(JSON.stringify(previewModel))
-  expect(png && createHash('sha256').update(png).digest('hex')).toBe('8bcce2a0e03fe96712b6fa85b18af4ee4fd29814b9b56efbe19c574266205951')
+  const drawn = await cardDrawer().preview(JSON.stringify(previewModel))
+  expect(drawn && createHash('sha256').update(drawn.png).digest('hex')).toBe('8bcce2a0e03fe96712b6fa85b18af4ee4fd29814b9b56efbe19c574266205951')
+  expect(drawn?.peakRssBytes).toBeGreaterThan(0)
 })
 
 it('draws a Slack preview in one child and starts no stock child for it', async () => {
@@ -270,8 +271,9 @@ it('answers a preview nothing at once when the line is full', async () => {
 it('does not hold a preview to the picture size cap a card is held to', async () => {
   // A card over the cap falls back to stock and then to the bare picture; a preview has no fallback and no card cap.
   expect((await cardDrawer({ maxPngBytes: 10 }).draw(request())).drawn).toBe('bare')
-  const png = await cardDrawer({ maxPngBytes: 10 }).preview(JSON.stringify(previewModel))
-  expect(png?.length).toBe(17312)
+  const drawn = await cardDrawer({ maxPngBytes: 10 }).preview(JSON.stringify(previewModel))
+  expect(drawn?.png.length).toBe(17312)
+  expect(drawn?.peakRssBytes).toBeGreaterThan(0)
 })
 
 it('reads a preview request as large as the largest diagram, full of quotes', async () => {
@@ -280,8 +282,9 @@ it('reads a preview request as large as the largest diagram, full of quotes', as
   // exporter leaves notes out, so the picture is the small one.
   const json = JSON.stringify({ ...previewModel, nodes: previewModel.nodes.map((one, at) => (at === 0 ? { ...one, notes: '"'.repeat(255 * 1024) } : one)) })
   expect(json.length).toBeLessThanOrEqual(512 * 1024)
-  const png = await cardDrawer().preview(json)
-  expect(png && createHash('sha256').update(png).digest('hex')).toBe('8bcce2a0e03fe96712b6fa85b18af4ee4fd29814b9b56efbe19c574266205951')
+  const drawn = await cardDrawer().preview(json)
+  expect(drawn && createHash('sha256').update(drawn.png).digest('hex')).toBe('8bcce2a0e03fe96712b6fa85b18af4ee4fd29814b9b56efbe19c574266205951')
+  expect(drawn?.peakRssBytes).toBeGreaterThan(0)
 })
 
 it('runs a card and a preview one after the other, never two children at once', async () => {

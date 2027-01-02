@@ -10,7 +10,7 @@ export async function uploadPreview(json: string, upload: (png: Uint8Array) => P
   try {
     // The picture (and the animated GIF) is drawn in the worker, never here, so the service never carries the rasteriser.
     const drawn = await (call.drawer ?? await theDrawer()).preview(json, { animated: call.animated === true })
-    if (drawn) return await upload(drawn)
+    if (drawn) return await upload(drawn.png)
   } finally {
     active--
   }

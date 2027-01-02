@@ -5,7 +5,7 @@ import { previewPicture } from './slackDrawing.ts'
 import { uploadPreview } from './slackPreview.ts'
 
 const previewSvg = (json: string) => previewPicture(json)?.svg
-const fakeDrawer = (answer: Buffer | undefined, calls: string[]): CardDrawer => ({ draw: async () => { throw new Error('not for a preview') }, preview: async json => { calls.push(json); return answer } })
+const fakeDrawer = (answer: Buffer | undefined, calls: string[]): CardDrawer => ({ draw: async () => { throw new Error('not for a preview') }, preview: async json => { calls.push(json); return answer ? { png: answer, peakRssBytes: 1 } : undefined } })
 
 it('renders only the entry diagram and escapes block names', () => {
   const json = JSON.stringify({ diagrams: [{ model: previewModel }, { model: { ...previewModel, nodes: [{ id: 'api', type: 'service', name: 'other' }] } }] })
@@ -42,7 +42,7 @@ it('bounds simultaneous previews in flight and releases capacity after an error'
   let release!: () => void
   const gate = new Promise<void>((setFree) => { release = setFree })
   const slow = fakeDrawer(Buffer.from('png'), [])
-  slow.preview = async () => { await gate; return Buffer.from('png') }
+  slow.preview = async () => { await gate; return { png: Buffer.from('png'), peakRssBytes: 1 } }
   const busy = Array.from({ length: 2 }, () => uploadPreview(json, async () => { throw new Error('offline') }, { drawer: slow }))
   // Two are in flight: a third is refused at once, without queueing private data.
   expect(await uploadPreview(json, async () => 'FNEW', { drawer: slow })).toBeUndefined()

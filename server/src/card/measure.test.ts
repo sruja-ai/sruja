@@ -8,11 +8,11 @@ import { drawableText } from './fonts.ts'
 import { measuredLines, preparedRequests } from './measure.ts'
 import { cardPacks } from './packs.ts'
 import { publicDiagramSvg } from './svg.ts'
-import type { CardDrawing } from './worker.ts'
+import { isSlackPreview, type CardDrawing, type CardRequest } from './worker.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
 
-type Line = { name: string; request: CardDrawing }
+type Line = { name: string; request: CardRequest }
 const prepared = (): Line[] => preparedRequests(ROOT).map((line) => JSON.parse(line) as Line)
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
 
@@ -21,16 +21,16 @@ it('prepares a request for each bundled example, each limit of the copy and each
   const names = lines.map((line) => line.name)
   expect(names).toContain('example: order-saga')
   expect(names).toEqual(expect.arrayContaining(['limit: 200 blocks', 'limit: 300 connections', 'limit: position 100000', 'limit: bytes', 'limit: names 120', 'limit: layers and groups', 'label: latin', 'label: wide', 'stock']))
-  for (const { name, request } of lines) if (!request.stock) expect(readPublicDiagram(request.diagram, cardPacks), name).toMatchObject({ ok: true })
+  for (const { name, request } of lines) if (!isSlackPreview(request) && !request.stock) expect(readPublicDiagram(request.diagram, cardPacks), name).toMatchObject({ ok: true })
 })
 
 it('builds a copy close to the byte limit, and one at the position limit', () => {
   const bytes = prepared().find((line) => line.name === 'limit: bytes')!
-  const size = publicBytes(JSON.stringify(bytes.request.diagram))
+  const size = publicBytes(JSON.stringify((bytes.request as CardDrawing).diagram))
   expect(size).toBeGreaterThan(200_000)
   expect(size).toBeLessThanOrEqual(262_144)
   const far = prepared().find((line) => line.name === 'limit: position 100000')!
-  const xs = (far.request.diagram as { nodes: { layout: { x: number } }[] }).nodes.map((node) => node.layout.x)
+  const xs = ((far.request as CardDrawing).diagram as { nodes: { layout: { x: number } }[] }).nodes.map((node) => node.layout.x)
   expect(Math.max(...xs.map(Math.abs))).toBe(100_000)
 })
 
@@ -43,6 +43,7 @@ it('shows the title, and the name of every block that has room, for each bundled
   const examples = prepared().filter((line) => line.name.startsWith('example: '))
   expect(examples.length).toBeGreaterThan(10)
   for (const { name, request } of examples) {
+    if (isSlackPreview(request)) continue
     const diagram = readPublicDiagram(request.diagram, cardPacks)
     if (!diagram.ok) throw new Error(name)
     const card = publicDiagramSvg(diagram.diagram, { author: '', frame: true })
@@ -60,10 +61,12 @@ it('shows the title, and the name of every block that has room, for each bundled
   }
 })
 
-it('draws each prepared request to a 1200 by 630 picture under 300 kB', async () => {
+it('draws each prepared card to a 1200 by 630 picture under 300 kB', async () => {
   const drawer = cardDrawer()
-  const lines = await measuredLines(prepared().map((line) => JSON.stringify(line)), drawer)
-  expect(lines).toHaveLength(prepared().length)
+  // A Slack preview is measured by its own test below: it is not a card and has another size.
+  const cards = prepared().filter((line) => !isSlackPreview(line.request))
+  const lines = await measuredLines(cards.map((line) => JSON.stringify(line)), drawer)
+  expect(lines).toHaveLength(cards.length)
   for (const line of lines) {
     const report = JSON.parse(line) as { name: string; drawn: DrawnCard['drawn']; width: number; height: number; pngBytes: number }
     expect([report.width, report.height], report.name).toEqual([1200, 630])
@@ -81,4 +84,18 @@ it('reports the time, the peak memory and the size of each picture', async () =>
   expect(report.pngBytes).toBeGreaterThan(0)
   expect(report.peakRssBytes).toBeGreaterThan(0)
   expect(pngSize(Buffer.from(await cardDrawer().draw({ stock: true }).then((card) => card.png))).width).toBe(1200)
+})
+
+it('prepares a Slack preview at the exporter\'s limits and reports it as drawn, with the memory it took', async () => {
+  const line = preparedRequests(ROOT).find((one) => JSON.parse(one).name === 'slack preview: largest')!
+  expect(JSON.parse(line).request).toMatchObject({ kind: 'slack-preview' })
+  const [report] = (await measuredLines([line], cardDrawer())) as [string]
+  expect(JSON.parse(report)).toMatchObject({ drawn: 'preview' })
+  expect(JSON.parse(report).peakRssBytes).toBeGreaterThan(0)
+})
+
+it('reports a preview the exporter declines as drawn none', async () => {
+  const declined = `${JSON.stringify({ name: 'declined', request: { kind: 'slack-preview', diagramJson: JSON.stringify({ nodes: [] }) } })}\n`
+  const [report] = (await measuredLines([declined], cardDrawer())) as [string]
+  expect(JSON.parse(report)).toMatchObject({ drawn: 'none', pngBytes: 0 })
 })

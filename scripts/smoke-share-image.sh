@@ -39,7 +39,8 @@ docker run --rm --network none --memory 256m --entrypoint bun "$1" --no-install 
     layout: { api: { x: -300, y: 0, w: 200, h: 70 }, db: { x: 30, y: 0, w: 200, h: 70 } },
     edges: [{ from: "api", to: "db", label: "Reads" }],
   }
-  const png = await cardDrawer().preview(JSON.stringify(model))
+  const drawn = await cardDrawer().preview(JSON.stringify(model))
+  const png = drawn?.png
   if (!png || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw Error("Slack preview did not render")
   if (png.readUInt32BE(16) > 1440 || png.readUInt32BE(20) > 1080) throw Error("Slack preview is too large for its block")
 '

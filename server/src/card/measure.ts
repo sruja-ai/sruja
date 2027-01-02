@@ -6,7 +6,8 @@ import type { PublicDiagram, PublicEdge, PublicNode } from '../../../src/io/publ
 import { publicCopyOf } from '../../../src/io/publicDiagram.ts'
 import { cardDrawer } from './drawer.ts'
 import type { CardDrawer, DrawnCard } from './drawer.ts'
-import type { CardDrawing } from './worker.ts'
+import type { DrawnPreview } from './drawer.ts'
+import { isSlackPreview, type CardRequest, type SlackPreviewRequest } from './worker.ts'
 import { cardPacks } from './packs.ts'
 
 /*
@@ -19,7 +20,7 @@ import { cardPacks } from './packs.ts'
 
 const AUTHOR = 'Sruja'
 
-type Named = { name: string; request: CardDrawing }
+type Named = { name: string; request: CardRequest }
 
 /** The requests to measure, one JSON a line. */
 export function preparedRequests(root: string): string[] {
@@ -33,18 +34,27 @@ export async function measuredLines(requests: readonly string[], drawer: CardDra
   for (const line of requests) {
     const { name, request } = JSON.parse(line) as Named
     const started = performance.now()
-    const card = await drawer.draw(request)
+    const picture: Picture = isSlackPreview(request)
+      ? previewReport(await drawer.preview(request.diagramJson))
+      : await drawer.draw(request).then((card) => ({ png: card.png, report: report(card) }))
     const ms = Math.round(performance.now() - started)
-    if (outDir !== undefined) writeFileSync(resolve(outDir, `${name.replace(/[^a-z0-9]+/gi, '-')}.png`), card.png)
-    lines.push(`${JSON.stringify({ name, ...report(card), ms })}\n`)
+    if (outDir !== undefined && picture.png) writeFileSync(resolve(outDir, `${name.replace(/[^a-z0-9]+/gi, '-')}.png`), picture.png)
+    lines.push(`${JSON.stringify({ name, ...picture.report, ms })}\n`)
   }
   return lines
 }
 
-type Report = { drawn: DrawnCard['drawn']; width: number; height: number; pngBytes: number; peakRssBytes: number }
+type Report = { drawn: DrawnCard['drawn'] | 'preview' | 'none'; width: number; height: number; pngBytes: number; peakRssBytes: number }
+type Picture = { png?: Buffer; report: Report }
 
 function report({ png, drawn, peakRssBytes }: DrawnCard): Report {
   return { drawn, width: png.readUInt32BE(16), height: png.readUInt32BE(20), pngBytes: png.length, peakRssBytes }
+}
+
+/** A preview has no stand-in: one the worker would not draw is reported as drawn none, not as a stock card. */
+function previewReport(drawn: DrawnPreview | undefined): Picture {
+  if (drawn === undefined) return { report: { drawn: 'none', width: 0, height: 0, pngBytes: 0, peakRssBytes: 0 } }
+  return { png: drawn.png, report: { drawn: 'preview', width: drawn.png.readUInt32BE(16), height: drawn.png.readUInt32BE(20), pngBytes: drawn.png.length, peakRssBytes: drawn.peakRssBytes } }
 }
 
 /* What is prepared */
@@ -125,7 +135,25 @@ function limits(): Named[] {
     { name: 'limit: bytes', request: { stock: false, diagram: copy(heavy, heavyEdges), author: AUTHOR } },
     { name: 'limit: names 120', request: { stock: false, diagram: copy(grid(9, 3, 240, 100, 60, () => longest(PUBLIC_LIMITS.name, 'W')), [], layers.slice(1)), author: AUTHOR } },
     { name: 'limit: layers and groups', request: { stock: false, diagram: copy(groups, [], layers), author: AUTHOR } },
+    { name: 'slack preview: largest', request: largestPreview() },
   ]
+}
+
+/**
+ * The largest picture a Slack preview accepts: 100 blocks and 200 connections with the longest names, on a grid
+ * measured against the renderer's 2400 by 1800 (it draws to about 2372 by 1717; one step wider or taller is
+ * declined), and notes that are carried but never drawn.
+ */
+function largestPreview(): SlackPreviewRequest {
+  const nodes: { id: string; type: string; name: string; notes?: string }[] = []
+  const layout: Record<string, { x: number; y: number; w: number; h: number }> = {}
+  const edges: { id: string; from: string; to: string; label: string }[] = []
+  for (let at = 0; at < 100; at++) {
+    nodes.push({ id: `n${at}`, type: 'service', name: `Block ${at} `.padEnd(256, 'W'), ...(at === 0 ? { notes: 'n'.repeat(400 * 1024) } : {}) })
+    layout[`n${at}`] = { x: (at % 10) * 205 - 1022, y: Math.floor(at / 10) * 170 - 800, w: 200, h: 70 }
+  }
+  for (let at = 0; at < 200; at++) edges.push({ id: `e${at}`, from: `n${(at * 7) % 100}`, to: `n${(at * 13 + 5) % 100}`, label: `Link ${at} `.padEnd(32, 'L') })
+  return { kind: 'slack-preview', diagramJson: JSON.stringify({ version: 1, nodes, layout, edges }) }
 }
 
 function labels(): Named[] {
