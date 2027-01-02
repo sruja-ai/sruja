@@ -8,9 +8,9 @@
  * pressable, while the count keeps its own middle to press even in editing on a touch pointer;
  * and that the view survives a reload.
  *
- * Run `npm run smoke:badges` (it builds into dist-badges first, and leaves it there, ignored, as
+ * Run `bun run smoke:badges` (it builds into dist-badges first, and leaves it there, ignored, as
  * the other smokes leave theirs). The browser is Chromium unless `SMOKE_BROWSER` names another
- * (`npx playwright install chromium`). The script removes no folder when it is done: `SMOKE_DIST`
+ * (`bun run playwright install chromium`). The script removes no folder when it is done: `SMOKE_DIST`
  * may name any folder, the checkout itself included.
  */
 import assert from 'node:assert/strict'

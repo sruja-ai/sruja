@@ -1,6 +1,6 @@
 """A stdio MCP client for the Sruja review server, using only the Python standard library.
 
-Run it from a trusted Sruja checkout with Node 26+ and its dependencies installed:
+Run it from a trusted Sruja checkout with Bun and its dependencies installed:
 
     python3 scripts/mcp-example.py
     python3 scripts/mcp-example.py /path/to/node_modules/.bin/sruja
@@ -154,7 +154,7 @@ def run(client):
 
 
 def main():
-    entrypoint = sys.argv[1:] or ["node", "cli/src/main.ts"]
+    entrypoint = sys.argv[1:] or ["bun", "cli/src/main.ts"]
     diagrams = {"single.json": SINGLE, "replicated.json": REPLICATED}
     with TemporaryDirectory() as folder:
         root = Path(folder)

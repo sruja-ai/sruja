@@ -1,7 +1,7 @@
 # Headless review: the CLI and the MCP server
 
 Use the CLI to review diagram files from a terminal or CI. It shares the model, rules and
-comparison logic with the browser. Running from a source checkout requires Node 26 or later.
+comparison logic with the browser. Run from a source checkout with the Bun version in `.bun-version`.
 For installed CLI Node versions and setup, see [Install from a release](#install-from-a-release).
 
 ## Exit codes
@@ -94,8 +94,8 @@ and exits 0. [Explore the incident in the editor](retry-walkthrough.md).
 ### Check a diagram
 
 ```sh
-npm run cli -- check examples/order-saga.json
-npm run cli -- questions --json examples/order-saga.json
+bun run cli check examples/order-saga.json
+bun run cli questions --json examples/order-saga.json
 ```
 
 `check` reviews and gates on each file. `questions` returns the review and exits 0 when the review completed. Both handle every diagram in a multi-diagram file, enforce whole-file size and shape limits, and validate cross-diagram flow steps. Text output labels each diagram as `file#id (name)`. JSON gives each entry its `name` and `diagram`. `check` exits 1 when any diagram has a blocking finding; both exit 2 when the file or a diagram cannot be read. Single-diagram output is unchanged.
@@ -103,7 +103,7 @@ npm run cli -- questions --json examples/order-saga.json
 ### Compare two diagrams
 
 ```sh
-npm run cli -- diff examples/order-saga.json examples/payments-api.json
+bun run cli diff examples/order-saga.json examples/payments-api.json
 ```
 
 `diff` reports changes by block and connection, questions settled and questions added. It uses the same comparison logic as the app. With `--gate`, it exits 1 when the new drawing adds an invariant. Existing findings and findings settled by the change do not fail the gate.
@@ -111,7 +111,7 @@ npm run cli -- diff examples/order-saga.json examples/payments-api.json
 ### Check repository changes
 
 ```sh
-npm run cli -- architecture-check origin/main
+bun run cli architecture-check origin/main
 ```
 
 See [Review committed changes](#review-committed-changes) for the report and project options.
@@ -119,13 +119,13 @@ See [Review committed changes](#review-committed-changes) for the report and pro
 ### Check review freshness
 
 ```sh
-npm run cli -- freshness examples/order-saga.json
+bun run cli freshness examples/order-saga.json
 ```
 
 ### Start local MCP
 
 ```sh
-npm run --silent cli -- mcp --allow examples
+bun run --silent cli mcp --allow examples
 ```
 
 `check`, `questions` and `diff` warn when a rule pack ran at another version than the diagram asks
@@ -155,7 +155,7 @@ Run these commands in the checkout that holds the drawing. The second example us
 different names for the file in Git and on disk.
 
 ```sh
-npm run cli -- diff --base HEAD examples/order-saga.json
+bun run cli diff --base HEAD examples/order-saga.json
 sruja diff --base main --json architecture/old.json architecture/current.json
 ```
 
@@ -223,7 +223,7 @@ JSON-only `paths` filter.
 
 ### Checking links across files (experimental)
 
-Run `npm run cli -- project-check examples/project-links system.json` from the checkout.
+Run `bun run cli project-check examples/project-links system.json` from the checkout.
 The first argument grants access to one directory. The second names the entry file relative to
 that directory. The command checks links in all diagrams of each referenced document, prints
 the source block and destination, and reports cycles made of project links without following them forever.
@@ -233,7 +233,7 @@ It reads local files only. It does not scan the directory or write changes.
 To check a pull request, run this from the repository root with both commits available locally.
 
 ```sh
-npm run cli -- architecture-check origin/main --project examples/project-links system.json
+bun run cli architecture-check origin/main --project examples/project-links system.json
 ```
 
 The optional directory is relative to the repository root. Use `.` for the whole repository.
@@ -282,15 +282,15 @@ the same lines the browser shows, with nothing written. It exits 0 when the libr
 a type is in conflict or the diagram would have too many types, and 2 when a file cannot be used.
 
 ```sh
-npm run cli -- library acme-platform.json
-npm run cli -- library --json acme-platform.json diagram.json
+bun run cli library acme-platform.json
+bun run cli library --json acme-platform.json diagram.json
 ```
 
 `resources` checks a local resource mapping or compares an exported inventory with a diagram. It uses the diagram’s saved confirmations and shows proposed matches, competing candidates, and property differences. See the [complete resource inventory example](resource-inventory.md).
 
 ```sh
-npm run cli -- resources mapping.json
-npm run cli -- resources --json --max-age-days 14 mapping.json inventory.json diagram.json
+bun run cli resources mapping.json
+bun run cli resources --json --max-age-days 14 mapping.json inventory.json diagram.json
 ```
 
 A diagram can carry its team's review rules in [`policies`](diagram-file.md). The review commands ask them with the
@@ -454,13 +454,13 @@ The task pins the original bytes using the revision from `context`. A task never
 ```sh
 base=docs/examples/checkout-retries.json
 task=docs/examples/checkout-handoff.json
-npm run cli -- handoff "$base" "$task" "$base"
+bun run cli handoff "$base" "$task" "$base"
 work=$(mktemp -d ./handoff.XXXXXX)
 node -e 'const fs = require("node:fs")
 const model = JSON.parse(fs.readFileSync(process.argv[1]))
 model.edges.find(edge => edge.id === "e1").props.retries = 1
 fs.writeFileSync(process.argv[2], JSON.stringify(model))' "$base" "$work/current.json"
-npm run cli -- handoff "$base" "$task" "$work/current.json" --json
+bun run cli handoff "$base" "$task" "$work/current.json" --json
 ```
 
 At first both connections are pending. The second report marks the original revision stale.
@@ -661,7 +661,7 @@ the project folder and name the file as you would on the command line, for examp
 `--link architecture/orders.json`. The file must be inside the grants and must exist; `--link`
 can also go with `--allow`. An empty file opens as a new diagram, so the command can start one:
 the first Save writes it. A file the editor cannot open is refused before anything starts, with
-the reason. Only the packed command serves the editor (`npm run build:cli`, or the agent plugin):
+the reason. Only the packed command serves the editor (`bun run build:cli`, or the agent plugin):
 from a checkout the option is refused, since nothing is packaged beside the source.
 
 What happens:
@@ -729,7 +729,7 @@ download a copy.
 #### Open it each time the agent starts
 
 Add the link as a server of its own, with full paths. Build the
-command first with `npm run build:cli`.
+command first with `bun run build:cli`.
 
 ```sh
 claude mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --project /path/to/project --link /path/to/project/architecture/system.json
@@ -791,13 +791,13 @@ Check that the probe lists both tools. In your agent client, register the whole 
 Run [the Python example](../scripts/mcp-example.py) from a trusted checkout after installing the
 Node dependencies. It uses the Python standard library and grants access only to temporary
 fixtures. To try both the checkout and the installed executable, run the commands below in a
-POSIX shell after running `npm ci` in the checkout. The build bundles the CLI dependencies and
+POSIX shell after running `bun install --frozen-lockfile` in the checkout. The build bundles the CLI dependencies and
 their license notices. The test installs the archive offline with an empty npm cache, verifies
 its SHA-512 digest and runs the CLI, MCP and skill checks.
 
 ```sh
 python3 scripts/mcp-example.py
-npm run build:cli
+bun run build:cli
 sandbox=$(mktemp -d)
 archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
 node scripts/smoke-cli-package.mjs "$sandbox/$archive"
@@ -867,4 +867,4 @@ In a browser that exposes [WebMCP](https://developer.chrome.com/docs/ai/webmcp/u
 
 Choose **More → Stop browser agent review** to revoke access. Editing the model, switching diagrams or leaving the page also ends the grant. Previously received results can still be held by the agent. A browser without the interface shows no controls. There is no window messaging fallback.
 
-For a local check, start the editor with `npm run dev -- --port 5199 --strictPort` and run `node scripts/smoke-webmcp.mjs` in another terminal. The script enables experimental web platform features only in its isolated Playwright Chromium process. On 25 December 2026 the native API worked in that test on Chromium 160. The default test builds of Chromium 160, Firefox 162 and WebKit 27.2 did not expose it.
+For a local check, start the editor with `bun run dev --port 5199 --strictPort` and run `bun scripts/smoke-webmcp.mjs` in another terminal. The script enables experimental web platform features only in its isolated Playwright Chromium process. On 25 December 2026 the native API worked in that test on Chromium 160. The default test builds of Chromium 160, Firefox 162 and WebKit 27.2 did not expose it.

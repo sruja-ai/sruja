@@ -7,7 +7,7 @@ const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8')
 
 /**
  * Returns the files outside `server/` that are loaded when the service starts, relative to the repository root. An
- * `import type` is left out, because Node removes it. `import { type A }` counts: Node still loads that file.
+ * `import type` is left out, because it is erased. `import { type A }` counts conservatively.
  */
 function sharedFilesLoaded(): string[] {
   const seen = new Set<string>()
@@ -32,10 +32,16 @@ it('copies every shared file the service loads into the image, and deploys when 
   expect(watched.sort()).toEqual(loaded)
 })
 
-// The moving `26-slim` tag would let upstream changes into the image unreviewed, so every stage pins one digest.
-it('builds every image stage from the same pinned digest of node:26-slim', () => {
+// A moving image tag would let upstream changes into the image unreviewed, so every stage pins one digest.
+it('builds every image stage from the same pinned Bun digest and runs as the unprivileged Bun user', () => {
   const fromLines = read('server/Dockerfile').match(/^FROM.*$/gm) ?? []
-  const digestOf = (line: string) => line.match(/^FROM node:26-slim@(sha256:[0-9a-f]{64})( AS build)?$/)?.[1]
+  const version = read('.bun-version').trim()
+  const image = 'FROM oven/bun:' + version + '-slim@'
+  const digestOf = (line: string) => line.startsWith(image)
+    ? line.slice(image.length).match(/^(sha256:[0-9a-f]{64})( AS build)?$/)?.[1] : undefined
+  expect(read('server/Dockerfile')).toContain('bun install --production --frozen-lockfile')
+  expect(read('server/Dockerfile')).toMatch(/\nUSER bun\n/)
+  expect(read('server/Dockerfile')).toContain('CMD ["bun", "--no-install", "src/main.ts"]')
   const digests = fromLines.map(digestOf)
   expect(digests).toHaveLength(2)
   expect(digests[0]).toBeTypeOf('string')

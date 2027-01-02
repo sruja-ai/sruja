@@ -1,6 +1,6 @@
 /*
  * Puts the home page of sruja.ai together in dist-home/: the page in site/, and the files in public/ that it shares
- * with the app. Run `npm run build:home`.
+ * with the app. Run `bun run build:home`.
  */
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'

@@ -22,10 +22,10 @@ Report what came from code, what Sruja records and what remains proposed. Leave 
 
 ## Requirements
 
-- For the compiled CLI, use Node.js 22.18+ on 22.x, 24.2+ on 24.x, or 26+. Running from source requires Node.js 26+.
+- For the compiled CLI, use Node.js 22.18+ on 22.x, 24.2+ on 24.x, or 26+. For the source CLI, use the Bun version specified in `.bun-version`.
 - Either:
   - `sruja` installed on `PATH`, or
-  - a Sruja checkout with `npm ci` installed, invoking `node cli/src/main.ts` in place of `sruja`.
+  - a Sruja checkout after running `bun install --frozen-lockfile`, invoking `bun cli/src/main.ts` in place of `sruja`.
 
 No network access or account is needed. Every tool on this server is read-only; there is no apply tool.
 
@@ -56,7 +56,7 @@ node skills/sruja/scripts/capabilities.mjs \
   --allow examples \
   --require review_open \
   --require review_preview \
-  -- node cli/src/main.ts
+  -- bun cli/src/main.ts
 ```
 
 The helper starts `mcp --allow <dir>`, sends `initialize` (expecting MCP revision `2025-06-18` and `capabilities.tools`), sends `notifications/initialized`, calls `tools/list`, and prints JSON:
@@ -65,7 +65,7 @@ The helper starts `mcp --allow <dir>`, sends `initialize` (expecting MCP revisio
 - Exit `1`: executable is missing, handshake did not succeed, or one or more required tools are absent (`missingTools` lists them).
 - Exit `2`: invalid CLI usage or an unsupported Node.js runtime.
 
-If you need a packaged `sruja` binary locally, run `npm run build:cli` and invoke `node dist-cli/sruja.js` (or install the packed archive).
+If you need a packaged `sruja` binary locally, run `bun run build:cli` and invoke `node dist-cli/sruja.js` (or install the packed archive).
 
 Current Sruja MCP servers advertise:
 
@@ -95,7 +95,7 @@ Relative paths resolve under the first `--allow` directory. Traversal (`..`), sy
 
 ## 3. Review `examples/payments-api.json` and preview a patch
 
-This runnable Node snippet starts the checkout server (`node cli/src/main.ts mcp --allow examples`; replace `command` with `['sruja']` if `sruja` is installed on `PATH`). It:
+This runnable Node snippet starts the checkout server (`bun cli/src/main.ts mcp --allow examples`; replace `command` with `['sruja']` if `sruja` is installed on `PATH`). It:
 
 1. Initializes and lists the server's actual tools.
 2. Calls `review_open` on `payments-api.json` and captures `baseRevision`.
@@ -113,7 +113,7 @@ const filePath = 'examples/payments-api.json'
 const shaBefore = 'sha256:' + createHash('sha256').update(readFileSync(filePath)).digest('hex')
 
 // Replace with ['sruja'] when the sruja binary is installed on PATH.
-const command = [process.execPath, 'cli/src/main.ts']
+const command = ['bun', 'cli/src/main.ts']
 const child = spawn(command[0], [...command.slice(1), 'mcp', '--allow', 'examples'], {
   stdio: ['pipe', 'pipe', 'inherit'],
 })

@@ -267,8 +267,8 @@ The browser walkthrough uses simulated Slack responses.
 
 ```sh
 export SLACK_CALLBACK_ORIGIN="https://connect.sruja.ai"
-node scripts/slack-manifest.mjs
-node scripts/smoke-slack-notify.mjs
+bun scripts/slack-manifest.mjs
+bun scripts/smoke-slack-notify.mjs
 ```
 
 **Operator setup.** Obtain an independent access review and maintainer approval before provisioning
@@ -294,7 +294,7 @@ credentials, changing settings or deploying. Use a development workspace control
    Exclude OAuth callback query strings from request logs and tracing, including any Hosting request logs. Keep `SLACK_NOTIFY=false`.
 4. Deploy the service with those settings. With the pilot configured, the signed
    `POST /slack/events` endpoint is available even while sending is disabled.
-   Run `node scripts/slack-manifest.mjs --events` and update the app manifest. Confirm Slack verifies
+   Run `bun scripts/slack-manifest.mjs --events` and update the app manifest. Confirm Slack verifies
    the URL and subscribes to `app_uninstalled` and `tokens_revoked`. Verify an unsigned request gets 401.
    This endpoint never sends a message. Test revocation before rollout.
 5. In **Manage Distribution**, complete Slack’s checklist and choose **Activate Public Distribution**.
@@ -313,7 +313,7 @@ credentials, changing settings or deploying. Use a development workspace control
    **Use workspace** on a different link. Confirm no OAuth prompt and no message on connection.
    Test disconnect, denied access, uninstall, and fresh opt-in after reinstall.
 
-**Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `node scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
+**Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `bun scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
 
 Set `SLACK_ACTIONS=false` to stop interactions and send link-only cards. This preserves saved decisions and comments. To invalidate outstanding permissions before reactivating, wait 24 hours or disconnect the affected links.
 
@@ -355,7 +355,7 @@ Run the checks that repeat every protection from [the security review](security/
 
 ```sh
 cd server
-SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> npm run smoke
+SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> bun run smoke
 ```
 
 That script covers `/health`, `/config`, the origin allow-list, the proof of a person, the size cap,
@@ -393,8 +393,8 @@ cannot claim a link, and an address in the right Workspace is not enough.
    ```sh
    cd server
    gcloud auth application-default login
-   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email>
-   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email> --confirm <code the first run shows>
+   GOOGLE_CLOUD_PROJECT=<project> bun scripts/move-team-link.ts <link id> <email>
+   GOOGLE_CLOUD_PROJECT=<project> bun scripts/move-team-link.ts <link id> <email> --confirm <code the first run shows>
    ```
 
 The script refuses an account from another Workspace, one that has changed its Google account since it last signed in, a disabled account, an address that is not verified and a link that has expired.

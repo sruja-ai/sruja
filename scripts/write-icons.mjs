@@ -2,7 +2,7 @@
 // 16 pixels, where the curve of the mark cannot be made out. They are public/favicon.ico, with the mark at 16 and 32 pixels, and
 // public/apple-touch-icon.png, the icon a phone shows on its home screen. icons.ts renders them, and a test holds what is here
 // to the drawings.
-// Run with "npm run icons" after changing a drawing.
+// Run with "bun run icons" after changing a drawing.
 import { writeFileSync } from 'node:fs'
 import { renderIcons, renderOgImage } from './icons.ts'
 

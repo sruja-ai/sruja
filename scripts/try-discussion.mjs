@@ -1,5 +1,5 @@
 /*
- * Serves the app with team discussions and version reviews on, for trying them by hand: `node scripts/try-discussion.mjs`. Two made-up people
+ * Serves the app with team discussions and version reviews on, for trying them by hand: `bun scripts/try-discussion.mjs`. Two made-up people
  * share one link of the real service code. Everything is in memory and goes when this stops.
  */
 import { createServer } from 'vite'

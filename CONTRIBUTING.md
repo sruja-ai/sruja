@@ -18,27 +18,30 @@ git switch -c my-change upstream/main --no-track
 ```
 
 For a docs-only change, skip the app setup and [check your changes](#choose-local-checks-by-risk).
-To run the editor, use Node 26 or newer. You can try it without signing in.
+Use [Bun](https://bun.sh/) at the version in `.bun-version` for installs, builds, the source CLI and the share service.
+Keep Node 26 or newer for V8 coverage, Node-specific tools and the published CLI checks.
+Use `bun run test` to run Vitest. The command `bun test` selects Bun's own test runner.
 
 ```sh
-npm ci
-npm run dev        # http://localhost:5173
+bun install --frozen-lockfile
+bun install --cwd server --frozen-lockfile  # needed for the full check
+bun run dev        # http://localhost:5173
 ```
 
 The share service runs separately. For server setup and tests, see [server/README.md](server/README.md).
 
 ### Check staged changes before committing
 
-Run `npm run precommit` from the repository root. To run it automatically, first check
+Run `bun run precommit` from the repository root. To run it automatically, first check
 `git config --get core.hooksPath` and your existing Git hooks. If you already use a
-hook, call `node scripts/pre-commit.mjs` from it. Otherwise enable the checked-in hook with
+hook, call `bun scripts/pre-commit.mjs` from it. Otherwise enable the checked-in hook with
 `git config --local core.hooksPath .githooks`. Use `--worktree` instead of `--local` to
 limit this to one checkout when `extensions.worktreeConfig` is enabled.
 
 The hook checks staged whitespace, including Markdown. For code it checks the 400-line
 rule and lint in a temporary copy of the index. Changes in `src/` also run the source and wording tests. Editor changes also build the default
 and team variants, check chunk sizes and measure the cold editor in Chromium.
-Install it once with `npx playwright install chromium` or set `BUDGET_BROWSER=chrome`
+Install it once with `bun run playwright install chromium` or set `BUDGET_BROWSER=chrome`
 for installed Chrome. Fetch `origin/main` for growth checks or set `SRUJA_BASE=upstream/main`
 on a fork. Without a merge base, absolute limits still apply. Both builds use your
 installed dependencies and exported environment variables. CI can differ with its
@@ -49,7 +52,7 @@ deployment settings and platform. Keep running the risk-based checks below.
 If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review.
 
 - To assign an issue to a specific GLM model, see [OpenCode in native Orca Chat](docs/opencode-in-orca.md).
-- To [ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca), preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`.
+- To [ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca), preview a question with `bun run ask 'What test would reproduce this failure?' --dry-run`.
 
 - Open the app and choose **Orders example** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
@@ -63,32 +66,32 @@ Major new functionality and bug fixes must include automated tests (unit, proper
 
 - For prose alone, read the changed text, check links and run `git diff --check` against the base.
 - For a bounded code change, add or update a regression test, run the affected tests and lint the changed files. Exercise the changed command or UI flow. For CI edits, lint the workflow and test its triggers and gates.
-- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` and `npm run budget:editor` after building when bundle size could change.
+- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `bun run check` and relevant integration checks. Run `bun run budget` and `bun run budget:editor` after building when bundle size could change.
 
 Open a PR for CI feedback. PRs run the build, both coverage gates and the Firestore tests. The Chromium browser tests run after the merge, and the site is only published when they pass. PRs that only edit `docs/testing-tips.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks.
 
 Once the PR passes its checks and review threads are resolved, choose **Merge when ready** to join the merge queue. GitHub tests the proposed squash on the latest main together with earlier queued changes. The queue runs the full build, coverage gates and Firestore tests even for guidance changes. When the exact commit lands on main, CI reuses the successful queue tests and coverage, rebuilds the site and runs the browser tests. A missing or unsuccessful queue lookup falls back to full checks. Let the queue handle updates to main. If GitHub removes the PR, inspect the failing check or conflict before queuing it again.
 
 ```sh
-npm run check      # lint, type-check (app, share service and CLI), tests, and build
+bun run check      # lint, type-check (app, share service and CLI), tests, and build
 ```
 
 Here’s how to run a single test file and lint it with Oxlint. Replace the example paths with your test and the files you changed.
 
 ```sh
-npx vitest run src/packs/core/rules/noTimeout.test.ts
-npm run lint -- src/packs/core/rules/noTimeout.test.ts
+bun run test src/packs/core/rules/noTimeout.test.ts
+bun run lint src/packs/core/rules/noTimeout.test.ts
 ```
 
-When two or more local Orca agents are working, each Vitest run in the app or share service uses at most two workers. On smaller machines, each run gets one worker if there are fewer than two CPUs per agent. Vitest checks once at startup. Solo runs, CI and shells outside Orca keep their usual defaults. To override the limit for one run, use `npm test -- --maxWorkers=1` or set `VITEST_MAX_WORKERS`.
+When two or more local Orca agents are working, each Vitest run in the app or share service uses at most two workers. On smaller machines, each run gets one worker if there are fewer than two CPUs per agent. Vitest checks once at startup. Solo runs, CI and shells outside Orca keep their usual defaults. To override the limit for one run, use `bun run test --maxWorkers=1` or set `VITEST_MAX_WORKERS`.
 
 The regular suite generates diagrams of 1 to 32 blocks and checks that renaming, moving, saving and deleting blocks preserve the right IDs, connections and Unicode names. Each case prints its seed in the test name. To replay a failure, substitute the reported seed for 17 below.
 
 ```sh
-npx vitest run src/model/editRoundTrip.test.ts -t 'seed 17$'
+bun run test src/model/editRoundTrip.test.ts -t 'seed 17$'
 ```
 
-For visible changes, look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it. The browser walks in `scripts/smoke-*.mjs` are for that. They need Playwright's browsers (`npx playwright install`) and are run one at a time, for example `npm run smoke:webkit`; `npm run check` does not run them.
+For visible changes, look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it. The browser walks in `scripts/smoke-*.mjs` are for that. They need Playwright's browsers (`bun run playwright install`) and are run one at a time, for example `bun run smoke:webkit`; `bun run check` does not run them.
 
 A few things every change is held to:
 
@@ -117,10 +120,10 @@ These write or check files a visitor never needs. The [README](README.md#run-it)
 
 | Command | What it does |
 | --- | --- |
-| `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
-| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
-| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at `maxEditorGzipBytes` in `scripts/bundle-budget.json`. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Keep the blank editor below 500,000 gzip bytes. Only Export, Custom blocks and Import preload among the optional sheets. Workspace directory, My links, optional packs, Compare designs, System Overview and the example file index stay unloaded. Opening the Library keeps optional packs unloaded. A fresh signed-out Library also defers Firebase, Workspace, links and waiting lists until sign-in. Expanding Examples loads the catalog, and choosing a pack example loads the packs. |
-| `npm run budget` | Check raw and gzip limits for entry and shared in `scripts/bundle-budget.json`. Lazy elkjs only warns. PRs also limit gzip growth per startup chunk against the base built with the same settings. PRs and pushes to main run both budget checks on the site build and again with team features enabled. |
+| `bun run schema` | Write `src/model/schema.json` again after a change to the core pack. |
+| `bun run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
+| `bun run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at `maxEditorGzipBytes` in `scripts/bundle-budget.json`. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Keep the blank editor below 500,000 gzip bytes. Only Export, Custom blocks and Import preload among the optional sheets. Workspace directory, My links, optional packs, Compare designs, System Overview and the example file index stay unloaded. Opening the Library keeps optional packs unloaded. A fresh signed-out Library also defers Firebase, Workspace, links and waiting lists until sign-in. Expanding Examples loads the catalog, and choosing a pack example loads the packs. |
+| `bun run budget` | Check raw and gzip limits for entry and shared in `scripts/bundle-budget.json`. Lazy elkjs only warns. PRs also limit gzip growth per startup chunk against the base built with the same settings. PRs and pushes to main run both budget checks on the site build and again with team features enabled. |
 
 ## Adding a pack
 
@@ -133,7 +136,7 @@ Open a pull request from that branch to `sruja-ai/sruja` on `main`. Keep it to o
 
 - Use a Conventional Commit title such as `fix(map): keep the tree open at narrow widths` or `docs(cli): say what exit 1 means`.
 - Link the issue, describe the change and list the checks you ran or could not run. For a UI change, say what you saw in the browser.
-- If you changed what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md). If you changed the core pack, run `npm run schema` to regenerate the schema.
+- If you changed what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md). If you changed the core pack, run `bun run schema` to regenerate the schema.
 - Reviews check correctness, regressions in access control, saved data, or deletion, test coverage of the changed behavior, adherence to repo rules, and green CI checks.
 
 See [GOVERNANCE.md](GOVERNANCE.md) for roles and how decisions are made.

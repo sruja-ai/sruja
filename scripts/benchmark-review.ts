@@ -6,9 +6,9 @@ import { runRules } from '../src/rules/engine.ts'
 import { sameDiagram } from '../src/state/history.ts'
 import { benchmarkOptions, drawingOf, summary } from './benchmark-data.ts'
 
-// npm run bench [-- --sizes 1000 --1500-edges --samples 10]
-// npm run bench:canvas accepts the same options and measures rendering separately.
-// npm run bench -- --group-owner --sizes 1000,5000,10000
+// bun run bench [--sizes 1000 --1500-edges --samples 10]
+// bun run bench:canvas accepts the same options and measures rendering separately.
+// bun run bench --group-owner --sizes 1000,5000,10000
 
 /** Milliseconds one call took. */
 function timed(run: () => void): number {

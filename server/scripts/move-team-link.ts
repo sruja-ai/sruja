@@ -10,7 +10,7 @@ import { shareRecords } from '../src/shareRecords.ts'
  * Moves the team link of someone who has left to a colleague in the same Workspace. An operator runs it with their own
  * Google credentials, after a Workspace administrator has confirmed the request. See docs/sharing-deploy.md.
  *
- *   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email of the new owner> [--confirm <code>]
+ *   GOOGLE_CLOUD_PROJECT=<project> bun scripts/move-team-link.ts <link id> <email of the new owner> [--confirm <code>]
  */
 
 const [id, email, flag, confirmedCode] = process.argv.slice(2)

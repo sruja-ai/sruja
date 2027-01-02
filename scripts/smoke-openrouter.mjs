@@ -1,4 +1,4 @@
-// After vite build, run node scripts/smoke-openrouter.mjs. Every external request is intercepted.
+// After vite build, run bun scripts/smoke-openrouter.mjs. Every external request is intercepted.
 // One entry point, the Ask AI panel, connects OpenRouter: the PKCE exchange, the key that stays in
 // the tab, the question and chosen context that go to the provider, and the stops along the way.
 import assert from 'node:assert/strict'

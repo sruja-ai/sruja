@@ -121,7 +121,7 @@ describe('buildModelSchema', () => {
     expect(schema.$defs.block.properties.standIn.anyOf?.map((one: { type?: string }) => one.type)).toEqual(['boolean', 'object'])
   })
 
-  it('keeps the published schema.json up to date (run "npm run schema" after changing a pack)', () => {
+  it('keeps the published schema.json up to date (run "bun run schema" after changing a pack)', () => {
     expect(published).toEqual(buildModelSchema([core]))
   })
 })

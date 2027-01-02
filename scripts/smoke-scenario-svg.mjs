@@ -36,9 +36,9 @@
  *   screenshots taken at instants where the live file changes a connection's colour, greys a block
  *   and moves the dot are identical, and every dot's computed `display` is `none`.
  *
- * Run `SMOKE_BROWSER=chromium|firefox|webkit node scripts/smoke-scenario-svg.mjs` (WebKit when the
+ * Run `SMOKE_BROWSER=chromium|firefox|webkit bun run smoke:scenario` (WebKit when the
  * variable is unset). The browsers are the ones Playwright keeps:
- * `npx playwright install chromium webkit firefox`. Firefox on a Mac of the newest round needs
+ * `bun run playwright install chromium webkit firefox`. Firefox on a Mac of the newest round needs
  * `CFFIXED_USER_HOME` pointed at a directory of its own to start (`scripts/smoke-webkit.mjs`
  * documents the same workaround).
  *

@@ -5,10 +5,10 @@
  * its diagram and back — with real clicks, real keys, real history. Nothing here reads the source;
  * what is asserted is what the page does.
  *
- * Run `npm run build` first, then:
- *   node scripts/phase5-acceptance.mjs                    (chromium)
- *   SMOKE_BROWSER=webkit node scripts/phase5-acceptance.mjs
- *   node scripts/phase5-acceptance.mjs --shots            (also writes the screenshots)
+ * Run `bun run build` first, then:
+ *   bun scripts/phase5-acceptance.mjs                    (chromium)
+ *   SMOKE_BROWSER=webkit bun scripts/phase5-acceptance.mjs
+ *   bun scripts/phase5-acceptance.mjs --shots            (also writes the screenshots)
  */
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'

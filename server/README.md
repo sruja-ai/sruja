@@ -501,7 +501,7 @@ against the current link. Thread starts and access changes that read only the li
 batch guarded by the link document’s update time. A conflicting update retries the access check.
 A missing receipt leaves the result uncertain, so refresh before resending. Reads of additional
 documents, including version history and eviction candidates, use a Firestore transaction. Run
-`npm test -- src/routes/feedbackExchangeFirestore.test.ts` in this directory with
+`bun run test src/routes/feedbackExchangeFirestore.test.ts` in this directory with
 `FIRESTORE_EMULATOR_HOST` set to test a 100-reader discussion, publication and verification cycle.
 The test uses synthetic accounts with one and five independent service instances and Firestore clients.
 The five-instance case also exercises account rate limits and discussion notices behind a shared office IP.
@@ -565,7 +565,7 @@ when it stops a link. Before turning writing on in another project, check that:
 
 The app has its own switch: **Team discussion** is in its More menu only in a build made with `VITE_TEAM_DISCUSSION=1`.
 Turn writing on in the service first, then make that build. `scripts/smoke-discussion.mjs` tries both together with two
-people, against this service over a database in memory. To try it by hand, run `node scripts/try-discussion.mjs` from the root and
+people, against this service over a database in memory. To try it by hand, run `bun scripts/try-discussion.mjs` from the root and
 open the addresses it prints. It needs no account.
 
 After that, do not roll back past the version that added feedback. Turn writing off or roll forward with a fix instead.
@@ -616,7 +616,7 @@ indexes every single field that way by itself. It would fail if someone exempted
 
 The app has its own switch: the dot on the Library button and the **Discussions waiting for you** list are only in a build made with
 `VITE_DISCUSSION_NOTICES=1`, together with `VITE_TEAM_DISCUSSION=1`. Turn writing on in the service first, then make that build.
-`node scripts/try-discussion.mjs` has both switched on.
+`bun scripts/try-discussion.mjs` has both switched on.
 
 Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
 its last message.
@@ -672,7 +672,7 @@ address at the time of each action.
 The app has its own switch: **Version review** is in its More menu, and **Waiting for your review** in its Library, only in
 a build made with `VITE_VERSION_REVIEW=1`. Turn writing on in the service first, then make that build.
 `scripts/smoke-version-review.mjs` tries both together with two people. To try it by hand, run
-`node scripts/try-discussion.mjs` from the root. It needs no account.
+`bun scripts/try-discussion.mjs` from the root. It needs no account.
 
 #### Turning reviews on
 
@@ -694,7 +694,7 @@ of their own. An unfinished diagram is not kept where backups are made: the defa
 sessions go nowhere but a database that has no backup schedule. With the switch on and no such database named, live
 sessions stay off, the service says so when it starts, and nothing else about it changes. Until they run, `/s/<name>/live`
 is a path that is not there, `GET /config` says nothing of them, and no upgrade of the service is answered at all: no
-handler is registered, so Node takes the upgrade as an ordinary request and the router answers 404.
+handler is registered, so the HTTP server handles the upgrade as an ordinary request and the router answers 404.
 
 **Who is viewing.** The active owner and admitted readers see the viewer list. Multiple tabs count once per account.
 Before joining, readers can turn off sharing their Firebase profile name. The service ignores names supplied in
@@ -714,7 +714,7 @@ The editor omits the live controls and socket code from the default build. For a
 `wss://` origin of `VITE_SHARE_SERVICE` to the editor's `connect-src` in the hosting policy. Keep the service
 disabled until the rollout checks below are complete.
 
-Run `node scripts/smoke-live-view.mjs` from the repository root with Chromium and WebKit installed to exercise
+Run `bun scripts/smoke-live-view.mjs` from the repository root with Chromium and WebKit installed to exercise
 the editor over real local sockets. It uses synthetic accounts and in-memory storage. No cloud settings are needed.
 The reader opens a temporary, read-only canvas. The editor sends a team-safe snapshot for structural edits
 and batches position changes while dragging. Leaving discards the temporary view. Publishing stays manual.
@@ -918,8 +918,8 @@ two instances and forty frames: 3 ms at the median and at the 95th percentile fr
 other instance, exactly one delivery per frame on the reader's instance, and no read of the snapshot after the join. The
 emulator is one machine; production adds Firestore's round trip, which is to be measured before any rollout.
 
-`server/src/live/ws.ts` is the WebSocket server. Node has a client and no server, and no library was added: it is the
-handshake and the frames of RFC 6455 with every client frame masked, text only, within a bound and within 64 fragments,
+`server/src/live/ws.ts` is the WebSocket server. It implements the RFC 6455
+handshake and framing with every client frame masked, text only, within a bound and within 64 fragments,
 behind `LiveTransport`, so a library could take its place without the sessions changing.
 
 #### Turning live sessions on
@@ -1034,11 +1034,11 @@ replaced. The bucket is never public; only the Cloud Run service account can rea
 
 ## Run it from here
 
-You need Node 26 or newer, and the Firestore emulator for the limiter tests (`gcloud emulators firestore start`).
+Use the Bun version in the repository’s `.bun-version` file and the Firestore emulator for the limiter tests (`gcloud emulators firestore start`).
 
 ```sh
-npm install
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 npm test
+bun install --frozen-lockfile
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 bun run test
 ```
 
 To run the service itself on this machine, name a bucket and the pages the app is served from. Turnstile's test pair
@@ -1053,13 +1053,13 @@ export SHARE_DAYS=365
 export TURNSTILE_SITE_KEY=1x00000000000000000000AA
 export TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 export TURNSTILE_HOSTNAME=example.com        # optional: the test pair always reports example.com
-npm run dev                                 # http://localhost:8080
+bun run dev                                 # http://localhost:8080
 ```
 
 The app is told where the service is when it is run:
 
 ```sh
-VITE_SHARE_SERVICE=http://localhost:8080 npm run dev      # from the root
+VITE_SHARE_SERVICE=http://localhost:8080 bun run dev      # from the root
 ```
 
 Then **More → Share** offers a link.

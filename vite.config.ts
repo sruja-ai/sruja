@@ -173,12 +173,12 @@ export default defineConfig({
       // What counts as covered (issue #322): the production code of the page, the CLI and the
       // repo's own scripts. What is left out, each with the reason: test files, which are the
       // measure and not the thing measured; the browser walks and the fixture the acceptance
-      // walks start from, which run under their own Playwright commands (npm run smoke:*,
-      // npm run acceptance:*), so this runner can never cover them and counting them puts a
+      // walks start from, which run under their own Playwright commands (bun run smoke:*,
+      // bun run acceptance:*), so this runner can never cover them and counting them puts a
       // permanent zero in the aggregate no test could answer — the seed fixtures those walks
       // build on (perf-seed.mjs, and the map and review seeds in it) stay counted, a unit test
       // beside each covers part of them; and the share service, which has its own run
-      // (npm run coverage:server). Any other file no test touches still counts, at zero, so the
+      // (bun run coverage:server). Any other file no test touches still counts, at zero, so the
       // number cannot be raised by narrowing the scope beyond what is named here.
       include: ['src/**/*.{ts,tsx}', 'cli/src/**/*.ts', 'scripts/**/*.{ts,mjs}'],
       exclude: [

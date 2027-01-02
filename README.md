@@ -145,14 +145,14 @@ npx @sruja/cli diff --gate base.json draft.json
 
 ### Run it
 
-From the repository root with Node.js 26 or later, run
+Install [Bun](https://bun.sh/) at the version in `.bun-version` and Node.js 26 or later. From the repository root, run
 
 ```sh
-npm ci
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Run `npm test` for unit tests.
+Open [localhost:5173](http://localhost:5173). Run `bun run test` for unit tests.
 [Contributing](CONTRIBUTING.md) covers the full checks, including server setup.
 
 [Developer guide](docs/development.md) · [Diagram format](docs/diagram-file.md) · [Good first issues](https://github.com/sruja-ai/sruja/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
