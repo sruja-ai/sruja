@@ -116,7 +116,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       })
 
       // Anonymous read succeeds for visible page & card with all three headers.
-      const pageRes = await call(`/${visibleId}`)
+      const pageRes = await call(`/d/${visibleId}`)
       expect(pageRes.status).toBe(200)
       expect(pageRes.headers.get('Cache-Control')).toBe('no-store')
       expect(pageRes.headers.get('X-Robots-Tag')).toBe('noindex')
@@ -124,13 +124,13 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       expect(pageRes.headers.get('Content-Security-Policy')).toBe(SHOWCASE_CSP)
       expect(await pageRes.text()).toContain('Orders API')
 
-      const cardRes = await call(`/${visibleId}/card.png`)
+      const cardRes = await call(`/d/${visibleId}/card.png`)
       expect(cardRes.status).toBe(200)
       expect(Buffer.from(await cardRes.arrayBuffer()).equals(PNG)).toBe(true)
 
       // Hidden and withdrawn return 404.
-      expect((await call(`/${hiddenId}`)).status).toBe(404)
-      expect((await call(`/${withdrawnId}`)).status).toBe(404)
+      expect((await call(`/d/${hiddenId}`)).status).toBe(404)
+      expect((await call(`/d/${withdrawnId}`)).status).toBe(404)
 
       // Non-moderator is refused.
       expect((await call(`/showcase/pages/${visibleId}/hide`, 'POST', 'not-mod')).status).toBe(403)
@@ -138,9 +138,9 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
 
       // Moderator hide & restore.
       expect((await call(`/showcase/pages/${visibleId}/hide`, 'POST', MOD_UID)).status).toBe(200)
-      expect((await call(`/${visibleId}`)).status).toBe(404)
+      expect((await call(`/d/${visibleId}`)).status).toBe(404)
       expect((await call(`/showcase/pages/${visibleId}/show`, 'POST', MOD_UID)).status).toBe(200)
-      expect((await call(`/${visibleId}`)).status).toBe(200)
+      expect((await call(`/d/${visibleId}`)).status).toBe(200)
 
       // Withdrawn cannot be restored.
       expect((await call(`/showcase/pages/${withdrawnId}/show`, 'POST', MOD_UID)).status).toBe(409)
@@ -152,17 +152,17 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
         publishedToday: 3,
         termsAcceptedAt: '2027-01-01T00:00:00.000Z',
       })
-      expect((await call(`/${visibleId}`)).status).toBe(404)
-      expect((await call(`/${visibleId}/card.png`)).status).toBe(404)
+      expect((await call(`/d/${visibleId}`)).status).toBe(404)
+      expect((await call(`/d/${visibleId}/card.png`)).status).toBe(404)
       expect((await call(`/showcase/accounts/${AUTHOR_UID}/restore`, 'POST', MOD_UID)).status).toBe(200)
       expect((await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).get()).data()).toMatchObject({
         suspended: false,
         publishedToday: 3,
         termsAcceptedAt: '2027-01-01T00:00:00.000Z',
       })
-      expect((await call(`/${visibleId}`)).status).toBe(200)
-      expect((await call(`/${hiddenId}`)).status).toBe(404)
-      expect((await call(`/${withdrawnId}`)).status).toBe(404)
+      expect((await call(`/d/${visibleId}`)).status).toBe(200)
+      expect((await call(`/d/${hiddenId}`)).status).toBe(404)
+      expect((await call(`/d/${withdrawnId}`)).status).toBe(404)
 
       // Open reports newest first, closed excluded.
       const reportsRes = await call('/me/moderation/reports', 'GET', MOD_UID)
@@ -297,8 +297,8 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       // Withdraw scrubs title and authorName to "", deletes payload/current and card/current, and returns 404 everywhere.
       expect((await call(`/showcase/pages/${id1}`, { method: 'DELETE', who: whoFor(otherUid) })).status).toBe(403)
       expect((await call(`/showcase/pages/${id1}`, { method: 'DELETE', who: whoFor(authorUid) })).status).toBe(200)
-      expect((await call(`/${id1}`)).status).toBe(404)
-      expect((await call(`/${id1}/card.png`)).status).toBe(404)
+      expect((await call(`/d/${id1}`)).status).toBe(404)
+      expect((await call(`/d/${id1}/card.png`)).status).toBe(404)
       expect((await call(`/showcase/pages/${id1}/copy`)).status).toBe(404)
       expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id1}/${SHOWCASE_SUBDOCS.payload}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
       expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id1}/${SHOWCASE_SUBDOCS.card}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
@@ -392,12 +392,12 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
           }
         })
         await new Promise((r) => setTimeout(r, 3000))
-        const [actionRes, unrelatedRes] = await Promise.all([action(), call(`/${unrelatedPage}`)])
+        const [actionRes, unrelatedRes] = await Promise.all([action(), call(`/d/${unrelatedPage}`)])
         active = false
         await Promise.allSettled(loops)
         expect(actionRes.status).toBe(200)
         expect(unrelatedRes.status).toBe(200)
-        expect((await call(`/${targetId}`)).status).toBe(404)
+        expect((await call(`/d/${targetId}`)).status).toBe(404)
       }
 
       await runFlood(withdrawTarget, () => call(`/showcase/pages/${withdrawTarget}`, 'DELETE', authorUid))

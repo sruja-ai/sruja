@@ -49,9 +49,9 @@ export function renderShowcasePage(
 ): string {
   const safeRawTitle = cleanShowcaseText(page.title, PUBLIC_LIMITS.title) || 'Untitled diagram'
   const safeRawAuthor = cleanAuthorName(page.authorName)
-  const pageUrl = `${PUBLIC_SITE_ORIGIN}/${page.id}`
-  const cardUrl = `${PUBLIC_SITE_ORIGIN}/${page.id}/card.png`
-  const copyUrl = `${PUBLIC_APP_ORIGIN}/?p=${page.id}`
+  const pageUrl = `${PUBLIC_SITE_ORIGIN}/d/${page.id}`
+  const cardUrl = `${PUBLIC_SITE_ORIGIN}/d/${page.id}/card.png`
+  const copyUrl = `${PUBLIC_APP_ORIGIN}/?d=${page.id}`
   const reportUrl = `${PUBLIC_APP_ORIGIN}/report.html?id=${page.id}`
   const termsUrl = `${PUBLIC_SITE_ORIGIN}/terms#public-pages`
 
