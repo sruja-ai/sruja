@@ -31,6 +31,8 @@ export type ShareDb = {
   collection(name: string): {
     doc(id: string): ShareDoc
     get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
+    /** Sums a numeric field across the collection using server-side aggregation when supported (1 billed read per 1,000 entries in Firestore). */
+    sum?(field: string): Promise<number>
     select(...fields: string[]): ShareProjection
     where(field: string, op: string, value: unknown): {
       get(): ShareRows

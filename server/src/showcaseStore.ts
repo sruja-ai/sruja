@@ -8,6 +8,7 @@ import {
   SHOWCASE_REPORT_DETAILS_MAX,
   SHOWCASE_REPORT_REASON_MAX,
   SHOWCASE_SUBDOCS,
+  SHOWCASE_SVG_VERSION,
   asBytes,
   asOpenReport,
   asPageRecord,
@@ -29,8 +30,9 @@ export * from './showcaseTypes.ts'
  * are never served.
  *
  * Hide vs. withdraw retention:
- * - Withdraw permanently removes `payload/current` and `card/current` and sets
- *   `state: 'withdrawn'` in one transaction.
+ * - Withdraw permanently removes `payload/current` and `card/current`, scrubs
+ *   `title` and `authorName` to `""`, and sets `state: 'withdrawn'` in one
+ *   transaction. Ownership, state, dates, counters, and moderation logs remain.
  * - Hide sets `state: 'hidden'` while retaining `payload/current` and
  *   `card/current` behind the `state === 'visible'` read check so
  *   `POST /showcase/pages/<id>/show` can restore the page with its diagram.
@@ -63,7 +65,9 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
   }
 
   async function readShardedOpens(id: string): Promise<number> {
-    const snap = await countersCollection(id).get()
+    const col = countersCollection(id)
+    if (col.sum) return col.sum('opens')
+    const snap = await col.get()
     let total = 0
     for (const doc of snap.docs) {
       const value = doc.data().opens
@@ -88,10 +92,11 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
         typeof payloadData?.svg === 'string' &&
         payloadData.svg !== '' &&
         payloadText !== null &&
-        payloadData.textDigest === showcasePayloadDigest(payloadText)
+        payloadData.textDigest === showcasePayloadDigest(payloadText) &&
+        payloadData.svgVersion === SHOWCASE_SVG_VERSION
           ? payloadData.svg
           : null
-      return { page, payloadText, inlineSvg }
+      return { page, payloadText, inlineSvg, svgVersion: inlineSvg ? SHOWCASE_SVG_VERSION : null }
     },
 
     async readPublicCard(id) {
@@ -150,6 +155,7 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
         if (input.inlineSvg !== null && input.inlineSvg !== '') {
           payloadRecord.svg = input.inlineSvg
           payloadRecord.textDigest = showcasePayloadDigest(input.payloadText)
+          payloadRecord.svgVersion = SHOWCASE_SVG_VERSION
         }
         await tx.set(payloadRef, payloadRecord)
         await tx.set(cardRef, { png: input.cardPng })
@@ -178,6 +184,8 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
         }
         tx.update(pageRef, {
           state: 'withdrawn',
+          title: '',
+          authorName: '',
           withdrawnAt: page.state === 'withdrawn' && page.withdrawnAt ? page.withdrawnAt : at,
           updatedAt: at,
           hiddenBySuspension: db.deleteField,
@@ -248,7 +256,8 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
         return a.createdAt > b.createdAt ? -1 : a.createdAt < b.createdAt ? 1 : 0
       }
       const listed = rows.sort(byPriorityThenNewest).slice(0, SHOWCASE_LIST_LIMIT)
-      const shardCounts = await Promise.all(listed.map((row) => readShardedOpens(row.id)))
+      // Skip counter reads for withdrawn pages and use server-side sum() aggregation for live/hidden pages.
+      const shardCounts = await Promise.all(listed.map((row) => (row.state === 'withdrawn' ? Promise.resolve(0) : readShardedOpens(row.id))))
       return listed.map((row, index) => ({ ...row, opens: row.opens + shardCounts[index]! }))
     },
 

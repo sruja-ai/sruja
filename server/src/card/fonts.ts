@@ -30,13 +30,24 @@ const COVERED: readonly (readonly [from: number, to: number])[] = [
 
 const CONTROL = /\p{Cc}/u
 
-/** `text` with every character Noto Sans cannot draw left out and a non-breaking space opened, so the card never shows an empty box in their place. */
+/** `text` with every character Noto Sans cannot draw left out and a non-breaking space opened, so the PNG card never shows an empty box in their place. */
 export function drawableText(text: string): string {
   let kept = ''
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0
     if (code === 0xa0) kept += ' '
     else if (!CONTROL.test(char) && COVERED.some(([from, to]) => code >= from && code <= to)) kept += char
+  }
+  return kept
+}
+
+/** `text` with only control characters dropped and non-breaking spaces opened, keeping all Unicode scripts and symbols for inline HTML/SVG rendering. */
+export function inlineText(text: string): string {
+  let kept = ''
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    if (code === 0xa0) kept += ' '
+    else if (!CONTROL.test(char)) kept += char
   }
   return kept
 }

@@ -25,13 +25,14 @@ export * from './showcaseCache.ts'
  */
 
 export const SHOWCASE_CSP =
-  "default-src 'none'; script-src https://cloud.umami.is; style-src 'unsafe-inline'; img-src 'self'; connect-src https://gateway.umami.is; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 /** Applied to every public page answer and public error response. */
 export const SHOWCASE_HEADERS: Readonly<Record<string, string>> = {
   ...KEPT_FROM_SHOWING,
   'Cache-Control': 'no-store',
   'X-Robots-Tag': 'noindex',
+  'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': SHOWCASE_CSP,
 }
 
@@ -52,6 +53,10 @@ export type ShowcaseCardResult = {
   peakRssBytes: number
 }
 
+const PUBLIC_SITE_ORIGIN = 'https://sruja.ai'
+const DISABLED_PAGE_HTML =
+  `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Page not found | Sruja</title><style>body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:#fafbfd;color:#15181e;line-height:1.5}.notice{max-width:560px;margin:64px auto;padding:24px;background:#ffffff;border:1px solid #e6e9ef;border-radius:14px}h1{margin:0;font-size:24px}.meta{margin:8px 0 16px;color:#4f5869;font-size:14px}.btn{display:inline-flex;align-items:center;min-height:36px;padding:6px 14px;border-radius:8px;font-size:14px;font-weight:500;text-decoration:none;border:1px solid #c4cad4;background:#ffffff;color:#15181e}</style></head><body><main class="notice"><h1>Page not found</h1><p class="meta">This public page is not available. Ask the sender for a current link.</p><a class="btn" href="${PUBLIC_SITE_ORIGIN}/">Back to Sruja</a></main></body></html>`
+
 export type ShowcaseConfig = {
   enabled: boolean
   store: ShowcaseStore
@@ -62,9 +67,9 @@ export type ShowcaseConfig = {
   limits?: ShowcasePublishLimits
   drawCard?: (diagram: PublicDiagram, authorName: string, options?: { signal?: AbortSignal }) => Promise<ShowcaseCardResult>
   bareCardPng?: () => Uint8Array<ArrayBuffer>
-  renderPage(page: ShowcasePageRecord, payloadText: string | null, preRenderedSvg?: string | null): string
+  renderPage(page: ShowcasePageRecord, payloadText: string | null, preRenderedSvg?: string | null, preRenderedSvgVersion?: number | null): string
   renderInlineSvg?: (diagram: PublicDiagram, authorName: string, id: string) => string | null
-  renderErrorPage(title: string, message: string): string
+  renderErrorPage(title: string, message: string, options?: { retryUrl?: string }): string
 }
 
 const defaultCaches = new WeakMap<ShowcaseConfig, ShowcasePageCache>()
@@ -130,8 +135,21 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
   const isPublic = isShowcasePublicPath(pathname)
 
   // While SHOWCASE is off, every showcase route answers as an address that does not exist.
+  // Page-shaped GET/HEAD requests return neutral HTML with SHOWCASE_HEADERS.
   if (!showcase || !showcase.enabled) {
-    return isPublic ? publicJson(404, { error: 'unknown' }) : reply(404, allowed, { error: 'unknown' }, NOINDEX)
+    const publicMatchOff = PUBLIC_PAGE_ROUTE.exec(pathname)
+    if (publicMatchOff) {
+      const wantsCard = publicMatchOff[2] === '/card.png'
+      const headOnly = request.method === 'HEAD'
+      if (!wantsCard && (request.method === 'GET' || headOnly)) {
+        const html = showcase
+          ? showcase.renderErrorPage('Page not found', 'This public page is not available. Ask the sender for a current link.')
+          : DISABLED_PAGE_HTML
+        return publicHtml(404, html, {}, headOnly)
+      }
+      return publicJson(404, { error: 'unknown' }, {}, headOnly)
+    }
+    return reply(404, allowed, { error: 'unknown' }, NOINDEX)
   }
 
   if (request.method === 'OPTIONS') {
@@ -156,17 +174,23 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
     const id = publicMatch[1]!
     const wantsCard = publicMatch[2] === '/card.png'
     const headOnly = request.method === 'HEAD'
+    const retryUrl = `${PUBLIC_SITE_ORIGIN}/${id}`
     if (request.method !== 'GET' && !headOnly) {
       return wantsCard
         ? publicJson(404, { error: 'unknown' })
-        : publicHtml(404, showcase.renderErrorPage('Page not found', 'This public page could not be found.'))
+        : publicHtml(404, showcase.renderErrorPage('Page not found', 'This public page could not be found. Ask the sender for a current link.'))
     }
     if (!showcase.readBound.acquire()) {
       console.warn('showcase read bound reached', { active: showcase.readBound.active, max: showcase.readBound.max })
       const retry = { 'Retry-After': SHOWCASE_RETRY_AFTER_SECONDS }
       return wantsCard
         ? publicJson(503, { error: 'busy' }, retry, headOnly)
-        : publicHtml(503, showcase.renderErrorPage('Busy right now', 'Too many people are viewing public pages right now. Please try again shortly.'), retry, headOnly)
+        : publicHtml(
+            503,
+            showcase.renderErrorPage('Busy right now', 'Too many people are viewing public pages right now. Please try again shortly.', { retryUrl }),
+            retry,
+            headOnly,
+          )
     }
     try {
       if (wantsCard) {
@@ -177,12 +201,17 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
       // Always check page visibility and account suspension before reading any cached HTML.
       const found = await showcase.store.readPublicPage(id)
       if (!found) {
-        return publicHtml(404, showcase.renderErrorPage('Page not found', 'This public page is not available.'), {}, headOnly)
+        return publicHtml(
+          404,
+          showcase.renderErrorPage('Page not found', 'This public page is not available. Ask the sender for a current link.'),
+          {},
+          headOnly,
+        )
       }
       const cacheKey = showcaseCacheKey(found.page, found.payloadText, found.inlineSvg)
       let html = cache.get(cacheKey)
       if (html === undefined) {
-        html = showcase.renderPage(found.page, found.payloadText, found.inlineSvg)
+        html = showcase.renderPage(found.page, found.payloadText, found.inlineSvg, found.svgVersion)
         cache.set(cacheKey, html)
       }
       return publicHtml(200, html, {}, headOnly)
@@ -192,7 +221,7 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
         ? publicJson(503, { error: 'unknown' }, { 'Retry-After': SHOWCASE_RETRY_AFTER_SECONDS }, headOnly)
         : publicHtml(
             503,
-            showcase.renderErrorPage('Unavailable', 'This public page could not be loaded right now.'),
+            showcase.renderErrorPage('Unavailable', 'This public page could not be loaded right now.', { retryUrl }),
             { 'Retry-After': SHOWCASE_RETRY_AFTER_SECONDS },
             headOnly,
           )

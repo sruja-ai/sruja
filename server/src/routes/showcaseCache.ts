@@ -1,4 +1,4 @@
-import { showcasePayloadDigest, type ShowcasePageRecord } from '../showcaseStore.ts'
+import { SHOWCASE_SVG_VERSION, showcasePayloadDigest, type ShowcasePageRecord } from '../showcaseStore.ts'
 
 /*
  * Bounded HTML LRU cache, read concurrency bound, and environment parsers for
@@ -41,6 +41,7 @@ export function showcaseCacheKey(page: ShowcasePageRecord, payloadText: string |
     page.authorName,
     page.licence,
     page.stockCard === true,
+    SHOWCASE_SVG_VERSION,
     showcasePayloadDigest(payloadText),
     showcasePayloadDigest(inlineSvg ?? null),
   ])
