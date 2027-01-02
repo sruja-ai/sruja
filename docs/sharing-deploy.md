@@ -140,8 +140,9 @@ path and any trailing slash. Retry after the change takes effect.
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
 hostname `app.sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
-checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified Google
-account can upload a snapshot without a Turnstile token. Set the optional `TURNSTILE_HOSTNAME` to the
+checks the Turnstile token before storing the snapshot. A publisher signed in with an accepted account
+(Google, or a GitHub account the service has confirmed) can upload a snapshot without a Turnstile token.
+Set the optional `TURNSTILE_HOSTNAME` to the
 hostname of the page hosting the widget, for example `app.sruja.ai`, to refuse tokens made for another host.
 It is compared exactly with the hostname Turnstile reports, not with the widget's parent domain. If the app
 is served from more than one hostname (for example the GitHub Pages origin in `ALLOWED_ORIGINS`), leave
