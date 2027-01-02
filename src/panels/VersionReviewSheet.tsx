@@ -32,7 +32,7 @@ export function VersionReviewSheet() {
 }
 
 function ReviewDownload({ share, linkMadeAt }: { share: string; linkMadeAt: string }) {
-  const [state, setState] = useState<'idle' | 'reading' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'reading' | 'unavailable'>('idle')
   const download = async (button: HTMLButtonElement) => {
     const owner = ownerOf(firebaseAuth().current())
     const current = () => button.isConnected && owner !== null && owner === ownerOf(firebaseAuth().current())
@@ -41,14 +41,14 @@ function ReviewDownload({ share, linkMadeAt }: { share: string; linkMadeAt: stri
       const fresh = await withToken(token => current() ? fetchLinkReview(share, token) : Promise.resolve(null))
       if (!current()) return
       if (!fresh?.ok || fresh.value.linkMadeAt !== linkMadeAt) {
-        setState('failed')
+        setState('unavailable')
         return
       }
       const report = reviewReport(share, fresh.value)
       downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'review-history.json')
       setState('idle')
     } catch {
-      if (current()) setState('failed')
+      if (current()) setState('unavailable')
     }
   }
   return (
@@ -56,7 +56,7 @@ function ReviewDownload({ share, linkMadeAt }: { share: string; linkMadeAt: stri
       <button type="button" className="button" disabled={state === 'reading'} onClick={event => void download(event.currentTarget)}>
         {state === 'reading' ? 'Checking latest decisions…' : 'Download review history'}
       </button>
-      {state === 'failed' && <p className="share__note is-warning" role="alert">Couldn’t verify current decisions. Check access and try again.</p>}
+      {state === 'unavailable' && <p className="share__note is-warning" role="alert">Couldn’t verify current decisions. Check access and try again.</p>}
       <p className="share__note">The JSON file includes reviewer emails, decisions and notes for all reviewed versions.</p>
     </div>
   )
