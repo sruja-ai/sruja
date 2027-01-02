@@ -1,3 +1,4 @@
+import type { chatReviews } from './chatReviews.ts'
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER } from '../../src/io/shareProtocol.ts'
 import type { LiveStatus } from '../../src/io/liveSession.ts'
 import type { SlackProvider } from './slackProvider.ts'
@@ -83,6 +84,7 @@ export type Env = {
   /** Where the app lives, for the link a channel notice points at. */
   APP_ORIGIN?: string
   /** Whether a review assignment may be told to a reviewer in Slack. Off, every `/s/<name>/slack` path is a path that is not there. */
+  CHAT_REVIEWS?: ReturnType<typeof chatReviews>
   SLACK_NOTIFY?: boolean
   SLACK_INTERACTIONS?: (request: Request, now: number, limiter?: Env['UPLOADS']) => Promise<Response>
   SLACK_EVENTS?: (request: Request, now: number) => Promise<Response>
@@ -140,6 +142,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/me/notices/read' && request.method === 'POST') return markNoticesRead(request, env, allowed, now())
 
   // Slack's answer to a connect arrives at one fixed path, with no sign-in of ours: it is known by the state it carries.
+  if (pathname === '/chat/interactions' && request.method === 'POST' && env.REVIEW_WRITES && env.CHAT_REVIEWS) {
+    return env.CHAT_REVIEWS.interact(request, now(), env.UPLOADS).catch(() => reply(503, null))
+  }
   if (pathname === '/slack/interactions' && request.method === 'POST' && env.SLACK_NOTIFY && env.REVIEW_WRITES && env.SLACK_INTERACTIONS) {
     return env.SLACK_INTERACTIONS(request, now(), env.UPLOADS).catch(() => reply(503, null))
   }

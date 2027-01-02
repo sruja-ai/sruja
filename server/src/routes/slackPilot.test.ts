@@ -1,3 +1,4 @@
+import { chatReviews, type reviewCard, type ChatProvider } from '../chatReviews.ts'
 import { createHmac } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { aFakeDb } from '../../test/shareDb.ts'
@@ -87,7 +88,7 @@ async function pilot(interactive = false) {
     }), env, () => now)
   }
   const uninstall = () => event({ type: 'app_uninstalled' })
-  return { call, interact, verifyAccount, env, records: env.RECORDS!, connect, publish, provider, install, grant, event, uninstall, made, tick: (ms = 2000) => { now += ms } }
+  return { db, clock, call, interact, verifyAccount, env, records: env.RECORDS!, connect, publish, provider, install, grant, event, uninstall, made, tick: (ms = 2000) => { now += ms } }
 }
 
 it('requires an unambiguous invitation, HTTPS and separate credentials', () => {
@@ -401,3 +402,174 @@ it.each(['disabled', 'expired', 'uninstalled', 'removed', 'decided', 'account', 
     expect((await interact(submit)).text).toContain('unavailable')
     expect((await call('ana', first, undefined, '/review')).body.reviews[0].outcome).not.toBe('approved')
   })
+
+async function bothProviders() {
+  const p = await pilot(true)
+  const { db, env, call, clock, made } = p
+  const email = 'ben@example.org'
+  const version = { linkMadeAt: made, version: 1 }
+  const review = (uid: string, change?: object) => call(uid, first, change, '/review')
+  const notify = (uid = 'ana', reviewer = email) => review(uid, { ...version, action: 'chat-notify', reviewer })
+  const permission = async (enable = true) => {
+    const revision = (await review('ben')).body.reviews[0].chatRevision
+    return review('ben', { ...version, action: 'chat-actions', enable, revision: revision ?? 'missing' })
+  }
+  const access = (action: string) => call('ana', first, { action, email }, '/access')
+  await p.connect()
+  await call('ana', first, { action: 'set-audience', audience: 'named' }, '/access')
+  expect((await access('add-reader')).status).toBe(200)
+  expect((await review('ana', { ...version, action: 'request', reviewers: [email], note: 'private note' })).status).toBe(201)
+  expect((await notify()).status).toBe(403)
+  const space = 'spaces/DM'
+  const user = 'users/123'
+  const message = space + '/messages/abc'
+  const provider: ChatProvider = {
+    authenticate: vi.fn(async () => true),
+    account: vi.fn(async () => ({ uid: 'ben', user })),
+    direct: vi.fn(async () => space),
+    post: vi.fn(async () => message),
+  }
+  env.CHAT_REVIEWS = chatReviews(db, provider, domain, 'https://app.example.org', clock)
+  async function click(action: string, text = '', overrides = {}) {
+    const [, claim, card] = vi.mocked(provider.post).mock.calls[0]!
+    const widgets = (card as ReturnType<typeof reviewCard>).cardsV2[0]!.card.sections[0]!.widgets
+    const buttons = widgets.at(-1)!.buttonList!.buttons
+    const button = buttons.find(one => 'action' in one.onClick && one.onClick.action.parameters.some(param => param.key === 'action' && param.value === action))
+    if (!button || !('action' in button.onClick)) throw new Error('Missing card action')
+    const endpoint = button.onClick.action.function
+    expect(endpoint).toBe('https://connect.sruja.ai/chat/interactions')
+    const parameters = Object.fromEntries(button.onClick.action.parameters.map(item => [item.key, item.value]))
+    expect(parameters).toEqual({ action, target: first + '.1.' + claim })
+    const { eventTime = clock().toISOString(), user: actor = { type: 'HUMAN', name: user }, ...payload } = overrides as Record<string, unknown>
+    const body = JSON.stringify({
+      commonEventObject: { hostApp: 'CHAT', parameters, formInputs: { reason: { stringInputs: { value: [text] } } } },
+      chat: { eventTime, user: actor, buttonClickedPayload: {
+        space: { name: space, spaceType: 'DIRECT_MESSAGE' }, message: { name: message }, ...payload,
+      } },
+    })
+    const response = await answer(new Request(endpoint, { method: 'POST', body }), env, () => clock().getTime())
+    const result = await response.text()
+    if (!response.ok) return { status: response.status, text: result }
+    const receipt = JSON.parse(result).hostAppDataAction.chatDataAction.createMessageAction.message
+    return { status: response.status, text: receipt.text }
+  }
+  return { ...p, chat: provider, click, notify, permission, review, version, email, access }
+}
+
+it('sends one private card per provider and shares the decision and comments across both', async () => {
+  const { chat, click, notify, permission, review, version, email, call, provider, interact } = await bothProviders()
+  expect((await notify('ben')).status).toBeGreaterThanOrEqual(400)
+  expect((await notify('ana', 'other@example.org')).status).toBe(409)
+  expect(chat.account).not.toHaveBeenCalled()
+  expect((await notify()).body.state).toBe('sent')
+  expect((await notify()).body.state).toBe('sent')
+  expect(chat.post).toHaveBeenCalledTimes(1)
+  const body = JSON.stringify(vi.mocked(chat.post).mock.calls[0]![2])
+  expect(body).not.toMatch(/@|Checkout|private note|users\//)
+  expect(body).toContain('&v=1&m=' + encodeURIComponent(version.linkMadeAt))
+  expect((await click('approve')).text).toContain('Open the version')
+  expect((await permission()).status).toBe(200)
+  expect((await click('changes')).text).toContain('Enter a valid')
+  expect((await click('comment', 'Which queue?')).text).toContain('Comment added')
+  await click('comment', 'Which queue?')
+  expect((await review('ben')).body.reviews[0].comments).toHaveLength(1)
+  expect((await call('ana', first, { ...version, action: 'notify', reviewer: email })).body.state).toBe('sent')
+  await review('ben', { ...version, action: 'slack-actions', enable: true })
+  const blocks = vi.mocked(provider.postDirect).mock.calls[0]![3] as { type: string; elements: { value: string }[] }[]
+  const value = blocks.find(one => one.type === 'actions')!.elements[0]!.value
+  await interact({ type: 'block_actions', trigger_id: 'trigger', container: { type: 'message', channel_id: 'DTEST', message_ts: '1' },
+    actions: [{ action_id: 'sruja_approve', value }] })
+  const view = vi.mocked(provider.openModal!).mock.calls.at(-1)![2]
+  expect(view).toHaveProperty('submit')
+  expect((await click('changes', 'Add a retry limit')).text).toContain('Changes requested')
+  await click('approve')
+  await interact({ type: 'view_submission', view: { ...view, id: 'VTEST', state: { values: { review: { body: { value: null } } } } } })
+  const saved = (await review('ana')).body.reviews[0]
+  expect(saved.decisions).toHaveLength(1)
+  expect(saved.outcome).toBe('changes')
+  expect(JSON.stringify(saved)).not.toMatch(/users\/|spaces\/|claim|authTime|viewId/)
+})
+
+it('refuses forged, stale, wrong-user, wrong-message, disabled and revoked actions', async () => {
+  const { notify, permission, chat, click, review, access } = await bothProviders()
+  await notify()
+  await permission()
+  vi.mocked(chat.authenticate).mockResolvedValueOnce(false)
+  expect((await click('approve')).status).toBe(401)
+  for (const override of [{ user: { type: 'HUMAN', name: 'users/456' } }, { space: { spaceType: 'SPACE' } },
+    { message: { name: 'wrong' } }, { eventTime: '2000-01-01T00:00:00Z' }]) {
+    expect((await click('approve', '', override)).text).not.toContain('Approval recorded')
+  }
+  await permission(false)
+  await click('approve')
+  await permission()
+  vi.mocked(chat.account).mockResolvedValueOnce(undefined)
+  await click('approve')
+  vi.mocked(chat.account).mockImplementationOnce(async () => {
+    expect((await access('remove-reader')).status).toBe(200)
+    return { uid: 'ben', user: 'users/123' }
+  })
+  await click('approve')
+  expect((await review('ana')).body.reviews[0].decisions).toEqual([])
+})
+
+it('rechecks after DM lookup and holds uncertain delivery across retries', async () => {
+  const p = await bothProviders()
+  vi.mocked(p.chat.direct).mockImplementationOnce(async () => { await p.access('remove-reader'); return 'spaces/DM' })
+  expect((await p.notify()).status).toBe(409)
+  expect(p.chat.post).not.toHaveBeenCalled()
+  const q = await bothProviders()
+  vi.mocked(q.chat.post).mockRejectedValueOnce(new Error('timeout'))
+  expect((await q.notify()).body.state).toBe('uncertain')
+  expect((await q.notify()).body.state).toBe('uncertain')
+  expect(q.chat.post).toHaveBeenCalledTimes(1)
+  expect((await q.permission()).status).toBe(403)
+})
+
+it('records a single Chat approval and respects a prior decision in Sruja', async () => {
+  for (const web of [true, false]) {
+    const p = await bothProviders()
+    await p.notify()
+    await p.permission()
+    if (web) await p.review('ben', { ...p.version, action: 'changes', reason: 'Review this' })
+    await p.click('approve')
+    await p.click('approve')
+    const saved = (await p.review('ana')).body.reviews[0]
+    expect(saved.decisions).toHaveLength(1)
+    expect(saved.outcome).toBe(web ? 'changes' : 'approved')
+  }
+})
+
+it('requires fresh reviewer consent after an access edit without sending another Chat card', async () => {
+  const p = await bothProviders()
+  await p.notify()
+  expect((await p.permission()).status).toBe(200)
+  const before = (await p.review('ben')).body.reviews[0]
+  expect(before.chatActions).toBe(true)
+  const oldTime = p.clock().toISOString()
+  p.tick()
+  expect((await p.call('ana', first, { action: 'add-reader', email: 'cat@example.org' }, '/access')).status).toBe(200)
+  const current = (await p.review('ben')).body.reviews[0]
+  expect(current).toMatchObject({ chatActions: false, canDecide: true })
+  expect(current.chatRevision).not.toBe(before.chatRevision)
+  expect((await p.review('ana')).body.reviews[0]).not.toHaveProperty('chatRevision')
+  expect((await p.review('ben', { ...p.version, action: 'chat-actions', enable: true, revision: before.chatRevision })).status).toBe(403)
+  expect((await p.click('approve')).text).toContain('Open the version')
+  expect((await p.notify()).body.state).toBe('sent')
+  expect(p.chat.post).toHaveBeenCalledTimes(1)
+  expect((await p.permission()).status).toBe(200)
+  expect((await p.click('approve', '', { eventTime: oldTime })).text).toContain('Open the version')
+  expect((await p.click('approve')).text).toContain('Approval recorded')
+  expect((await p.review('ana')).body.reviews[0].decisions).toHaveLength(1)
+})
+
+it('rejects a non-add-on callback and ignores Workspace installation events', async () => {
+  const p = await bothProviders()
+  const send = (event: object) => answer(new Request('https://connect.example.org/chat/interactions', {
+    method: 'POST', body: JSON.stringify(event),
+  }), p.env, () => p.clock().getTime())
+  expect((await send({ type: 'CARD_CLICKED', common: { invokedFunction: 'approve' } })).status).toBe(400)
+  for (const field of ['addedToSpacePayload', 'removedFromSpacePayload']) {
+    expect(await (await send({ chat: { [field]: {} } })).json()).toEqual({})
+  }
+})

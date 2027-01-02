@@ -112,7 +112,7 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send Slack review notices. Slack sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
+            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send private Slack and Google Chat review cards. Providers return review actions. Slack also sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -354,7 +354,7 @@
             "id": "slackEvents",
             "from": "alerts",
             "to": "server",
-            "label": "Slack revocations",
+            "label": "Review actions and Slack revocations",
             "line": "straight",
             "props": {
               "call": "async",
@@ -365,7 +365,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/slackEvents.ts, server/src/slackWorkspaces.ts",
+                "tool": "server/src/slackEvents.ts, server/src/slackInteractions.ts, server/src/chatReviews.ts",
                 "at": "2027-01-01T17:17:59.581Z"
               }
             }
@@ -1144,7 +1144,7 @@
             "type": "component",
             "name": "Team reviews",
             "props": {},
-            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require a verified company domain mapped to a Slack workspace. The service checks the installation and reviewer access again before sending.",
+            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require a verified company domain mapped to a Slack workspace. The service checks the installation and reviewer access again before sending. Optional Google Chat delivery requires an internal account and an existing direct conversation. Both providers use the same version review and require reviewer consent for actions.",
             "evidence": {
               "": {
                 "origin": "inferred",

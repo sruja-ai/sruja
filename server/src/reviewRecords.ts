@@ -1,7 +1,7 @@
 import { generationOf, noticeEntryFor, slackInstalledBy } from './slackRules.ts'
 import { reviewerBindings } from './teamsReviewer.ts'
 import type { ReviewRequest } from '../../src/io/linkReview.ts'
-import { grantReviewReaders, mayPublish, type Person } from './accessRules.ts'
+import { grantReviewReaders, mayPublish, mayReadAddress, type Person } from './accessRules.ts'
 import type { ReviewResult, ShareRecord } from './records.ts'
 import { approvedIn, decidedBy, decisionsBy, fingerprintOf, liveReview, mayReplaceReviewer, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
 import { DECISION_LIMIT, outcomeOf, REPLACE_LIMIT, reviewersOf } from './reviewRules.ts'
@@ -110,14 +110,28 @@ export function reviewRecords(db: ShareDb, id: string) {
     }
     const reviewer = reviewerFor(review, person)
     if (!reviewer) return { error: 'review-role' }
+    if (asked.action === 'chat-actions') {
+      const entry = review.chat?.[reviewer.email]
+      if (!entry || entry.state !== 'sent' || entry.uid !== person.uid || reviewer.uid || reviewer.email !== person.email.toLowerCase() ||
+        entry.generation !== generationOf(review, reviewer.email) || !link.access?.revision || asked.revision !== link.access.revision || !mayReadAddress(link, reviewer.email) ||
+        entry.owner !== link.ownerUid || entry.epoch !== (link.ownershipEpoch ?? 0) ||
+        !person.actionAuthTime || !person.actionUntil || person.actionUntil <= now.getTime()) return { error: 'review-role' }
+      // A changed audience invalidates consent, but the same recipient can opt in again on the existing DM.
+      if (asked.enable) {
+        entry.revision = link.access.revision
+        entry.grant = { authTime: person.actionAuthTime, until: person.actionUntil, since: now.getTime() }
+      } else delete entry.grant
+      await tx.set(doc, reviewData(link, review))
+      return { version: review.version, outcome: 'waiting' }
+    }
     if (asked.action === 'slack-actions') {
       const install = link.slack
       if (!install || install.revoked || !slackInstalledBy(install, link.ownerUid) || !link.access?.revision ||
-        !person.slackAuthTime || !person.slackUntil || person.slackUntil <= now.getTime() || reviewer.uid || reviewer.email !== person.email.toLowerCase()) return { error: 'review-role' }
+        !person.actionAuthTime || !person.actionUntil || person.actionUntil <= now.getTime() || reviewer.uid || reviewer.email !== person.email.toLowerCase()) return { error: 'review-role' }
       const notice = noticeEntryFor(review, install.teamId, reviewer.email, generationOf(review, reviewer.email))
       if (!notice?.recipient || notice.state !== 'sent' || notice.slackId !== install.id) return { error: 'review-role' }
       const grants = review.slackGrants ??= {}
-      if (asked.enable) grants[notice.claimId] = { uid: person.uid, authTime: person.slackAuthTime, until: person.slackUntil, revision: link.access.revision, nonce: crypto.randomUUID() }
+      if (asked.enable) grants[notice.claimId] = { uid: person.uid, authTime: person.actionAuthTime, until: person.actionUntil, revision: link.access.revision, nonce: crypto.randomUUID() }
       else delete grants[notice.claimId]
       await tx.set(doc, reviewData(link, review))
       return { version: review.version, outcome: 'waiting' }
@@ -129,4 +143,17 @@ export function reviewRecords(db: ShareDb, id: string) {
     return { version: review.version, outcome: outcomeOf(review.reviewers.map((one) => decidedBy(review, one)?.outcome)) }
   }
   return { review }
+}
+
+/** Provider callbacks share the same transaction, history, retention checks and comment budget. */
+export async function saveReviewComment(db: ShareDb, tx: ShareTransaction, link: ShareRecord, review: StoredReview,
+  email: string, text: string, viewId: string, at: Date, expired = () => false) {
+  const comments = review.comments ??= []
+  if (comments.some(one => one.viewId === viewId)) return true
+  if (comments.length >= 50 || comments.filter(one => one.by === email).length >= 5) return 'full' as const
+  const published = await publishedVersionOf(db, tx, link.id, link, review.version)
+  if (!published || await fingerprintOf(published.diagramJson) !== review.fingerprint || expired()) return false
+  comments.push({ by: email, text, at: at.toISOString(), viewId, ...(viewId.startsWith('chat:') ? { chat: true } : {}) })
+  await tx.set(db.collection('shares/' + link.id + '/reviews').doc(String(review.version)), reviewData(link, review))
+  return true
 }
