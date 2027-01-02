@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { PublicNode } from '../../../src/io/publicDiagramFormat.ts'
-import { blockColour, GROUP_COLOURS } from './colours.ts'
+import { blockColour, CARD_COLOURS, GROUP_COLOURS } from './colours.ts'
 import { copyOf, edge, lightTokens, node } from './fixtures.ts'
 import { markSvg } from './mark.ts'
 import { cardPacks } from './packs.ts'
@@ -54,12 +54,94 @@ it('wraps a name over lines that fit the box, and cuts the last with an ellipsis
   expect(svg).toContain('<clipPath id="clip-n1"><rect ')
 })
 
-it('never writes an empty text, and leaves out a name it cannot draw', () => {
-  const svg = publicDiagramSvg(copyOf({ title: 'सेवा', nodes: [node('n1', 'service', '订单 🎉', 0, 0, 200, 80)] }), { author: 'خدمة', frame: true })
-  expect(svg).not.toMatch(/<text[^>]*>\s*<\/text>/)
-  expect(svg).not.toContain('订单')
-  expect(svg).toContain('class="block"')
-  expect(svg).toContain('sruja.ai')
+it('never writes an empty text, and leaves out a name it cannot draw on the PNG card while keeping Unicode inline', () => {
+  const card = publicDiagramSvg(copyOf({ title: 'सेवा', nodes: [node('n1', 'service', '订单 🎉', 0, 0, 200, 80)] }), { author: 'خدمة', frame: true })
+  expect(card).not.toMatch(/<text[^>]*>\s*<\/text>/)
+  expect(card).not.toContain('订单')
+  expect(card).toContain('class="block"')
+  expect(card).toContain('sruja.ai')
+
+  const inline = publicDiagramSvg(copyOf({
+    title: 'सेवा',
+    nodes: [node('n1', 'service', '订单', 0, 0, 200, 80), node('n2', 'service', 'सेवा', 260, 0, 200, 80)],
+    edges: [edge('e1', 'n1', 'n2', { label: 'Pay order' })],
+  }), { author: 'خدمة', frame: false })
+  expect(inline).toContain('订单')
+  expect(inline).toContain('सेवा')
+  expect(inline).toContain('Pay order')
+})
+
+it('uses dark ink for group labels for readable contrast while keeping group outline colours', () => {
+  const group: PublicNode = { ...node('n1', 'group', 'Zone A', 0, 0, 300, 160), props: { kind: 'zone' } }
+  const svg = publicDiagramSvg(copyOf({ nodes: [group] }), { author: '', frame: false })
+  expect(svg).toContain(`stroke="${GROUP_COLOURS.zone}"`)
+  expect(svg).toContain(`<text class="group-name"`)
+  expect(svg).toContain(`fill="${CARD_COLOURS.ink}"`)
+  expect(svg).not.toMatch(/class="group-name"[^>]*fill="#2f9e6e"/)
+})
+
+it('expands inline viewBox to include meaningful nearby waypoints while ignoring extreme outliers', () => {
+  const nodes = [node('n1', 'service', 'A', 0, 0, 100, 60), node('n2', 'service', 'B', 300, 0, 100, 60)]
+  const nearby = publicDiagramSvg(copyOf({ nodes, edges: [edge('e1', 'n1', 'n2', { routing: { waypoints: [{ x: 200, y: 260 }] } })] }), { author: '', frame: false })
+  const nearbyView = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(nearby)!.slice(1).map(Number) as [number, number, number, number]
+  expect(nearbyView[1] + nearbyView[3]).toBeGreaterThan(260)
+
+  const extreme = publicDiagramSvg(copyOf({ nodes, edges: [edge('e1', 'n1', 'n2', { routing: { waypoints: [{ x: 100000, y: -100000 }] } })] }), { author: '', frame: false })
+  const extremeView = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(extreme)!.slice(1).map(Number) as [number, number, number, number]
+  expect(extremeView[2]).toBeLessThan(2000)
+  expect(extremeView[3]).toBeLessThan(2000)
+
+  const labelledOutlier = publicDiagramSvg(copyOf({
+    nodes,
+    edges: [edge('e1', 'n1', 'n2', { label: 'Far detour', props: { interaction: 'sends' }, routing: { waypoints: [{ x: 100000, y: 100000 }] } })],
+  }), { author: '', frame: false })
+  const labelledView = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(labelledOutlier)!.slice(1).map(Number) as [number, number, number, number]
+  expect(labelledView[2]).toBeLessThan(2000)
+  expect(labelledView[3]).toBeLessThan(2000)
+})
+
+it('wraps long inline edge labels inside viewBox, paints labels after blocks, and keeps tight arrowheads clear', () => {
+  // (a) 80-char label on stacked 100x60 blocks stays completely inside viewBox.
+  const stacked = copyOf({
+    nodes: [node('n1', 'service', 'A', 0, 0, 100, 60), node('n2', 'service', 'B', 0, 200, 100, 60)],
+    edges: [edge('e1', 'n1', 'n2', { label: 'Sends the confirmed order to the fulfilment warehouse queue for picking stock' })],
+  })
+  const stackedSvg = publicDiagramSvg(stacked, { author: '', frame: false })
+  const [vx, vy, vw, vh] = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(stackedSvg)!.slice(1).map(Number) as [number, number, number, number]
+  const bg = /<rect class="edge-label-bg" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(stackedSvg)!.slice(1).map(Number) as [number, number, number, number]
+  expect(bg[0]).toBeGreaterThanOrEqual(vx)
+  expect(bg[1]).toBeGreaterThanOrEqual(vy)
+  expect(bg[0] + bg[2]).toBeLessThanOrEqual(vx + vw)
+  expect(bg[1] + bg[3]).toBeLessThanOrEqual(vy + vh)
+  const wrappedText = [...stackedSvg.matchAll(/<tspan[^>]*>([^<]+)<\/tspan>/g)].map((m) => m[1]).join(' ')
+  expect(wrappedText).toContain('picking stock')
+
+  // (b) "Pay order" on a 200 px grid paints AFTER blocks and above the line so blocks never cover it.
+  const grid = copyOf({
+    nodes: [
+      node('n1', 'service', 'Orders', 0, 0, 160, 80),
+      node('n2', 'service', 'Payments', 200, 0, 160, 80),
+      node('n3', 'queue', 'Events', 400, 0, 160, 80),
+    ],
+    edges: [
+      edge('e1', 'n1', 'n2', { label: 'Pay order' }),
+      edge('e2', 'n2', 'n3', { props: { interaction: 'sends' } }),
+    ],
+  })
+  const gridSvg = publicDiagramSvg(grid, { author: '', frame: false })
+  const lastBlockIndex = gridSvg.lastIndexOf('class="block"')
+  const firstLabelIndex = gridSvg.indexOf('class="edge-label-bg"')
+  expect(firstLabelIndex).toBeGreaterThan(lastBlockIndex)
+
+  // (c) Unlabelled interaction: 'sends' on a tight 40 px gap offsets its pill clear of the connector & arrowhead at y=40.
+  const bgs = [...gridSvg.matchAll(/<rect class="edge-label-bg" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) =>
+    m.slice(1).map(Number) as [number, number, number, number],
+  )
+  expect(bgs).toHaveLength(2)
+  for (const [, by, , bh] of bgs) {
+    // Connector runs at y=40 (arrowhead spans y=37..43); label box sits strictly above y=37.
+    expect(by + bh).toBeLessThan(37)
+  }
 })
 
 it('writes markup as text', () => {

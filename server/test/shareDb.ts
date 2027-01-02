@@ -301,6 +301,14 @@ export function aFakeDb(txGot?: string[]): FakeDb {
         async get() {
           return { docs: under(name).map(({ id, data }) => ({ id, data: () => data })) }
         },
+        async sum(field: string) {
+          let total = 0
+          for (const { data } of under(name)) {
+            const value = data[field]
+            if (typeof value === 'number' && Number.isFinite(value) && value > 0) total += value
+          }
+          return total
+        },
         select(...fields: string[]) {
           const projection = (filters: FakeFilter[]): FakeProjection => ({
             path: name,

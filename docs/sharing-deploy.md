@@ -486,8 +486,9 @@ Public pages (`GET /<id>`, `GET /<id>/card.png`), publish/withdraw/copy/opened/r
      `gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" --update-env-vars="^;^SHOWCASE_MODERATORS=<uid1>,<uid2>"`
    - `SHOWCASE_MAX_CONCURRENT_READS=32` (optional; per-instance cap on concurrent public reads. Over the bound returns `503` with `Retry-After: 5` while sealed uploads and team publishes continue normally).
 4. Create a log-based metric and alert policy on Cloud Run for the `showcase read bound reached` warning message, scoped to `resource.labels.service_name="sruja-share"`, with notification channels attached before enabling traffic.
-5. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` permanently removes both sub-documents in one transaction.
-6. Remember the GitHub sign-in distinction: `#1549` skips Turnstile for confirmed GitHub sign-ins on *sealed* links, while `#1495` keeps Turnstile required for GitHub sign-ins when publishing a *public page*.
+5. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` permanently removes both sub-documents and scrubs `title` and `authorName` to `""` in one transaction (ownership, state, dates, counters, and moderation log remain as needed).
+6. Public pages load zero scripts and zero analytics trackers (`script-src 'none'; connect-src 'none'`, `Referrer-Policy: no-referrer`). Stored inline SVGs carry `svgVersion` so renderer updates automatically re-render from the authoritative validated JSON payload.
+7. Remember the GitHub sign-in distinction: `#1549` skips Turnstile for confirmed GitHub sign-ins on *sealed* links, while `#1495` keeps Turnstile required for GitHub sign-ins when publishing a *public page*. `POST /showcase/pages` requires explicit `{ diagram, creditConfirmed: true, creditName? }` confirmation (never inferred from email).
 
 ## Card drawing image and measurements
 

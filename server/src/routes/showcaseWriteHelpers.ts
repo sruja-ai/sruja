@@ -3,7 +3,7 @@ import { PUBLIC_LIMITS } from '../../../src/io/publicDiagramFormat.ts'
 import { proves, reply, signedIn, type Allowed, type Who } from '../http.ts'
 import type { Env } from '../service.ts'
 import { SHOWCASE_REPORT_DETAILS_MAX, SHOWCASE_REPORT_REASON_MAX, type ShowcasePageRecord } from '../showcaseStore.ts'
-import { cleanShowcaseText, isSafeShowcaseText } from '../showcaseText.ts'
+import { cleanAuthorName, cleanShowcaseText, isSafeShowcaseText, SHOWCASE_AUTHOR_MAX } from '../showcaseText.ts'
 import { signInIsFresh } from './reader.ts'
 
 /*
@@ -75,14 +75,57 @@ export function pageSummary(page: ShowcasePageRecord): Record<string, unknown> {
     url: `${SHOWCASE_SITE_ORIGIN}/${page.id}`,
     cardUrl: `${SHOWCASE_SITE_ORIGIN}/${page.id}/card.png`,
     title: cleanShowcaseText(page.title, PUBLIC_LIMITS.title),
+    authorName: cleanAuthorName(page.authorName),
     licence: page.licence,
     state: page.state,
     ...(page.stockCard === true ? { stockCard: true } : {}),
     createdAt: page.createdAt,
     updatedAt: page.updatedAt,
     ...(page.withdrawnAt ? { withdrawnAt: page.withdrawnAt } : {}),
-    opens: page.opens,
+    // Withdrawn pages skip counter reads, so omit `opens` rather than implying zero opens.
+    ...(page.state === 'withdrawn' ? {} : { opens: page.opens }),
   }
+}
+
+export type ParsedPublishRequest =
+  | { ok: true; diagram: unknown; creditName: string }
+  | { ok: false; error: 'shape' | 'credit'; reason: string }
+
+/**
+ * Parses the `POST /showcase/pages` wrapper binding explicit author credit
+ * confirmation separately from the closed `PublicDiagram` payload.
+ * Never infers credit from account email or token displayName.
+ */
+export function parsePublishRequest(raw: unknown): ParsedPublishRequest {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ok: false, error: 'shape', reason: 'expected a JSON object' }
+  }
+  const obj = raw as Record<string, unknown>
+  for (const key of Object.keys(obj)) {
+    if (key !== 'diagram' && key !== 'creditConfirmed' && key !== 'creditName') {
+      return { ok: false, error: 'shape', reason: 'unexpected field' }
+    }
+  }
+  if (obj.creditConfirmed !== true) {
+    return { ok: false, error: 'credit', reason: 'explicit credit confirmation is required' }
+  }
+  let creditName = ''
+  if (obj.creditName !== undefined) {
+    if (typeof obj.creditName !== 'string') {
+      return { ok: false, error: 'credit', reason: 'invalid credit name' }
+    }
+    const trimmed = obj.creditName.trim()
+    if (trimmed !== '') {
+      if (!isSafeShowcaseText(trimmed, SHOWCASE_AUTHOR_MAX)) {
+        return { ok: false, error: 'credit', reason: 'invalid credit name' }
+      }
+      creditName = trimmed
+    }
+  }
+  if (!('diagram' in obj) || typeof obj.diagram !== 'object' || obj.diagram === null || Array.isArray(obj.diagram)) {
+    return { ok: false, error: 'shape', reason: 'missing diagram' }
+  }
+  return { ok: true, diagram: obj.diagram, creditName }
 }
 
 export function parseReportBody(raw: unknown): { ok: true; targetType: 'page' | 'review'; reason: string; details?: string } | { ok: false } {
