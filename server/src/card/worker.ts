@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
 import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { previewPicture, previewScene } from '../slackDrawing.ts'
 import { CARD_FONT, fontFile } from './fonts.ts'
 import { cardPacks } from './packs.ts'
 import { publicDiagramSvg, stockCardSvg } from './svg.ts'
@@ -33,7 +32,7 @@ export function isSlackPreview(request: CardRequest): request is SlackPreviewReq
  */
 const REQUEST_MOST_BYTES = 2 * SHARE_MAX_BYTES + 1024
 
-export function answerCard(request: unknown): CardAnswer {
+export async function answerCard(request: unknown): Promise<CardAnswer> {
   if (typeof request !== 'object' || request === null) return { ok: false, reason: 'the request is not readable' }
   if (isSlackPreview(request as CardRequest)) {
     const preview = request as SlackPreviewRequest
@@ -50,9 +49,11 @@ export function answerCard(request: unknown): CardAnswer {
   }
 }
 
-function previewAnswer(diagramJson: unknown, animated: boolean): CardAnswer {
+async function previewAnswer(diagramJson: unknown, animated: boolean): Promise<CardAnswer> {
   if (typeof diagramJson !== 'string') return { ok: false, reason: 'the request is not readable' }
   try {
+    // Loaded here and only here, so a card's child never carries the exporter: it costs the heaviest card 41 MiB.
+    const { previewPicture, previewScene } = await import('../slackDrawing.ts')
     // The picture the service drew before the worker did: the light theme, DejaVu Sans, and no more than Slack's block.
     const previewFont = createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')
     if (animated) {

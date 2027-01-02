@@ -764,7 +764,7 @@ it('renders the retained version even after the head changes and suppresses dupl
   expect((await notify()).body).toEqual({ state: 'sent', preview: true })
   // The uploaded bytes are the worker's picture of the retained version, byte for byte.
   const { answerCard } = await import('../card/worker.ts')
-  const expected = answerCard({ kind: 'slack-preview', diagramJson: JSON.stringify(diagram) })
+  const expected = await answerCard({ kind: 'slack-preview', diagramJson: JSON.stringify(diagram) })
   expect(expected.ok && Buffer.from(expected.png, 'base64')).toEqual(upload.mock.calls[0]?.[1])
   expect(JSON.stringify(vi.mocked(provider.postDirect).mock.calls)).toContain('FPRIVATE')
   expect((await notify()).body.duplicate).toBe(true)

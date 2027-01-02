@@ -1,13 +1,16 @@
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { publicBytes } from '../../../src/io/publicDiagramFormat.ts'
+import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
 import { cardDrawer } from './drawer.ts'
 import type { DrawnCard } from './drawer.ts'
+import { previewModel } from './fixtures.ts'
 import { drawableText } from './fonts.ts'
 import { measuredLines, preparedRequests } from './measure.ts'
 import { cardPacks } from './packs.ts'
 import { publicDiagramSvg } from './svg.ts'
+import { previewPicture } from '../slackDrawing.ts'
 import { isSlackPreview, type CardDrawing, type CardRequest } from './worker.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
@@ -86,16 +89,25 @@ it('reports the time, the peak memory and the size of each picture', async () =>
   expect(pngSize(Buffer.from(await cardDrawer().draw({ stock: true }).then((card) => card.png))).width).toBe(1200)
 })
 
-it('prepares a Slack preview at the exporter\'s limits and reports it as drawn, with the memory it took', async () => {
-  const line = preparedRequests(ROOT).find((one) => JSON.parse(one).name === 'slack preview: largest')!
-  expect(JSON.parse(line).request).toMatchObject({ kind: 'slack-preview' })
-  const [report] = (await measuredLines([line], cardDrawer())) as [string]
-  expect(JSON.parse(report)).toMatchObject({ drawn: 'preview' })
-  expect(JSON.parse(report).peakRssBytes).toBeGreaterThan(0)
+it('prepares a Slack preview that is the largest picture the exporter accepts', () => {
+  const line = prepared().find((one) => one.name === 'slack preview: largest')!
+  if (!isSlackPreview(line.request)) throw new Error('not a preview')
+  const json = line.request.diagramJson
+  expect(json.length).toBeLessThanOrEqual(SHARE_MAX_BYTES)
+  // What the exporter accepts is fixed. Whether a child on a given machine can draw it within the caps is what
+  // the image measurement is for, so that is not asserted here.
+  const picture = previewPicture(json)!
+  expect(picture.width).toBeGreaterThan(2300)
+  expect(picture.height).toBeGreaterThan(1700)
+  expect(picture.width).toBeLessThanOrEqual(2400)
+  expect(picture.height).toBeLessThanOrEqual(1800)
 })
 
-it('reports a preview the exporter declines as drawn none', async () => {
+it('reports a preview it drew with the memory its child held, and one the exporter declined as drawn none', async () => {
+  const small = `${JSON.stringify({ name: 'small', request: { kind: 'slack-preview', diagramJson: JSON.stringify(previewModel) } })}\n`
   const declined = `${JSON.stringify({ name: 'declined', request: { kind: 'slack-preview', diagramJson: JSON.stringify({ nodes: [] }) } })}\n`
-  const [report] = (await measuredLines([declined], cardDrawer())) as [string]
-  expect(JSON.parse(report)).toMatchObject({ drawn: 'none', pngBytes: 0 })
+  const [drawn, none] = (await measuredLines([small, declined], cardDrawer())) as [string, string]
+  expect(JSON.parse(drawn)).toMatchObject({ drawn: 'preview', width: 1440, height: 382, pngBytes: 17312 })
+  expect(JSON.parse(drawn).peakRssBytes).toBeGreaterThan(0)
+  expect(JSON.parse(none)).toMatchObject({ drawn: 'none', pngBytes: 0 })
 })

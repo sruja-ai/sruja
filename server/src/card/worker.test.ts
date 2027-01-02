@@ -7,7 +7,7 @@ import { publicDiagramSvg } from './svg.ts'
 import { answerCard } from './worker.ts'
 
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
-const asAnswer = (answer: ReturnType<typeof answerCard>) => (answer.ok ? answer : (() => { throw new Error(answer.reason) })())
+const asAnswer = (answer: Awaited<ReturnType<typeof answerCard>>) => (answer.ok ? answer : (() => { throw new Error(answer.reason) })())
 const previewOf = async (value: unknown) => answerCard({ kind: 'slack-preview', diagramJson: JSON.stringify(value) })
 const sha256 = (png: Buffer) => createHash('sha256').update(png).digest('hex')
 

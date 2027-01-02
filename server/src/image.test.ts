@@ -237,3 +237,10 @@ it('includes bundled skills after excluding documentation from share deploys', (
   expect(triggers('server/README.md')).toBe(false)
   expect(triggers('server/src/assistant.test.ts')).toBe(false)
 })
+
+// A card's child must not pay for a preview: the exporter loads only when a preview is asked. The heaviest card
+// draws at 132 MiB without it and 174 MiB with it, over the worker's 160 MiB cap on Linux.
+it('loads the exporter in the worker only for a preview, never for a card', () => {
+  expect(loadedFrom('server/src/card/worker.ts', { staticOnly: true }).files).not.toContain(BUNDLE)
+  expect(loadedFrom('server/src/card/worker.ts').files).toContain(BUNDLE)
+})
