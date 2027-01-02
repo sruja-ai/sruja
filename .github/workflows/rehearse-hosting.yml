@@ -1,0 +1,130 @@
+# Rehearses the website publish on a Firebase Hosting preview channel with the /d/** rewrite (#1491).
+# Started only by hand on main. Never modifies the live sruja-home or sruja-app sites.
+name: Rehearse hosting
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Firebase Hosting preview channel ID
+        type: string
+        required: false
+        default: rehearse-d-rule
+      with_rule:
+        description: Add the /d/** rewrite to sruja-home on the preview
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+
+jobs:
+  rehearse:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: app-hosting
+    env:
+      FIREBASE_TOOLS_VERSION: 15.1.0
+      FIREBASE_TOOLS_SHA256: 0611a677ec763348ceccd7e710cb175812ddefa8cee231d4a53aa5536ea6f174
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /docs-site/
+            /docs/images/
+            /docs/agent-plugin.md
+            /docs/architecture-proposals.md
+            /docs/cli.md
+            /docs/coding-agents.md
+            /docs/concepts.md
+            /docs/core-pack-questions.md
+            /docs/diagram-file.md
+            /docs/first-review.md
+            /docs/guide.md
+            /docs/policies.md
+            /docs/remote-mcp.md
+            /docs/review-reference.md
+            /docs/retry-walkthrough.md
+            /firebase.json
+            /public/
+            /scripts/build-home.mjs
+            /scripts/build-examples.mjs
+            /scripts/keep-recent-assets.sh
+            /scripts/hosting-preview-rule.mjs
+            /scripts/verify-hosting-preview.mjs
+            /site/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Find the latest successful Check run on main
+        id: check_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error::No successful Check run found on main"
+            exit 1
+          fi
+          echo "Using Check run $run_id"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.check_run.outputs.run_id }}
+
+      - name: Build the home page
+        run: node scripts/build-home.mjs
+
+      # The standalone program, held to its checksum: no npm package runs in the job that can sign in to Google.
+      - name: Download the Firebase CLI
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/firebase" "https://github.com/firebase/firebase-tools/releases/download/v$FIREBASE_TOOLS_VERSION/firebase-tools-linux"
+          echo "$FIREBASE_TOOLS_SHA256  $RUNNER_TEMP/firebase" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/firebase"
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.APP_PUBLISHER_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.APP_PUBLISHER_SERVICE_ACCOUNT }}
+
+      - name: Generate preview Firebase Hosting config
+        run: |
+          # Firebase resolves both public directories relative to --config.
+          mv dist dist-home "$RUNNER_TEMP/"
+          node scripts/hosting-preview-rule.mjs ${{ inputs.with_rule && '--rule' || '' }} "$RUNNER_TEMP/firebase.preview.json"
+
+      - name: Deploy to a preview channel only
+        id: preview
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -o pipefail
+          export NO_COLOR=1
+          if [[ ! "$CHANNEL" =~ ^[a-z0-9][a-z0-9-]*$ || "$CHANNEL" == live ]]; then
+            echo "::error::Invalid or reserved preview channel ID"
+            exit 1
+          fi
+          # Keep preview domains out of Firebase Authentication.
+          "$RUNNER_TEMP/firebase" --config "$RUNNER_TEMP/firebase.preview.json" hosting:channel:deploy "$CHANNEL" --project "$PROJECT" --non-interactive --no-authorized-domains 2>&1 | tee "$RUNNER_TEMP/preview-deploy.log"
+          home_url=$(awk '/Channel URL \(sruja-home\):/ {sub(/^.*Channel URL \(sruja-home\): /, ""); print $1; exit}' "$RUNNER_TEMP/preview-deploy.log")
+          if [ -z "$home_url" ]; then
+            echo "::error::Could not determine the sruja-home preview URL from Firebase CLI output"
+            exit 1
+          fi
+          echo "home_url=$home_url" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the preview against live sruja.ai
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.home_url }}
+        run: >-
+          node scripts/verify-hosting-preview.mjs --preview "$PREVIEW_URL" --live https://sruja.ai
+          ${{ !inputs.with_rule && '--no-rule' || '' }}
