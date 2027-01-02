@@ -2,9 +2,20 @@ import type { PublicDiagram } from '../../../src/io/publicDiagramFormat.ts'
 import { EDIT_HEADER, PROOF_HEADER, VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { KEPT_FROM_SHOWING, faultText, reply, signedIn, type Allowed, type Who } from '../http.ts'
 import type { Env } from '../service.ts'
-import { showcasePayloadDigest, type ShowcasePageRecord, type ShowcasePublishLimits, type ShowcaseStore } from '../showcaseStore.ts'
+import type { ShowcasePageRecord, ShowcasePublishLimits, ShowcaseStore } from '../showcaseStore.ts'
 import { signInIsFresh } from './reader.ts'
+import {
+  SHOWCASE_PAGE_CACHE_MAX_BYTES,
+  SHOWCASE_PAGE_CACHE_MAX_ENTRIES,
+  createShowcasePageCache,
+  showcaseCacheKey,
+  type ShowcaseCacheCodec,
+  type ShowcasePageCache,
+  type ShowcaseReadBound,
+} from './showcaseCache.ts'
 import { answerShowcaseAction } from './showcaseWrite.ts'
+
+export * from './showcaseCache.ts'
 
 /*
  * Public showcase pages (`GET /<id>`, `GET /<id>/card.png`), publishing and
@@ -24,43 +35,21 @@ export const SHOWCASE_HEADERS: Readonly<Record<string, string>> = {
   'Content-Security-Policy': SHOWCASE_CSP,
 }
 
-export const DEFAULT_SHOWCASE_MAX_CONCURRENT_READS = 32
-export const SHOWCASE_PAGE_CACHE_MAX_ENTRIES = 64
-export const SHOWCASE_PAGE_CACHE_MAX_BYTES = 8 * 1024 * 1024
 export const SHOWCASE_RETRY_AFTER_SECONDS = '5'
 
 const SHOWCASE_API_METHODS = 'GET, POST, DELETE, OPTIONS'
 const SHOWCASE_API_HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}, ${VERSION_HEADER}`
+const NOINDEX: Record<string, string> = { 'X-Robots-Tag': 'noindex' }
 const PUBLIC_PAGE_ROUTE = /^\/([a-z0-9]{16})(\/card\.png)?$/
 const MODERATE_PAGE_ROUTE = /^\/showcase\/pages\/([a-z0-9]{16})\/(hide|show)$/
 const MODERATE_ACCOUNT_ROUTE = /^\/showcase\/accounts\/([A-Za-z0-9._:-]{1,128})\/(suspend|restore)$/
 const REPORTS_ROUTE = '/me/moderation/reports'
 const AUTHOR_LIST_ROUTE = '/me/showcase'
 
-export type ShowcaseReadBound = {
-  acquire(): boolean
-  release(): void
-  readonly active: number
-  readonly max: number
-}
-
-export type ShowcasePageCache = {
-  get(key: string): string | undefined
-  set(key: string, html: string): void
-  deleteByPageId(id: string): void
-  readonly size: number
-  readonly bytes: number
-}
-
 export type ShowcaseCardResult = {
   png: Uint8Array<ArrayBuffer>
   drawn: 'diagram' | 'stock' | 'bare'
   peakRssBytes: number
-}
-
-export type ShowcaseCacheCodec = {
-  compress(html: string): Uint8Array
-  decompress(bytes: Uint8Array): string
 }
 
 export type ShowcaseConfig = {
@@ -78,81 +67,6 @@ export type ShowcaseConfig = {
   renderErrorPage(title: string, message: string): string
 }
 
-const utf8Encoder = new TextEncoder()
-const utf8Decoder = new TextDecoder()
-
-export function showcaseCacheKey(page: ShowcasePageRecord, payloadText: string | null, inlineSvg?: string | null): string {
-  return JSON.stringify([
-    page.id,
-    page.updatedAt,
-    page.title,
-    page.authorName,
-    page.licence,
-    page.stockCard === true,
-    showcasePayloadDigest(payloadText),
-    showcasePayloadDigest(inlineSvg ?? null),
-  ])
-}
-
-/** Bounded LRU cache storing UTF-8 (or compressed) bytes so rotating large pages do not thrash cache memory. */
-export function createShowcasePageCache(
-  maxEntries: number = SHOWCASE_PAGE_CACHE_MAX_ENTRIES,
-  maxBytes: number = SHOWCASE_PAGE_CACHE_MAX_BYTES,
-  codec?: ShowcaseCacheCodec,
-): ShowcasePageCache {
-  const entries = new Map<string, { payload: Uint8Array; bytes: number; pageId: string }>()
-  let totalBytes = 0
-  return {
-    get(key) {
-      const hit = entries.get(key)
-      if (!hit) return undefined
-      entries.delete(key)
-      entries.set(key, hit)
-      return codec ? codec.decompress(hit.payload) : utf8Decoder.decode(hit.payload)
-    },
-    set(key, html) {
-      const payload = codec ? codec.compress(html) : utf8Encoder.encode(html)
-      const bytes = payload.byteLength
-      if (bytes > maxBytes || maxEntries <= 0) return
-      const existing = entries.get(key)
-      if (existing) {
-        totalBytes -= existing.bytes
-        entries.delete(key)
-      }
-      while (entries.size >= maxEntries || totalBytes + bytes > maxBytes) {
-        const oldest = entries.keys().next().value
-        if (oldest === undefined) break
-        const removed = entries.get(oldest)
-        if (removed) totalBytes -= removed.bytes
-        entries.delete(oldest)
-      }
-      let pageId = ''
-      try {
-        const parsed = JSON.parse(key) as unknown
-        if (Array.isArray(parsed) && typeof parsed[0] === 'string') pageId = parsed[0]
-      } catch {
-        // Key always originates from showcaseCacheKey; leave pageId empty otherwise.
-      }
-      entries.set(key, { payload, bytes, pageId })
-      totalBytes += bytes
-    },
-    deleteByPageId(id) {
-      for (const [key, entry] of entries) {
-        if (entry.pageId === id) {
-          totalBytes -= entry.bytes
-          entries.delete(key)
-        }
-      }
-    },
-    get size() {
-      return entries.size
-    },
-    get bytes() {
-      return totalBytes
-    },
-  }
-}
-
 const defaultCaches = new WeakMap<ShowcaseConfig, ShowcasePageCache>()
 function pageCacheFor(showcase: ShowcaseConfig): ShowcasePageCache {
   if (showcase.pageCache) return showcase.pageCache
@@ -161,46 +75,6 @@ function pageCacheFor(showcase: ShowcaseConfig): ShowcasePageCache {
   const created = createShowcasePageCache(SHOWCASE_PAGE_CACHE_MAX_ENTRIES, SHOWCASE_PAGE_CACHE_MAX_BYTES, showcase.cacheCodec)
   defaultCaches.set(showcase, created)
   return created
-}
-
-/** Parses a comma-separated list of moderator Firebase UIDs. */
-export function parseShowcaseModerators(raw: string | undefined): Set<string> {
-  const result = new Set<string>()
-  if (!raw) return result
-  for (const part of raw.split(',')) {
-    const uid = part.trim()
-    if (uid !== '') result.add(uid)
-  }
-  return result
-}
-
-/** Parses the per-instance concurrent public read limit, falling back to the default for invalid values. */
-export function parseShowcaseReadLimit(raw: string | undefined): number {
-  if (!raw) return DEFAULT_SHOWCASE_MAX_CONCURRENT_READS
-  const parsed = Number(raw)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_SHOWCASE_MAX_CONCURRENT_READS
-}
-
-/** Per-instance concurrency bound for public showcase reads so bursts never starve private sharing. */
-export function createShowcaseReadBound(max: number = DEFAULT_SHOWCASE_MAX_CONCURRENT_READS): ShowcaseReadBound {
-  const limit = Number.isInteger(max) && max > 0 ? max : DEFAULT_SHOWCASE_MAX_CONCURRENT_READS
-  let active = 0
-  return {
-    acquire() {
-      if (active >= limit) return false
-      active += 1
-      return true
-    },
-    release() {
-      if (active > 0) active -= 1
-    },
-    get active() {
-      return active
-    },
-    get max() {
-      return limit
-    },
-  }
 }
 
 export function isShowcasePublicPath(pathname: string): boolean {
@@ -240,10 +114,10 @@ function publicPng(bytes: Uint8Array<ArrayBuffer>, headOnly = false): Response {
 async function requireModerator(request: Request, env: Env, allowed: Allowed, moderators: ReadonlySet<string>, now: number): Promise<Who | Response> {
   const auth = await signedIn(request, env)
   if (auth === null || auth === 'refused' || auth.needsSession || !signInIsFresh(auth, now)) {
-    return reply(401, allowed, { error: 'word' })
+    return reply(401, allowed, { error: 'word' }, NOINDEX)
   }
   if (!moderators.has(auth.uid)) {
-    return reply(403, allowed, { error: 'word' })
+    return reply(403, allowed, { error: 'word' }, NOINDEX)
   }
   return auth
 }
@@ -257,14 +131,14 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
 
   // While SHOWCASE is off, every showcase route answers as an address that does not exist.
   if (!showcase || !showcase.enabled) {
-    return isPublic ? publicJson(404, { error: 'unknown' }) : reply(404, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
+    return isPublic ? publicJson(404, { error: 'unknown' }) : reply(404, allowed, { error: 'unknown' }, NOINDEX)
   }
 
   if (request.method === 'OPTIONS') {
     if (isPublic) return new Response(null, { status: 204, headers: { ...SHOWCASE_HEADERS } })
     const headers: Record<string, string> = {
       'Cache-Control': 'no-store',
-      'X-Robots-Tag': 'noindex',
+      ...NOINDEX,
       ...(allowed
         ? {
             'Access-Control-Allow-Methods': SHOWCASE_API_METHODS,
@@ -276,6 +150,7 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
     return reply(204, allowed, undefined, headers)
   }
 
+  const cache = pageCacheFor(showcase)
   const publicMatch = PUBLIC_PAGE_ROUTE.exec(pathname)
   if (publicMatch) {
     const id = publicMatch[1]!
@@ -304,7 +179,6 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
       if (!found) {
         return publicHtml(404, showcase.renderErrorPage('Page not found', 'This public page is not available.'), {}, headOnly)
       }
-      const cache = pageCacheFor(showcase)
       const cacheKey = showcaseCacheKey(found.page, found.payloadText, found.inlineSvg)
       let html = cache.get(cacheKey)
       if (html === undefined) {
@@ -327,7 +201,6 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
     }
   }
 
-  const cache = pageCacheFor(showcase)
   const actionResponse = await answerShowcaseAction(
     request,
     env,
@@ -341,22 +214,22 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
   if (actionResponse !== null) return actionResponse
 
   if (pathname === REPORTS_ROUTE) {
-    if (request.method !== 'GET') return reply(404, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
+    if (request.method !== 'GET') return reply(404, allowed, { error: 'unknown' }, NOINDEX)
     const mod = await requireModerator(request, env, allowed, showcase.moderators, now)
     if (mod instanceof Response) return mod
     try {
       const reports = await showcase.store.openReports()
-      return reply(200, allowed, { reports }, { 'X-Robots-Tag': 'noindex' })
+      return reply(200, allowed, { reports }, NOINDEX)
     } catch (error) {
       console.error('showcase moderation reports failed', faultText(error))
-      return reply(503, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
+      return reply(503, allowed, { error: 'unknown' }, NOINDEX)
     }
   }
 
   const pageModMatch = MODERATE_PAGE_ROUTE.exec(pathname)
   if (pageModMatch) {
-    if (request.method !== 'POST') return reply(404, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
-    if (request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' }, { 'X-Robots-Tag': 'noindex' })
+    if (request.method !== 'POST') return reply(404, allowed, { error: 'unknown' }, NOINDEX)
+    if (request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' }, NOINDEX)
     const mod = await requireModerator(request, env, allowed, showcase.moderators, now)
     if (mod instanceof Response) return mod
     const id = pageModMatch[1]!
@@ -367,21 +240,21 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
         ? await showcase.store.hidePage(id, mod.uid, at)
         : await showcase.store.showPage(id, mod.uid, at)
       if (!outcome.ok) {
-        if (outcome.reason === 'missing') return reply(404, allowed, { error: 'none' }, { 'X-Robots-Tag': 'noindex' })
-        return reply(409, allowed, { error: outcome.reason }, { 'X-Robots-Tag': 'noindex' })
+        if (outcome.reason === 'missing') return reply(404, allowed, { error: 'none' }, NOINDEX)
+        return reply(409, allowed, { error: outcome.reason }, NOINDEX)
       }
       if (action === 'hide') cache.deleteByPageId(id)
-      return reply(200, allowed, { id, state: outcome.state }, { 'X-Robots-Tag': 'noindex' })
+      return reply(200, allowed, { id, state: outcome.state }, NOINDEX)
     } catch (error) {
       console.error('showcase page moderation failed', faultText(error))
-      return reply(503, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
+      return reply(503, allowed, { error: 'unknown' }, NOINDEX)
     }
   }
 
   const accountModMatch = MODERATE_ACCOUNT_ROUTE.exec(pathname)
   if (accountModMatch) {
-    if (request.method !== 'POST') return reply(404, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
-    if (request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' }, { 'X-Robots-Tag': 'noindex' })
+    if (request.method !== 'POST') return reply(404, allowed, { error: 'unknown' }, NOINDEX)
+    if (request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' }, NOINDEX)
     const mod = await requireModerator(request, env, allowed, showcase.moderators, now)
     if (mod instanceof Response) return mod
     const uid = accountModMatch[1]!
@@ -390,15 +263,15 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
     try {
       if (action === 'suspend') {
         const result = await showcase.store.suspendAccount(uid, mod.uid, at)
-        return reply(200, allowed, { uid, suspended: true, hiddenPages: result.hiddenPages }, { 'X-Robots-Tag': 'noindex' })
+        return reply(200, allowed, { uid, suspended: true, hiddenPages: result.hiddenPages }, NOINDEX)
       }
       const result = await showcase.store.restoreAccount(uid, mod.uid, at)
-      return reply(200, allowed, { uid, suspended: false, restoredPages: result.restoredPages }, { 'X-Robots-Tag': 'noindex' })
+      return reply(200, allowed, { uid, suspended: false, restoredPages: result.restoredPages }, NOINDEX)
     } catch (error) {
       console.error('showcase account moderation failed', faultText(error))
-      return reply(503, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
+      return reply(503, allowed, { error: 'unknown' }, NOINDEX)
     }
   }
 
-  return reply(404, allowed, { error: 'unknown' }, { 'X-Robots-Tag': 'noindex' })
+  return reply(404, allowed, { error: 'unknown' }, NOINDEX)
 }

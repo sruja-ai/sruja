@@ -195,12 +195,10 @@ export function renderShowcasePage(
   const escapedAlt = escapeHtml(`${safeRawTitle} architecture diagram`)
 
   // Reuse service-rendered SVG stored at publish time when available and matching
-  // the payload digest; otherwise re-validate the stored copy before rendering.
-  // Pages that were given the stock card always show the stock drawing.
+  // the payload digest; otherwise validate and draw from the stored copy. Card
+  // fallbacks (stock/bare PNG) never suppress a valid inline diagram.
   let svg: string
-  if (page.stockCard === true) {
-    svg = stockCardSvg(safeRawTitle, safeRawAuthor)
-  } else if (typeof preRenderedSvg === 'string' && preRenderedSvg !== '') {
+  if (typeof preRenderedSvg === 'string' && preRenderedSvg !== '') {
     svg = preRenderedSvg
   } else {
     const diagram = validatedDiagram(payloadText)

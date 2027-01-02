@@ -266,14 +266,15 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       // Third publish hits daily limit.
       expect((await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: diagram })).status).toBe(429)
 
-      // Copy, opened, and author list work.
+      // Copy, opened, and author list work (opens summed from sharded counter subdocs).
       expect((await call(`/showcase/pages/${id1}/copy`)).status).toBe(200)
       expect((await call(`/showcase/pages/${id1}/opened`, { method: 'POST' })).status).toBe(200)
-      expect((await db.collection(SHOWCASE_COLLECTIONS.pages).doc(id1).get()).data()?.opens).toBe(1)
 
       const listRes = await call('/me/showcase', { who: whoFor(authorUid) })
       expect(listRes.status).toBe(200)
-      expect(((await listRes.json()) as { pages: { id: string }[] }).pages.map((p) => p.id).sort()).toEqual([id1, id2].sort())
+      const listedPages = ((await listRes.json()) as { pages: { id: string; opens: number }[] }).pages
+      expect(listedPages.map((p) => p.id).sort()).toEqual([id1, id2].sort())
+      expect(listedPages.find((p) => p.id === id1)?.opens).toBe(1)
 
       // Anonymous report with Turnstile succeeds and stores no reporter identity.
       const repRes = await call(`/showcase/pages/${id1}/report`, {
@@ -311,6 +312,95 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       for (const id of createdIds) await db.recursiveDelete(db.collection(SHOWCASE_COLLECTIONS.pages).doc(id))
       await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(authorUid).delete()
       for (const id of reportIds) await db.collection(SHOWCASE_COLLECTIONS.reports).doc(id).delete()
+      await db.terminate()
+    }
+  },
+  30_000,
+)
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
+  'allows withdraw, hide, and unrelated reads while 32 parallel /opened loops flood one page',
+  async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const store = createShowcaseStore(firestoreShareDb(db))
+    const authorUid = `emu-flood-${crypto.randomUUID().slice(0, 8)}`
+    const modUid = `emu-flood-mod-${crypto.randomUUID().slice(0, 8)}`
+    const png = new Uint8Array(new ArrayBuffer(16))
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const createdIds: string[] = []
+
+    const env: Env = {
+      SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+      ALLOWED_ORIGINS: 'https://app.sruja.ai',
+      clientAddress: () => '198.51.100.13',
+      SHOWCASE: {
+        enabled: true,
+        store,
+        moderators: parseShowcaseModerators(modUid),
+        readBound: createShowcaseReadBound(32),
+        drawCard: async () => ({ png, drawn: 'bare', peakRssBytes: 0 }),
+        bareCardPng: () => png,
+        renderPage: renderShowcasePage,
+        renderInlineSvg: renderShowcaseInlineSvg,
+        renderErrorPage: renderShowcaseErrorPage,
+      },
+    }
+    const whoFor = (uid: string): Who => ({
+      uid,
+      displayName: 'Flood Author',
+      email: `${uid}@example.org`,
+      emailVerified: true,
+      personalGoogle: true,
+      authTime: NOW / 1000,
+      signInProvider: 'google.com',
+    })
+    const call = (path: string, method = 'GET', uid?: string, body?: unknown) =>
+      answer(
+        new Request(`https://share.internal${path}`, {
+          method,
+          headers: {
+            ...(uid ? { Authorization: `Bearer ${uid}` } : {}),
+            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+        }),
+        { ...env, verifyFirebase: async () => (uid ? whoFor(uid) : null) },
+        () => NOW,
+      )
+
+    try {
+      const diagram = copyOf({ title: 'Flood Target' })
+      for (let i = 0; i < 3; i += 1) {
+        const res = await call('/showcase/pages', 'POST', authorUid, diagram)
+        expect(res.status).toBe(201)
+        createdIds.push(((await res.json()) as { id: string }).id)
+      }
+      const [withdrawTarget, hideTarget, unrelatedPage] = createdIds as [string, string, string]
+
+      // Sustain 32 parallel /opened loops for 3 s without rate limiter to stress lock contention and readBound.
+      const runFlood = async (targetId: string, action: () => Promise<Response>) => {
+        let active = true
+        const loops = Array.from({ length: 32 }, async () => {
+          while (active) {
+            await call(`/showcase/pages/${targetId}/opened`, 'POST')
+          }
+        })
+        await new Promise((r) => setTimeout(r, 3000))
+        const [actionRes, unrelatedRes] = await Promise.all([action(), call(`/${unrelatedPage}`)])
+        active = false
+        await Promise.allSettled(loops)
+        expect(actionRes.status).toBe(200)
+        expect(unrelatedRes.status).toBe(200)
+        expect((await call(`/${targetId}`)).status).toBe(404)
+      }
+
+      await runFlood(withdrawTarget, () => call(`/showcase/pages/${withdrawTarget}`, 'DELETE', authorUid))
+      await runFlood(hideTarget, () => call(`/showcase/pages/${hideTarget}/hide`, 'POST', modUid))
+    } finally {
+      for (const id of createdIds) await db.recursiveDelete(db.collection(SHOWCASE_COLLECTIONS.pages).doc(id))
+      await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(authorUid).delete()
+      const logs = await db.collection(SHOWCASE_COLLECTIONS.moderationLog).where('targetId', 'in', createdIds).get()
+      for (const doc of logs.docs) await doc.ref.delete()
       await db.terminate()
     }
   },

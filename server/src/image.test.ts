@@ -61,9 +61,18 @@ it('copies the font beside the service, and keeps tests and development tools ou
 it('loads the rasteriser only in the worker, never where the service starts', () => {
   const service = loadedFrom('server/src/main.ts')
   expect(service.packages).not.toContain('@resvg/resvg-js')
-  // Publish lazily imports card/drawer.ts and card/stock.ts inside getDrawer(); neither may appear as a static top-level import.
-  const mainSource = read('server/src/main.ts')
-  expect(mainSource).not.toMatch(/^import\s+(?!type\b).*card\/(drawer|stock|worker)\.ts/m)
+  // Publish lazily imports card/drawer.ts and card/stock.ts inside getDrawer(); no non-card server source file may statically import them.
+  const scanServer = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = resolve(dir, entry.name)
+      if (entry.isDirectory()) return full.endsWith('/server/src/card') ? [] : scanServer(full)
+      return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [full] : []
+    })
+  for (const file of scanServer(resolve(ROOT, 'server/src'))) {
+    const source = readFileSync(file, 'utf8')
+    expect(source, relative(ROOT, file)).not.toMatch(/^import\s+(?!type\b).*card\/(drawer|stock|worker)\.ts/m)
+    expect(source, relative(ROOT, file)).not.toMatch(/^import\s+(?!type\b).*@resvg\/resvg-js/m)
+  }
   expect(service.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
   const drawer = loadedFrom('server/src/card/drawer.ts')
   expect(drawer.packages).not.toContain('@resvg/resvg-js')

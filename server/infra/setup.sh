@@ -235,6 +235,17 @@ gcloud firestore indexes fields update diagramJson \
   --project="${PROJECT_ID}" \
   --async || true
 
+# Showcase public copies and card PNGs must not be indexed (#1495).
+for spec in payload:text payload:svg card:png; do
+  group="${spec%%:*}"
+  field="${spec#*:}"
+  gcloud firestore indexes fields update "${field}" \
+    --collection-group="${group}" \
+    --disable-indexes \
+    --project="${PROJECT_ID}" \
+    --async || true
+done
+
 # Open showcase reports are read newest-first with a bounded limit: composite index on (status ASC, createdAt DESC).
 reports_index_state=$(gcloud firestore indexes composite list --project="${PROJECT_ID}" --format=json 2>/dev/null \
   | python3 -c 'import json,re,sys

@@ -336,16 +336,17 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     })
     expect((await call(`/showcase/pages/${id}/copy`, { method: 'HEAD' })).status).toBe(200)
 
-    // Concurrent opens increment atomically.
+    // Concurrent opens increment sharded counters without locking the page doc.
     const opens = await Promise.all([
       call(`/showcase/pages/${id}/opened`, { method: 'POST' }),
       call(`/showcase/pages/${id}/opened`, { method: 'POST' }),
       call(`/showcase/pages/${id}/opened`, { method: 'POST' }),
     ])
     expect(opens.map((r) => r.status)).toEqual([200, 200, 200])
-    expect((await db.collection(SHOWCASE_COLLECTIONS.pages).doc(id).get()).data?.()?.opens).toBe(3)
+    const mine = (await (await call('/me/showcase', { who: googleUser(AUTHOR_UID) })).json()) as { pages: { id: string; opens: number }[] }
+    expect(mine.pages.find((p) => p.id === id)?.opens).toBe(3)
 
-    // Anonymous, other user, and moderator cannot withdraw someone else's page.
+    // Anonymous, other user, and moderator cannot withdraw someone else's live page.
     expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: null })).status).toBe(401)
     expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(403)
     expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(MOD_UID) })).status).toBe(403)
@@ -369,6 +370,9 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     expect((await call(`/${id}/card.png`)).status).toBe(404)
     expect((await call(`/showcase/pages/${id}/copy`)).status).toBe(404)
     expect((await call(`/showcase/pages/${id}/opened`, { method: 'POST' })).status).toBe(404)
+    // Non-owner DELETE on a withdrawn page returns 404 (matching missing pages) so state is not leaked.
+    expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(404)
+    expect((await call('/showcase/pages/0000000000000000', { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(404)
     expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id}/${SHOWCASE_SUBDOCS.payload}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
     expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id}/${SHOWCASE_SUBDOCS.card}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
   })
@@ -419,6 +423,11 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     expect(body.card).toBe('bare')
     const cardRes = await call(`/${body.id}/card.png`)
     expect(new Uint8Array(await cardRes.arrayBuffer())).toEqual(BARE_PNG)
+
+    // Even when card.png fell back to bare/stock, the public HTML page still shows the full inline diagram.
+    const pageHtml = await (await call(`/${body.id}`)).text()
+    expect(pageHtml).toContain('class="block"')
+    expect(pageHtml).toContain('Orders API')
 
     // Even a directly seeded DB record with lone surrogates in title/authorName renders 200 without 503.
     const legacyId = 'legacy0000000001'
@@ -560,7 +569,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
   })
 
   it('caches 24 rotating max-size pages well under 8 MiB when gzip codec is enabled', async () => {
-    const { call, cache } = makeWorld({ withCodec: true, limits: { dailyPublishes: 50, livePages: 50 } })
+    const { call, cache } = makeWorld({ withCodec: true, maxPerIp: 50, limits: { dailyPublishes: 50, livePages: 50 } })
     const nodes = Array.from({ length: 200 }, (_, i) => node(`n${i + 1}`, 'service', `Service ${i + 1}`, (i % 20) * 200, Math.floor(i / 20) * 120, 160, 60))
     const edges = Array.from({ length: 300 }, (_, i) =>
       edge(`e${i + 1}`, `n${(i % 200) + 1}`, `n${((i * 7 + 3) % 200) + 1}`, {
@@ -577,5 +586,117 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     for (const id of ids) expect((await call(`/${id}`)).status).toBe(200)
     expect(cache.size).toBe(24)
     expect(cache.bytes).toBeLessThan(2 * 1024 * 1024)
+  })
+
+  it('keeps older live pages visible on GET /me/showcase behind 205 withdrawn pages', async () => {
+    const { db, call } = makeWorld()
+    const liveId = 'livepage00000001'
+    await db.collection(SHOWCASE_COLLECTIONS.pages).doc(liveId).set({
+      ownerUid: AUTHOR_UID,
+      authorName: 'Ada Lovelace',
+      title: 'Old Live Page',
+      licence: 'CC-BY-4.0',
+      state: 'visible',
+      createdAt: new Date(NOW - 10_000_000).toISOString(),
+      updatedAt: new Date(NOW - 10_000_000).toISOString(),
+      opens: 0,
+    })
+    for (let i = 0; i < 205; i += 1) {
+      await db.collection(SHOWCASE_COLLECTIONS.pages).doc(`wd${String(i).padStart(14, '0')}`).set({
+        ownerUid: AUTHOR_UID,
+        authorName: 'Ada Lovelace',
+        title: `Withdrawn ${i}`,
+        licence: 'CC-BY-4.0',
+        state: 'withdrawn',
+        createdAt: new Date(NOW + i * 1000).toISOString(),
+        updatedAt: new Date(NOW + i * 1000).toISOString(),
+        withdrawnAt: new Date(NOW + i * 1000).toISOString(),
+        opens: 0,
+      })
+    }
+    const res = await call('/me/showcase', { who: googleUser(AUTHOR_UID) })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { pages: { id: string; state: string }[] }
+    expect(body.pages).toHaveLength(200)
+    expect(body.pages[0]).toMatchObject({ id: liveId, state: 'visible' })
+  })
+
+  it('caps concurrent publishes per account to one draw, rate-limits attempts, and keeps /opened off readBound', async () => {
+    let releaseDraw!: () => void
+    const drawGate = new Promise<void>((resolve) => {
+      releaseDraw = resolve
+    })
+    const { call, drawSpy } = makeWorld({
+      maxReads: 1,
+      maxPerIp: 2,
+      drawCard: async () => {
+        await drawGate
+        return { png: makePng(24), drawn: 'diagram', peakRssBytes: 1 }
+      },
+    })
+    const diagram = copyOf({ title: 'Flood Test' })
+    const burst = Array.from({ length: 60 }, () => call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram }))
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    releaseDraw()
+    const results = await Promise.all(burst)
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1)
+    expect(results.filter((r) => r.status === 429)).toHaveLength(59)
+    expect(drawSpy).toHaveBeenCalledTimes(1)
+
+    // /opened is rate-limited per network address and does not touch readBound.
+    const publishedId = ((await results.find((r) => r.status === 201)!.json()) as { id: string }).id
+    expect((await call(`/showcase/pages/${publishedId}/opened`, { method: 'POST', ip: '203.0.113.55' })).status).toBe(200)
+    expect((await call(`/showcase/pages/${publishedId}/opened`, { method: 'POST', ip: '203.0.113.55' })).status).toBe(200)
+    expect((await call(`/showcase/pages/${publishedId}/opened`, { method: 'POST', ip: '203.0.113.55' })).status).toBe(429)
+  })
+
+  it('does not publish or increment daily count when the client disconnects mid-draw', async () => {
+    const { db, call } = makeWorld({
+      drawCard: async () => ({ png: makePng(24), drawn: 'bare', peakRssBytes: 0 }),
+    })
+    const controller = new AbortController()
+    let abortOnDraw = true
+    const world = makeWorld({
+      drawCard: async () => {
+        if (abortOnDraw) controller.abort()
+        return { png: makePng(24), drawn: 'bare', peakRssBytes: 0 }
+      },
+    })
+    const req = new Request('https://share.internal/showcase/pages', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${AUTHOR_UID}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(copyOf({ title: 'Disconnected' })),
+      signal: controller.signal,
+    })
+    const env: Env = {
+      SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+      ALLOWED_ORIGINS: APP_ORIGIN,
+      clientAddress: () => '198.51.100.1',
+      verifyFirebase: async () => googleUser(AUTHOR_UID),
+      SHOWCASE: {
+        enabled: true,
+        store: world.store,
+        moderators: parseShowcaseModerators(MOD_UID),
+        readBound: createShowcaseReadBound(8),
+        drawCard: async () => {
+          controller.abort()
+          return { png: makePng(24), drawn: 'bare', peakRssBytes: 0 }
+        },
+        bareCardPng: () => BARE_PNG,
+        renderPage: renderShowcasePage,
+        renderInlineSvg: renderShowcaseInlineSvg,
+        renderErrorPage: renderShowcaseErrorPage,
+      },
+    }
+    const res = await answer(req, env, () => NOW)
+    expect(res.status).toBe(499)
+    expect((await world.db.collection(SHOWCASE_COLLECTIONS.pages).get()).docs).toHaveLength(0)
+    expect((await world.db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).get()).exists).toBe(false)
+    // Suppress unused local warnings.
+    abortOnDraw = false
+    expect(db).toBeDefined()
+    expect(call).toBeDefined()
   })
 })

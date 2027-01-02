@@ -225,7 +225,7 @@ const server = createServer((req, res) => {
     // caller could name for themselves. Behind a load balancer the right-most `X-Forwarded-For` entry becomes that
     // hop's address, not the browser's; check again if a custom domain is put in front of Cloud Run.
     const from = addressOf(req)
-    const request = toRequest(req)
+    const request = toRequest(req, res)
     const response = await answer(request, { ...env, clientAddress: () => from })
     await writeResponse(res, response)
   })().catch((error: unknown) => {
