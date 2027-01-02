@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyPreviewRule, generatePreviewConfigFile } from './hosting-preview-rule.mjs'
+import { requirePublishedCheck } from './published-check.mjs'
 import { verifyHostingPreview } from './verify-hosting-preview.mjs'
 
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
@@ -85,6 +86,28 @@ test('retire both rehearsal modes when any site already forwards /d/**', () => {
   }
 })
 
+test('the selected run must have published and still have a usable site artifact', () => {
+  const site = { name: 'site', expired: false }
+  function check(conclusion, artifacts) {
+    const responses = {
+      'repos/example/repo/actions/runs/42/jobs': [
+        { jobs: [{ name: 'check', conclusion: 'success' }] },
+        { jobs: [{ name: 'publish-sites', conclusion }] },
+      ],
+      'repos/example/repo/actions/runs/42/artifacts': [
+        { artifacts: [{ name: 'other', expired: false }] },
+        { artifacts },
+      ],
+    }
+    requirePublishedCheck('42', 'example/repo', endpoint => responses[endpoint])
+  }
+  check('success', [site])
+  assert.throws(() => check('skipped', [site]), /publish-sites was skipped/)
+  assert.throws(() => check('failure', [site]), /publish-sites was failure/)
+  assert.throws(() => check('success', [{ ...site, expired: true }]), /site artifact missing or expired/)
+  assert.throws(() => check('success', []), /site artifact missing or expired/)
+})
+
 test('only a manual rehearsal on main can use the website publisher for a preview', () => {
   const workflow = read('.github/workflows/rehearse-hosting.yml')
   const publish = read('.github/workflows/ci.yml').split('\n  publish-sites:')[1].split(/\n  [\w-]+:/)[0]
@@ -97,6 +120,7 @@ test('only a manual rehearsal on main can use the website publisher for a previe
   assert.match(workflow, /gh run list .*--workflow ci\.yml --branch main --event push/)
   assert.match(workflow, /--status success --limit 1 --json databaseId,headSha/)
   assert.match(workflow, /"\$head_sha" != "\$GITHUB_SHA"[^]*?exit 1[^]*?uses: actions\/checkout/)
+  assert.match(workflow, /\/scripts\/published-check\.mjs[^]*?CHECK_RUN: \$\{\{ steps\.check_run\.outputs\.run_id \}\}\n        run: node scripts\/published-check\.mjs "\$CHECK_RUN"[^]*?uses: actions\/download-artifact/)
   for (const key of ['FIREBASE_TOOLS_VERSION', 'FIREBASE_TOOLS_SHA256']) {
     const setting = new RegExp(key + ': (\\S+)')
     assert.equal(workflow.match(setting)[1], publish.match(setting)[1])

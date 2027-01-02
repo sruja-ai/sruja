@@ -496,6 +496,12 @@ Before #1500, use **Rehearse hosting** on a preview channel. The job rejects the
 and uses only `hosting:channel:deploy`, which cannot publish to either live site. The two builds and
 temporary config stay together under `$RUNNER_TEMP`. Firebase Auth domain sync is disabled.
 
+For this unpinned rewrite, Firebase CLI 15.1.0 makes no Cloud Run API call at deploy time.
+The first trusted run may pass. Grant nothing in advance.
+[Hosting forwards requests to Cloud Run](https://firebase.google.com/docs/hosting/cloud-run)
+using unauthenticated invocation. The share service already allows this, so it needs no
+Hosting service-agent binding.
+
 1. The production trust condition rejects manual runs. As a maintainer, set the project ID and update
    the `github-app` provider by hand to allow this workflow as well as the existing push job.
 
@@ -509,14 +515,51 @@ temporary config stay together under `$RUNNER_TEMP`. Firebase Auth domain sync i
    ```
 
 2. Dispatch **Rehearse hosting** on `main` with `with_rule` on only after Check has published the main tip.
-   The job checks that the latest successful main push matches the dispatched commit.
+   The latest successful Check push on main must match the dispatched commit, have a successful
+   `publish-sites` job and still have an unexpired `site` artifact. The workflow checks all three.
    Keep `SHOWCASE` off during rehearsal. With it on, page OPTIONS returns 204 and verification fails.
-3. Read the deployment failure. Bind a custom role containing only the missing permission to
-   `sruja-app-publisher` on the `sruja-share` service, or use the narrowest predefined role
-   containing it. Record the role and permission names below. Never record credentials.
-4. Rerun until it passes and record the passing run link below in a follow-up docs commit.
-5. On the same channel, turn `with_rule` off to revert only the rule. Then turn it on again for a
-   marketing-only publish with the rule present. Both runs must pass.
+3. If both sites publish and verification passes, record **none observed** for the missing
+   permission and role and go to step 5. If deployment fails, verify the denial before granting
+   anything. Match the run time, publisher identity, exact service and denied permission in
+   Cloud Audit Logs. Substitute the publisher account and the run's UTC time window below.
+   Keep the output private.
+
+   ```sh
+   PUBLISHER='<publisher-service-account-email>'
+   START='<run-start-RFC3339>'
+   END='<run-end-RFC3339>'
+   gcloud logging read "timestamp>=\"$START\" AND timestamp<=\"$END\" AND
+     protoPayload.authenticationInfo.principalEmail=\"$PUBLISHER\" AND
+     protoPayload.status.code=7" --project="$PROJECT_ID" \
+     --format='json(timestamp,protoPayload.resourceName,protoPayload.authorizationInfo)'
+   ```
+
+   An empty result is inconclusive. The CLI tolerates some list denials during optional backend
+   discovery. Ignore debug-only or optional failures. A sign-in rejection or a verification
+   mismatch also gives no reason to grant access.
+4. Proceed only if the blocking denial identifies `sruja-app-publisher` and denies
+   `run.services.get` on `sruja-share` in `asia-south1` in this project. For any other denial
+   or uncertainty, stop and reassess. With maintainer approval, create a new single-permission
+   role and bind it only on that service.
+
+   ```sh
+   ROLE_ID='<new-custom-role-id>'
+   gcloud iam roles create "$ROLE_ID" --project="$PROJECT_ID" \
+     --title='Read Hosting rewrite target' --permissions=run.services.get --stage=GA &&
+     gcloud run services add-iam-policy-binding sruja-share \
+       --project="$PROJECT_ID" --region=asia-south1 \
+       --member="serviceAccount:$PUBLISHER" --role="projects/$PROJECT_ID/roles/$ROLE_ID"
+   ```
+
+   The narrowest predefined Cloud Run alternative,
+   [`roles/run.viewer`](https://docs.cloud.google.com/run/docs/reference/iam/roles),
+   also exposes IAM policy, revision and tag information within scope. After propagation,
+   rerun with the rule on. Record the confirmed permission and role names if granted.
+5. After a passing run, keep the same channel and commit. Turn `with_rule` off to prove removal,
+   then on to prove reintroduction. Run once more with the rule still on and unchanged to prove
+   the website can publish again with the rule present. Require both releases and verification
+   to pass each time. Add the passing run link and the result above in a follow-up docs commit.
+   Never record credentials.
 6. Check the table from `scripts/verify-hosting-preview.mjs`. Marketing responses must match
    `https://sruja.ai` in status, content type, redirect path and body bytes, including 404s.
    The job also compares the three configured security headers on `/` and `/home.css`.
