@@ -65,6 +65,8 @@ export type SheetsSlice = {
   discussion: boolean
   /** The thread the discussion was opened at from the Library, with its link, or null when it is that of the open diagram. */
   discussionThread: DiscussionThreadPlace | null
+  /** Whether the inbox of waiting reviews and discussions is open. */
+  inbox: boolean
   /** Whether the reviews of the versions of the open diagram's team link are open. */
   versionReview: boolean
   reviewTarget: { share: string; version: number; linkMadeAt: string; id: string } | null
@@ -147,6 +149,8 @@ export type SheetsSlice = {
   setTimelineVisit: (copyId: string, present: TimelinePresent | null) => void
   /** Opens or closes the discussion: of the open diagram's link, or of the link of `thread`, at that thread. */
   setDiscussion: (open: boolean, thread?: DiscussionThreadPlace) => void
+  /** Opens or closes the inbox. */
+  setInbox: (open: boolean) => void
   setVersionReview: (open: boolean) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
@@ -195,6 +199,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   timelineVisits: {},
   discussion: false,
   discussionThread: null,
+  inbox: false,
   versionReview: false,
   reviewTarget: null,
   compareMode: 'diagrams',
@@ -248,6 +253,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
       return { timelineVisits: next }
     }),
   setDiscussion: (discussion, thread) => set({ discussion, discussionThread: discussion ? thread ?? null : null }),
+  setInbox: (inbox) => set({ inbox }),
   setVersionReview: (versionReview) => set({ versionReview, reviewTarget: null }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
