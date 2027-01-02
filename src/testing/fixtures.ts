@@ -11,9 +11,8 @@ import type { Saved, StoredDiagram, SystemRecord } from '../io/storage.ts'
  * The trap drawing, in trap.json beside this: a connected design that looks careful, and that the rules must have
  * something to say about. It is read as a file is when it is opened, so what a test asks of it is what the app would.
  */
-const trapText = import.meta.glob('./trap.json', { eager: true, query: '?raw', import: 'default' })['./trap.json']
-
 export async function openedTrap(): Promise<Model> {
+  const trapText = import.meta.glob('./trap.json', { eager: true, query: '?raw', import: 'default' })['./trap.json']
   const opened = await parseModel(JSON.parse(trapText ?? ''), [core])
   if (!opened.ok) throw new Error(`The trap drawing does not open: ${opened.errors.join('; ')}`)
   return opened.model

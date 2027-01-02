@@ -16,7 +16,7 @@
     "test": "bun --bun run vitest run",
     "test:watch": "bun --bun run vitest",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "bun --bun run tsc -p tsconfig.json",
     "smoke": "bun scripts/smoke.ts"
   },
   "dependencies": {

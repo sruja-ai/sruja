@@ -41,14 +41,8 @@
  * `bun run playwright install chromium webkit firefox`. Firefox on a Mac of the newest round needs
  * `CFFIXED_USER_HOME` pointed at a directory of its own to start (`scripts/smoke-webkit.mjs`
  * documents the same workaround).
- *
- * The smoke imports `scenarioModel()` from `src/testing/scenarioFixture.ts`, whose chain reaches
- * `src/testing/fixtures.ts` — a Vitest file whose top level calls Vite's `import.meta.glob` for a
- * fixture the smoke never opens. Node has no such API, so a module hook rewrites that one line to
- * `undefined` before the import, and no source file is touched.
  */
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,6 +50,12 @@ import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { scenarioSvgOf, scenarioStillSvgOf, scenarioIdPrefix } from '../src/io/scenarioSvg.ts'
+import { timelineOf, PLAYER_HOLD_FLOOR_MS, EXPORT_MAX_MS, TRAVEL_CURVES, dotProgressAt } from '../src/model/scenarioTimeline.ts'
+import { routesOf } from '../src/canvas/routing.ts'
+import { scenarioModel, hostileScenarioModel } from '../src/testing/scenarioFixture.ts'
+import { core } from '../src/packs/core/manifest.ts'
+import { pointAlongRoute } from '../src/canvas/edgeCurves.ts'
 
 const ENGINES = { chromium, firefox, webkit }
 const LABELS = { chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
@@ -66,35 +66,6 @@ const LABEL = LABELS[BROWSER]
 
 // execFile in its callback shape keeps no promise; this one holds the door until the rules are cleared.
 const run = promisify(execFile)
-
-registerHooks({
-  load(url, context, next) {
-    if (url.endsWith('src/testing/fixtures.ts')) {
-      const source = readFileSync(new URL(url), 'utf8').replace(
-        /const trapText = import\.meta\.glob\([^\n]*\)\['\.\/trap\.json'\]/,
-        'const trapText = undefined',
-      )
-      return { format: 'module-typescript', source, shortCircuit: true }
-    }
-    return next(url, context)
-  },
-})
-
-const [
-  { scenarioSvgOf, scenarioStillSvgOf, scenarioIdPrefix },
-  { timelineOf, PLAYER_HOLD_FLOOR_MS, EXPORT_MAX_MS, TRAVEL_CURVES, dotProgressAt },
-  { routesOf },
-  { scenarioModel, hostileScenarioModel },
-  { core },
-  { pointAlongRoute },
-] = await Promise.all([
-  import('../src/io/scenarioSvg.ts'),
-  import('../src/model/scenarioTimeline.ts'),
-  import('../src/canvas/routing.ts'),
-  import('../src/testing/scenarioFixture.ts'),
-  import('../src/packs/core/manifest.ts'),
-  import('../src/canvas/edgeCurves.ts'),
-])
 
 // The colours of `src/io/exports.test.ts`, which does not export them.
 const colours = {

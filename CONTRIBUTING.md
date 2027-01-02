@@ -28,7 +28,15 @@ bun install --cwd server --frozen-lockfile  # needed for the full check
 bun run dev        # http://localhost:5173
 ```
 
-The share service runs separately. For server setup and tests, see [server/README.md](server/README.md).
+Run these commands from the repository root. Each starts a local process that stops with Ctrl+C.
+
+| Command | What it starts |
+| --- | --- |
+| `bun run dev` | The editor with Vite hot reload at http://localhost:5173. |
+| `bun run dev:discussion` | An editor with two test users and an in-memory share service. Open the two links printed in the terminal in separate browser profiles. |
+| `bun run dev:share` | The share service with Bun watch mode. Set the [service environment variables](server/README.md#run-it-from-here) first. |
+
+To use the local share service, start the editor in another terminal with `VITE_SHARE_SERVICE=http://localhost:8080 bun run dev`.
 
 ### Check staged changes before committing
 

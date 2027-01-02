@@ -565,7 +565,7 @@ when it stops a link. Before turning writing on in another project, check that:
 
 The app has its own switch: **Team discussion** is in its More menu only in a build made with `VITE_TEAM_DISCUSSION=1`.
 Turn writing on in the service first, then make that build. `scripts/smoke-discussion.mjs` tries both together with two
-people, against this service over a database in memory. To try it by hand, run `bun scripts/try-discussion.mjs` from the root and
+people, against this service over a database in memory. To try it by hand, run `bun run dev:discussion` from the root and
 open the addresses it prints. It needs no account.
 
 After that, do not roll back past the version that added feedback. Turn writing off or roll forward with a fix instead.
@@ -616,7 +616,7 @@ indexes every single field that way by itself. It would fail if someone exempted
 
 The app has its own switch: the dot on the Library button and the **Discussions waiting for you** list are only in a build made with
 `VITE_DISCUSSION_NOTICES=1`, together with `VITE_TEAM_DISCUSSION=1`. Turn writing on in the service first, then make that build.
-`bun scripts/try-discussion.mjs` has both switched on.
+`bun run dev:discussion` has both switched on.
 
 Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
 its last message.
@@ -672,7 +672,7 @@ address at the time of each action.
 The app has its own switch: **Version review** is in its More menu, and **Waiting for your review** in its Library, only in
 a build made with `VITE_VERSION_REVIEW=1`. Turn writing on in the service first, then make that build.
 `scripts/smoke-version-review.mjs` tries both together with two people. To try it by hand, run
-`bun scripts/try-discussion.mjs` from the root. It needs no account.
+`bun run dev:discussion` from the root. It needs no account.
 
 #### Turning reviews on
 
@@ -1056,7 +1056,7 @@ export TURNSTILE_HOSTNAME=example.com        # optional: the test pair always re
 bun run dev                                 # http://localhost:8080
 ```
 
-The app is told where the service is when it is run:
+From the repository root, `bun run dev:share` starts the same service with watch mode. In another terminal, start the editor with the service address.
 
 ```sh
 VITE_SHARE_SERVICE=http://localhost:8080 bun run dev      # from the root

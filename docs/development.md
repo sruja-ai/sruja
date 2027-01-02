@@ -34,7 +34,7 @@ server/     The share service: one Cloud Run service in front of one private buc
 - What is on screen but not in the diagram (the selection, the open tab, the theme, messages) lives
   in a second store. It is never saved in the file and never in the history.
 - `model/`, `rules/` and `packs/` import nothing from React. They are plain TypeScript and pure
-  functions, tested in a node environment, and ready for an export format or an assistant later.
+  functions, tested in Vitest, and ready for an export format or an assistant later.
 
 ## Packages
 
@@ -53,4 +53,4 @@ Every package is here for one reason:
 | `typescript` | The native compiler, 7.0.2. |
 | `oxlint` | Linting. [Tooling](decisions.md#tooling) says why. |
 | `@resvg/resvg-js` | Renders the icons from the drawings. A development dependency: none of it is in the app. |
-| `npm` (in `server/`, installed separately) | Runs the share service from here, and its tests. |
+| Bun | Installs dependencies in the root and `server/` and runs the [local development commands](../CONTRIBUTING.md#set-up). |
