@@ -481,6 +481,7 @@ jobs:
             /docs-site/
             /docs/images/
             /docs/agent-plugin.md
+            /docs/architecture-proposals.md
             /docs/cli.md
             /docs/coding-agents.md
             /docs/concepts.md
@@ -488,6 +489,7 @@ jobs:
             /docs/diagram-file.md
             /docs/guide.md
             /docs/policies.md
+            /docs/remote-mcp.md
             /docs/retry-walkthrough.md
             /firebase.json
             /public/

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { buildDocs, htmlToPlainText } from '../docs-site/build.mjs'
-import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_PAGES, pageUrlPath } from '../docs-site/manifest.mjs'
+import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_GROUPS, DOCS_PAGES, pageUrlPath } from '../docs-site/manifest.mjs'
 import { renderMarkdown, resolveDocLink, slugifyHeading, stripInlineMarkdown } from '../docs-site/markdown.mjs'
 import { checkDocsBuild } from './check-docs-links.mjs'
 
@@ -68,7 +68,7 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
   expect(rendered.html).toContain('<code>![alt](docs/images/fake.svg)</code>')
   expect(rendered.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
   expect(rendered.html).not.toContain('<script>')
-  expect(rendered.html).toContain('href="/docs/cli/#mcp-server"')
+  expect(rendered.html).toContain('href="/docs/reference/cli/#mcp-server"')
   expect(rendered.html).toContain('class="docs-anchor"')
   expect(rendered.html).toContain('class="docs-table-wrap"')
   expect(rendered.html).toContain('<blockquote>')
@@ -82,7 +82,12 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
 })
 
 it('rewrites internal docs, repo blobs, repo directories and external links deterministically', () => {
-  expect(resolveDocLink('cli.md#mcp-server', 'docs/guide.md')).toBe('/docs/cli/#mcp-server')
+  expect(resolveDocLink('cli.md#mcp-server', 'docs/guide.md')).toBe('/docs/reference/cli/#mcp-server')
+  expect(resolveDocLink('remote-mcp.md#propose-a-change-to-the-selected-version', 'docs/architecture-proposals.md')).toBe(
+    '/docs/agents/remote-mcp/#propose-a-change-to-the-selected-version',
+  )
+  expect(resolveDocLink('architecture-proposals.md', 'docs/remote-mcp.md')).toBe('/docs/design/proposals/')
+  expect(resolveDocLink('policies.md', 'docs/concepts.md')).toBe('/docs/review/policies/')
   expect(resolveDocLink('../README.md#getting-started', 'docs/guide.md')).toBe(
     'https://github.com/sruja-ai/sruja/blob/main/README.md#getting-started',
   )
@@ -108,15 +113,29 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     const paths = await buildDocs({ outDir, standalone: true })
     expect(paths.length).toBe(DOCS_PAGES.length)
     expect(paths).toContain('docs/')
-    expect(paths).toContain('docs/retry-walkthrough/')
+    expect(paths).toContain('docs/concepts/glossary/')
+    expect(paths).toContain('docs/design/proposals/')
+    expect(paths).toContain('docs/agents/remote-mcp/')
+    expect(paths).toContain('docs/automation/retry-walkthrough/')
+    expect(paths).toContain('docs/reference/cli/')
+    expect(paths).not.toContain('docs/getting-started/first-review/')
+    for (const group of DOCS_GROUPS) {
+      expect(DOCS_PAGES.some((page) => page.group === group)).toBe(true)
+    }
+    expect(new Set(paths).size).toBe(DOCS_PAGES.length)
     expect(await readFile(join(root, 'dist/home.css'), 'utf8')).toContain('--indigo')
     const index = JSON.parse(await readFile(join(outDir, 'search-index.json'), 'utf8'))
     expect(index.length).toBeGreaterThan(DOCS_PAGES.length)
     for (const entry of index) {
       const entryPath = entry.url.split('#')[0].toLowerCase()
       for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
+        const isDir = excluded.endsWith('/')
+        const isDocsPath = excluded.startsWith('docs/')
         const slug = excluded.replace(/^docs\//, '').replace(/\.md$/, '').replace(/\/$/, '').toLowerCase()
-        expect(entryPath === `/docs/${slug}/` || entryPath.startsWith(`/docs/${slug}/`)).toBe(false)
+        const leaked = isDir || isDocsPath
+          ? entryPath === `/docs/${slug}/` || entryPath.startsWith(`/docs/${slug}/`)
+          : entryPath === `/docs/${slug}/`
+        expect(leaked).toBe(false)
       }
     }
   } finally {
@@ -196,7 +215,7 @@ it('copies only referenced docs/images assets in sparse builds and fails on miss
     expect(checkDocsBuild(dist)).toEqual([])
     const assets = await readdir(join(dist, 'docs/assets'))
     expect(assets).toEqual(['checkout-review.svg'])
-    const html = await readFile(join(dist, 'docs/retry-walkthrough/index.html'), 'utf8')
+    const html = await readFile(join(dist, 'docs/automation/retry-walkthrough/index.html'), 'utf8')
     expect(html).toContain('<img src="/docs/assets/checkout-review.svg" alt="Checkout review" loading="lazy" />')
   } finally {
     await rm(withImageRoot, { recursive: true, force: true })
@@ -229,20 +248,28 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
   const root = await buildTempHome()
   try {
     const dist = join(root, 'dist-home')
-    const target = join(dist, 'docs/concepts/index.html')
+    const landing = await readFile(join(dist, 'docs/index.html'), 'utf8')
+    for (const anchor of ['id="draw"', 'id="review"', 'id="share"', 'id="agents"']) {
+      expect(landing).toContain(anchor)
+    }
+    expect(landing).toContain('data-open-search')
+
+    const target = join(dist, 'docs/concepts/glossary/index.html')
     const original = await readFile(target, 'utf8')
+    expect(original).toContain('<span>Get started</span> <span aria-hidden="true">/</span> <span>Concepts &amp; glossary</span>')
+    expect(original).toContain('Decisions, rules and results')
 
     await writeFile(target, original + '<a href="/docs/does-not-exist/">Broken</a>')
     expect(checkDocsBuild(dist).join('\n')).toContain('broken link target "/docs/does-not-exist/"')
 
-    await writeFile(target, original + '<a href="/docs/cli/#no-such-heading">Broken anchor</a>')
+    await writeFile(target, original + '<a href="/docs/reference/cli/#no-such-heading">Broken anchor</a>')
     expect(checkDocsBuild(dist).join('\n')).toContain('broken fragment "#no-such-heading"')
 
     await writeFile(target, original + '<img src="/docs/assets/missing.png" alt="missing" />')
     expect(checkDocsBuild(dist).join('\n')).toContain('broken image target "/docs/assets/missing.png"')
 
-    await writeFile(target, original + '<a href="/docs/concepts/&amp;quot;">Bad entity</a>')
-    expect(checkDocsBuild(dist).join('\n')).toContain('broken link target "/docs/concepts/&amp;quot;"')
+    await writeFile(target, original + '<a href="/docs/concepts/glossary/&amp;quot;">Bad entity</a>')
+    expect(checkDocsBuild(dist).join('\n')).toContain('broken link target "/docs/concepts/glossary/&amp;quot;"')
 
     await writeFile(target, original + '<script>window.x = 1</script>')
     expect(checkDocsBuild(dist).join('\n')).toContain('violates sruja-home CSP')
@@ -267,8 +294,8 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
 
     const sitemapPath = join(dist, 'sitemap.xml')
     const originalSitemap = await readFile(sitemapPath, 'utf8')
-    await writeFile(sitemapPath, originalSitemap.replace('<loc>https://sruja.ai/docs/concepts/</loc>', ''))
-    expect(checkDocsBuild(dist).join('\n')).toContain('https://sruja.ai/docs/concepts/')
+    await writeFile(sitemapPath, originalSitemap.replace('<loc>https://sruja.ai/docs/concepts/glossary/</loc>', ''))
+    expect(checkDocsBuild(dist).join('\n')).toContain('https://sruja.ai/docs/concepts/glossary/')
     await writeFile(sitemapPath, originalSitemap)
 
     await mkdir(join(dist, 'abcd1234efgh5678'))

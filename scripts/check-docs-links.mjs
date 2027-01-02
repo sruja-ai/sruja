@@ -260,10 +260,14 @@ export function checkDocsBuild(distDir) {
           errors.push(`search-index.json: unexpected unlisted page "${entry.url}"`)
         }
         for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
-          const slug = excluded.replace(/^docs\//, '').replace(/\.md$/, '').replace(/\/$/, '')
+          const isDir = excluded.endsWith('/')
+          const slug = excluded.replace(/^docs\//, '').replace(/\.md$/, '').replace(/\/$/, '').toLowerCase()
           const pathLower = pathname.toLowerCase()
-          const slugLower = slug.toLowerCase()
-          if (pathLower === `/docs/${slugLower}/` || pathLower.startsWith(`/docs/${slugLower}/`)) {
+          const isDocsPath = excluded.startsWith('docs/')
+          const leaked = isDir || isDocsPath
+            ? pathLower === `/docs/${slug}/` || pathLower.startsWith(`/docs/${slug}/`)
+            : pathLower === `/docs/${slug}/`
+          if (leaked) {
             errors.push(`search-index.json: contributor material leaked into index ("${entry.url}")`)
           }
         }

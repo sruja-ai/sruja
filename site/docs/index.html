@@ -1,48 +1,96 @@
-<header>
+<header class="docs-hero">
   <p class="kicker">Sruja documentation</p>
-  <h1>Review your first connection</h1>
-  <p>Choose a request you know well. Start with the service that receives it and the database it calls.</p>
+  <h1>Design, review and verify your architecture</h1>
+  <p class="docs-hero__lead">Follow a guide from first sketch to CI check, look up a command or policy rule, or connect a coding agent.</p>
+  <button type="button" class="docs-hero-search" data-open-search aria-haspopup="dialog" aria-controls="docs-search-dialog" aria-label="Search documentation">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <span class="docs-hero-search__label">Search guides, CLI commands, rules and concepts…</span>
+    <span class="docs-hero-search__keys" aria-hidden="true"><kbd>/</kbd> <kbd>⌘K</kbd></span>
+  </button>
   <div class="actions">
     <a class="button" href="https://app.sruja.ai/">Open the editor</a>
-    <a href="https://app.sruja.ai/?example=shared-document&amp;review=1">Use the shared document example</a>
+    <a href="/docs/concepts/glossary/">Concepts &amp; glossary →</a>
   </div>
 </header>
-<div class="docs-quick-links" aria-label="Featured guides">
-  <a class="docs-quick-card" href="/docs/retry-walkthrough/">
-    <strong>Worked example</strong>
-    <span>Trace a stacked retry problem from editor to CI gate.</span>
-  </a>
-  <a class="docs-quick-card" href="/docs/concepts/">
-    <strong>Concepts glossary</strong>
-    <span>Learn how diagrams, invariants, advisories and packs fit together.</span>
-  </a>
-  <a class="docs-quick-card" href="/docs/cli/">
-    <strong>CLI &amp; MCP</strong>
-    <span>Commands, exit codes and agent tool reference.</span>
-  </a>
-</div>
+
+<section class="docs-section-block" aria-labelledby="start-points-heading">
+  <h2 id="start-points-heading">Start from your task</h2>
+  <div class="docs-start-grid">
+    <a class="docs-start-card" href="https://app.sruja.ai/?example=shared-document&amp;review=1">
+      <span class="docs-start-card__tag">First review</span>
+      <strong>Try a working review</strong>
+      <span>Open the shared document example in Sruja, inspect a timeout finding and make one decision.</span>
+      <span class="docs-start-card__cta">Open example in Sruja →</span>
+    </a>
+    <a class="docs-start-card" href="/docs/design/editor/#browse-a-local-project">
+      <span class="docs-start-card__tag">Existing repository</span>
+      <strong>Map a system you have</strong>
+      <span>Browse a local project folder, or import Mermaid, Docker Compose, Kubernetes or Terraform files.</span>
+      <span class="docs-start-card__cta">Browse a local project →</span>
+    </a>
+    <a class="docs-start-card" href="/docs/review/policies/">
+      <span class="docs-start-card__tag">Review rules</span>
+      <strong>Customize design policies</strong>
+      <span>Write advisory checks as JSON, trace control owners and compare findings with core pack rules.</span>
+      <span class="docs-start-card__cta">Design policies →</span>
+    </a>
+    <a class="docs-start-card" href="/docs/automation/retry-walkthrough/">
+      <span class="docs-start-card__tag">CI automation</span>
+      <strong>Gate changes in CI</strong>
+      <span>Follow a stacked retry finding from the editor to a failing CLI diff gate and MCP verification.</span>
+      <span class="docs-start-card__cta">Retry walkthrough →</span>
+    </a>
+  </div>
+</section>
+
 <div class="topics-list">
   <section id="draw">
     <h2>1. Map the request</h2>
     <p>Choose <strong>Add a block</strong> and add a service, then a database. Drag from the dot on the service to the database. Select the connection and describe what the service does and whether it waits for a reply.</p>
     <p>Already have a diagram? Choose <strong>Import existing system</strong>, paste a Mermaid flowchart or select a supported configuration file, then check the inferred links.</p>
-    <a href="/docs/guide/">Read the user guide →</a>
+    <a href="/docs/design/editor/">Read the editor guide →</a>
   </section>
   <section id="review">
     <h2>2. Make one decision</h2>
     <p>Open <strong>Questions</strong> and select a finding. For a call that waits, ask how long a customer should wait if the database stops responding. Choose a timeout in milliseconds on the connection and check which questions remain.</p>
     <p>In the shared document example, try 1,500 ms on the call to the edit log. Use your own latency requirements for a real design.</p>
-    <a href="/docs/core-pack-questions/">Browse core pack questions →</a>
+    <a href="/docs/review/core-pack-questions/">Browse core pack questions →</a>
   </section>
   <section id="share">
     <h2>3. Keep a copy</h2>
     <p>Use <strong>More → Download</strong> to save a diagram file outside this browser. To send a snapshot, choose <strong>Share → Anyone with the link</strong>. Send the full link only to people who should see the drawing.</p>
-    <a href="/docs/diagram-file/">Read the diagram file format →</a>
+    <a href="/docs/reference/diagram-file/">Read the diagram file format →</a>
   </section>
   <section id="agents">
     <h2>Work with coding agents</h2>
     <p>Choose <strong>Ask AI → Try sample draft</strong> to practice reviewing changes. For a connected session, choose the diagram and access scope before authorizing your agent.</p>
-    <p><a href="https://app.sruja.ai/?mcp=1#try">Try a local AI draft</a> or follow the <a href="/docs/coding-agents/">coding agent setup guide</a>.</p>
-    <a href="/system-design-review-checklist/">Use the 15 review questions →</a>
+    <p><a href="https://app.sruja.ai/?mcp=1#try">Try a local AI draft</a>, <a href="/docs/agents/remote-mcp/">set up hosted MCP</a>, or read the <a href="/docs/agents/overview/">coding agents overview</a>.</p>
+    <a href="/docs/design/proposals/">Draft architecture proposals →</a>
   </section>
 </div>
+
+<section class="docs-section-block" aria-labelledby="resources-heading">
+  <h2 id="resources-heading">Explore reference and resources</h2>
+  <div class="docs-quick-links">
+    <a class="docs-quick-card" href="/docs/reference/cli/">
+      <strong>CLI &amp; MCP reference</strong>
+      <span>Commands, exit codes, JSON output and MCP tools.</span>
+    </a>
+    <a class="docs-quick-card" href="/examples/">
+      <strong>Examples gallery</strong>
+      <span>Interactive walkthroughs of everyday and cloud systems.</span>
+    </a>
+    <a class="docs-quick-card" href="/system-design-review-checklist/">
+      <strong>15 review questions</strong>
+      <span>Printable checklist for design review meetings.</span>
+    </a>
+    <a class="docs-quick-card" href="/whats-new/">
+      <strong>What’s new</strong>
+      <span>Recent releases and shipped workflow highlights.</span>
+    </a>
+    <a class="docs-quick-card" href="https://github.com/sruja-ai/sruja/issues" rel="noopener noreferrer">
+      <strong>Troubleshooting &amp; issues</strong>
+      <span>Search known problems or report a bug on GitHub.</span>
+    </a>
+  </div>
+</section>

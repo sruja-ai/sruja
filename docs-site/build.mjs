@@ -141,8 +141,13 @@ function makeSnippet(text, maxLen = 200) {
 
 function extractLandingToc(html) {
   const headings = []
-  for (const match of html.matchAll(/<section\s+id="([^"]+)">\s*<h2>([\s\S]*?)<\/h2>/gi)) {
-    headings.push({ level: 2, id: match[1], text: htmlToPlainText(match[2]) })
+  const seen = new Set()
+  for (const match of html.matchAll(/<section\s+id="([^"]+)">\s*<h2>([\s\S]*?)<\/h2>|<h2\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/gi)) {
+    const id = match[1] ?? match[3]
+    const inner = match[2] ?? match[4]
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    headings.push({ level: 2, id, text: htmlToPlainText(inner) })
   }
   return headings
 }
@@ -167,7 +172,13 @@ export async function buildDocs({ repoRoot = DEFAULT_REPO_ROOT, outDir, standalo
     },
   }
 
+  const seenUrls = new Set()
   for (const page of DOCS_PAGES) {
+    const urlPath = pageUrlPath(page.slug)
+    if (seenUrls.has(urlPath)) {
+      throw new Error(`Duplicate docs canonical URL: ${urlPath}`)
+    }
+    seenUrls.add(urlPath)
     const sourcePath = join(repoRoot, page.source)
     const raw = await readFile(sourcePath, 'utf8')
     let contentHtml = ''
@@ -193,7 +204,6 @@ export async function buildDocs({ repoRoot = DEFAULT_REPO_ROOT, outDir, standalo
     await mkdir(targetDir, { recursive: true })
     await writeFile(join(targetDir, 'index.html'), fullHtml)
 
-    const urlPath = pageUrlPath(page.slug)
     pagePaths.push(urlPath.slice(1))
 
     for (const section of sections) {

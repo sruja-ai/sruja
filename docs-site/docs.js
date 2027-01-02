@@ -295,6 +295,11 @@ async function openSearch() {
 searchTrigger?.addEventListener('click', () => {
   void openSearch()
 })
+for (const opener of document.querySelectorAll('[data-open-search]')) {
+  opener.addEventListener('click', () => {
+    void openSearch()
+  })
+}
 searchClose?.addEventListener('click', () => searchDialog?.close())
 searchDialog?.addEventListener('click', (event) => {
   if (event.target === searchDialog) searchDialog.close()

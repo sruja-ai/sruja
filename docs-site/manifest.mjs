@@ -1,7 +1,11 @@
 /*
  * Explicit curated page list for the Sruja documentation site (/docs/).
- * Contributor procedures, evaluations, implementation specs and deployment
- * runbooks stay intentionally outside this list and outside the search index.
+ * Uses stable nested URLs organized around user tasks. Contributor procedures,
+ * evaluations, implementation specs and deployment runbooks stay intentionally
+ * outside this list and outside the search index.
+ *
+ * Note: /docs/getting-started/first-review/ is reserved for PR #1514 and is
+ * intentionally not included here as a placeholder.
  */
 
 export const SITE_ORIGIN = 'https://sruja.ai'
@@ -11,32 +15,109 @@ export const REPO_URL = 'https://github.com/sruja-ai/sruja'
 export const REPO_BLOB_BASE = `${REPO_URL}/blob/main/`
 export const REPO_TREE_BASE = `${REPO_URL}/tree/main/`
 
-export const DOCS_GROUPS = ['Start here', 'Guides', 'Reference']
+export const DOCS_GROUPS = [
+  'Get started',
+  'Design',
+  'Review and verify',
+  'Coding agents',
+  'Automation',
+  'Reference',
+]
 
 export const DOCS_PAGES = [
   {
     slug: '',
-    group: 'Start here',
-    navLabel: 'Quick start',
-    title: 'Sruja documentation and quick start',
+    group: 'Get started',
+    navLabel: 'Overview',
+    title: 'Sruja documentation',
     description:
-      'Draw your first connection, answer a review question, import a system and share a diagram. Find guides for coding agents, policy checks and the CLI.',
+      'Start a first architecture review, import an existing repository, write design policies, connect coding agents and automate CI checks with Sruja.',
     source: 'site/docs/index.html',
     format: 'html',
   },
   {
-    slug: 'concepts',
-    group: 'Start here',
-    navLabel: 'Concepts',
+    slug: 'concepts/glossary',
+    group: 'Get started',
+    navLabel: 'Concepts & glossary',
     title: 'Concepts and glossary',
     description:
-      'Definitions of diagrams, systems, blocks, connections, packs, invariants, advisories, scenarios and share links used across Sruja.',
+      'Definitions of diagrams, systems, blocks, connections, packs, rules, invariants, advisories, decisions, evidence and share links across Sruja.',
     source: 'docs/concepts.md',
     format: 'markdown',
   },
   {
-    slug: 'retry-walkthrough',
-    group: 'Start here',
+    slug: 'design/editor',
+    group: 'Design',
+    navLabel: 'Editor guide',
+    title: 'User guide',
+    description:
+      'Every task in the Sruja editor with steps and keyboard shortcuts, imports, sharing, scenarios, policies and local projects.',
+    source: 'docs/guide.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'design/proposals',
+    group: 'Design',
+    navLabel: 'Architecture proposals',
+    title: 'Draft an architecture proposal',
+    description:
+      'Use Codex or Claude Code with local MCP context to inspect permitted source files and draft reviewable architecture proposals.',
+    source: 'docs/architecture-proposals.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'review/policies',
+    group: 'Review and verify',
+    navLabel: 'Design policies',
+    title: 'Design policies',
+    description:
+      'Write design checks as JSON data, trace each check to its control owner, and record evidence and decisions alongside the diagram.',
+    source: 'docs/policies.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'review/core-pack-questions',
+    group: 'Review and verify',
+    navLabel: 'Core pack questions',
+    title: 'What the core pack asks',
+    description:
+      'Complete reference of every question in the built-in core rule pack, its strength and when it fires.',
+    source: 'docs/core-pack-questions.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'agents/overview',
+    group: 'Coding agents',
+    navLabel: 'Overview',
+    title: 'Connect coding agents to Sruja',
+    description:
+      'Connect Claude Code, Codex, Gemini CLI or another MCP client to review Sruja diagrams locally or over hosted MCP.',
+    source: 'docs/coding-agents.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'agents/remote-mcp',
+    group: 'Coding agents',
+    navLabel: 'Hosted MCP',
+    title: 'Draw in Sruja from Claude or Codex',
+    description:
+      'Connect to Sruja hosted MCP for temporary sample sessions, private drafts and scoped reads of approved published diagrams.',
+    source: 'docs/remote-mcp.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'agents/plugin',
+    group: 'Coding agents',
+    navLabel: 'Agent plugin',
+    title: 'The Sruja plugin for coding agents',
+    description:
+      'Build and install the Sruja plugin to map a repository into architecture/system.json and run headless reviews with your coding agent.',
+    source: 'docs/agent-plugin.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'automation/retry-walkthrough',
+    group: 'Automation',
     navLabel: 'Retry walkthrough',
     title: 'Find and fix a retry problem before merging',
     description:
@@ -45,47 +126,7 @@ export const DOCS_PAGES = [
     format: 'markdown',
   },
   {
-    slug: 'guide',
-    group: 'Guides',
-    navLabel: 'User guide',
-    title: 'User guide',
-    description:
-      'Every task in the Sruja editor with steps and keyboard shortcuts, imports, sharing, scenarios, policies and local projects.',
-    source: 'docs/guide.md',
-    format: 'markdown',
-  },
-  {
-    slug: 'policies',
-    group: 'Guides',
-    navLabel: 'Policies',
-    title: 'Design policies',
-    description:
-      'Write design checks as JSON data, trace each check to its control owner, and record evidence and decisions alongside the diagram.',
-    source: 'docs/policies.md',
-    format: 'markdown',
-  },
-  {
-    slug: 'coding-agents',
-    group: 'Guides',
-    navLabel: 'Coding agents',
-    title: 'Coding agents',
-    description:
-      'Connect Claude Code, Codex, Gemini CLI or another MCP client to review Sruja diagrams locally or over hosted MCP.',
-    source: 'docs/coding-agents.md',
-    format: 'markdown',
-  },
-  {
-    slug: 'agent-plugin',
-    group: 'Guides',
-    navLabel: 'Agent plugin',
-    title: 'The Sruja plugin for coding agents',
-    description:
-      'Install the Sruja plugin to map a repository into architecture/system.json and run headless reviews with your coding agent.',
-    source: 'docs/agent-plugin.md',
-    format: 'markdown',
-  },
-  {
-    slug: 'cli',
+    slug: 'reference/cli',
     group: 'Reference',
     navLabel: 'CLI and MCP',
     title: 'Headless review: CLI and MCP reference',
@@ -95,17 +136,7 @@ export const DOCS_PAGES = [
     format: 'markdown',
   },
   {
-    slug: 'core-pack-questions',
-    group: 'Reference',
-    navLabel: 'Core pack questions',
-    title: 'What the core pack asks',
-    description:
-      'Complete reference of every question in the built-in core rule pack, its strength and when it fires.',
-    source: 'docs/core-pack-questions.md',
-    format: 'markdown',
-  },
-  {
-    slug: 'diagram-file',
+    slug: 'reference/diagram-file',
     group: 'Reference',
     navLabel: 'Diagram file format',
     title: 'The diagram file format',
@@ -114,6 +145,13 @@ export const DOCS_PAGES = [
     source: 'docs/diagram-file.md',
     format: 'markdown',
   },
+]
+
+export const DOCS_RESOURCES = [
+  { label: 'Examples gallery', href: '/examples/', external: false },
+  { label: 'Design review checklist', href: '/system-design-review-checklist/', external: false },
+  { label: 'What’s new', href: '/whats-new/', external: false },
+  { label: 'Troubleshooting & issues', href: `${REPO_URL}/issues`, external: true },
 ]
 
 export const CONTRIBUTOR_EXCLUDED_PATTERNS = [

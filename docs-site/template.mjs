@@ -4,7 +4,16 @@
  * Emits zero inline executable scripts so it runs under sruja-home's strict CSP.
  */
 
-import { APP_ORIGIN, DOCS_BASE, DOCS_GROUPS, DOCS_PAGES, REPO_BLOB_BASE, SITE_ORIGIN, pageUrlPath } from './manifest.mjs'
+import {
+  APP_ORIGIN,
+  DOCS_BASE,
+  DOCS_GROUPS,
+  DOCS_PAGES,
+  DOCS_RESOURCES,
+  REPO_BLOB_BASE,
+  SITE_ORIGIN,
+  pageUrlPath,
+} from './manifest.mjs'
 import { escapeHtml } from './markdown.mjs'
 
 function structuredData(page, canonicalUrl) {
@@ -12,7 +21,9 @@ function structuredData(page, canonicalUrl) {
     ['Sruja', `${SITE_ORIGIN}/`],
     ['Docs', `${SITE_ORIGIN}${DOCS_BASE}`],
   ]
-  if (page.slug) crumbs.push([page.navLabel, canonicalUrl])
+  if (page.slug) {
+    crumbs.push([page.navLabel, canonicalUrl])
+  }
   const graph = [
     {
       '@type': 'BreadcrumbList',
@@ -37,8 +48,9 @@ function structuredData(page, canonicalUrl) {
 }
 
 function renderSidebarNav(currentSlug) {
-  return DOCS_GROUPS.map((group) => {
+  const groupSections = DOCS_GROUPS.map((group) => {
     const pages = DOCS_PAGES.filter((page) => page.group === group)
+    if (pages.length === 0) return ''
     const items = pages
       .map((page) => {
         const href = pageUrlPath(page.slug)
@@ -52,7 +64,22 @@ function renderSidebarNav(currentSlug) {
 ${items}
           </ul>
         </div>`
-  }).join('\n')
+  }).filter(Boolean)
+
+  if (DOCS_RESOURCES.length > 0) {
+    const resourceItems = DOCS_RESOURCES.map((item) => {
+      const rel = item.external ? ' rel="noopener noreferrer"' : ''
+      return `            <li><a href="${escapeHtml(item.href)}"${rel}>${escapeHtml(item.label)}</a></li>`
+    }).join('\n')
+    groupSections.push(`        <div class="docs-nav__group">
+          <p class="docs-nav__label">Resources</p>
+          <ul>
+${resourceItems}
+          </ul>
+        </div>`)
+  }
+
+  return groupSections.join('\n')
 }
 
 function renderToc(headings) {
@@ -112,7 +139,7 @@ export function renderDocsPage({ page, contentHtml, headings }) {
   const isLanding = page.slug === ''
   const breadcrumb = isLanding
     ? `<span>Docs</span>`
-    : `<a href="${DOCS_BASE}">Docs</a> <span aria-hidden="true">/</span> <span>${escapeHtml(page.navLabel)}</span>`
+    : `<a href="${DOCS_BASE}">Docs</a> <span aria-hidden="true">/</span> <span>${escapeHtml(page.group)}</span> <span aria-hidden="true">/</span> <span>${escapeHtml(page.navLabel)}</span>`
 
   return `<!doctype html>
 <html lang="en">
