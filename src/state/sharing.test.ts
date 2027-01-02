@@ -10,7 +10,8 @@ import { treeProblems } from '../io/systems.ts'
 import { fakeShareService } from '../testing/shareService.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import type { ShareOutcome } from './diagrams.ts'
-import { linkOriginOf, originOf } from './teamLinks.ts'
+import { heldLinkOriginOf } from './teamOrigin.ts'
+import { linkOriginOf, originOf, setLinkOrigin } from './teamLinks.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
@@ -128,6 +129,22 @@ describe('making a link to the open diagram', () => {
     expect(linkOriginOf(now().id, storage)).toBe(true)
     expect(linkOriginOf('another-diagram', storage)).toBe(false)
     expect(originOf(now().id, storage)).toBeNull()
+  })
+
+  it('says what the link left out beside a diagram a block opens from the copy, too', () => {
+    const parent = stored('p1', 'Orders', [node('svc1', 'service')])
+    const inside = { ...stored('c1', 'svc1, inside', []), parent: { diagramId: 'p1', blockId: 'svc1' } }
+    storage = useEmptyBrowser()
+    vi.stubGlobal('localStorage', storage)
+    saveSaved(savedWith([parent, inside]), storage)
+
+    setLinkOrigin('p1')
+
+    // The origin is kept where the link was opened, and what it means is read beside the diagrams below it too.
+    expect(linkOriginOf('c1', storage)).toBe(false)
+    expect(heldLinkOriginOf('p1')).toBe(true)
+    expect(heldLinkOriginOf('c1')).toBe(true)
+    expect(heldLinkOriginOf('no-such')).toBe(false)
   })
 
   it("takes the link out of the page's address once its diagram is open", async () => {

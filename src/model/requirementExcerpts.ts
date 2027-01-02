@@ -50,10 +50,19 @@ export function cleanRequirementExcerpts(raw: unknown, warnings: string[] = []):
     }
     if (!Array.isArray(source.targets)) warnings.push(`requirements "${id}": targets is not a list, so it is read as naming no block`)
     const targets = Array.isArray(source.targets)
-      ? source.targets.filter((entry) => {
-          if (typeof entry !== 'string') warnings.push(`requirements "${id}": a target that is not a name, so it is left out`)
-          else if (entry.trim() === '') warnings.push(`requirements "${id}": an empty target, so it is left out`)
-          return typeof entry === 'string' && entry.trim() !== ''
+      ? source.targets.flatMap((entry) => {
+          if (typeof entry !== 'string') {
+            warnings.push(`requirements "${id}": a target that is not a name, so it is left out`)
+            return []
+          }
+          const name = entry.trim()
+          if (name === '') {
+            warnings.push(`requirements "${id}": an empty target, so it is left out`)
+            return []
+          }
+          // A padded name is rewritten, not dropped: the block it names is found only by the name as it is written there.
+          if (name !== entry) warnings.push(`requirements "${id}": a target is kept without its surrounding spaces`)
+          return [name]
         })
       : []
     const excerpt: RequirementExcerpt = { id, text, targets }

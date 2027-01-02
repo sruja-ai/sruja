@@ -51,13 +51,14 @@ describe('requirement excerpts (spike #1551)', () => {
   it('says a rewrite or a drop of one field, down to a trimmed space and an unreadable target', () => {
     const warnings: string[] = []
     const cleaned = cleanRequirementExcerpts(
-      [{ id: ' r1 ', text: '  Keep the spacing.  ', targets: ['svc1', 42, '', null], sourceUrl: 42, sourceLabel: ' Requirements v1 ', copiedAt: 7 }],
+      [{ id: ' r1 ', text: '  Keep the spacing.  ', targets: ['svc1', 42, '', null, ' db1 '], sourceUrl: 42, sourceLabel: ' Requirements v1 ', copiedAt: 7 }],
       warnings,
     )
-    expect(cleaned).toEqual([{ id: 'r1', text: 'Keep the spacing.', targets: ['svc1'], sourceLabel: 'Requirements v1' }])
+    expect(cleaned).toEqual([{ id: 'r1', text: 'Keep the spacing.', targets: ['svc1', 'db1'], sourceLabel: 'Requirements v1' }])
     expect(warnings.some((one) => one.includes('the id is kept without its surrounding spaces'))).toBe(true)
     expect(warnings.some((one) => one.includes('the text is kept without its surrounding spaces'))).toBe(true)
     expect(warnings.some((one) => one.includes('the sourceLabel is kept without its surrounding spaces'))).toBe(true)
+    expect(warnings.some((one) => one.includes('a target is kept without its surrounding spaces'))).toBe(true)
     expect(warnings.some((one) => one.includes('a target that is not a name, so it is left out'))).toBe(true)
     expect(warnings.some((one) => one.includes('an empty target, so it is left out'))).toBe(true)
     expect(warnings.some((one) => one.includes('the sourceUrl is not an address, so it is left out'))).toBe(true)
