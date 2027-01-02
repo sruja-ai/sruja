@@ -530,7 +530,7 @@ Once #1491 and #1500 are finished, narrow the `github-app` condition back to the
 
 ```sh
 gcloud iam workload-identity-pools providers update-oidc github \
-  --location=global --project=sruja-share --workload-identity-pool=github-app \
+  --location=global --project="$PROJECT_ID" --workload-identity-pool=github-app \
   --attribute-condition="assertion.repository=='sruja-ai/sruja' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='sruja-ai/sruja/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push' && has(assertion.environment) && assertion.environment=='app-hosting'"
 ```
 
