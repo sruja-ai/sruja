@@ -37,10 +37,67 @@ export function reviewCard(version: number, url: string, target: string) {
 }
 
 const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
-const receipt = (text: string) => reply(200, null, {
-  hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text } } } },
-})
+function receipt(text: string, viewer?: string) {
+  const message = viewer ? { text, privateMessageViewer: { name: viewer } } : { text }
+  return reply(200, null, { hostAppDataAction: { chatDataAction: { createMessageAction: { message } } } })
+}
 const unavailable = () => receipt('Open the version in Sruja to check your access, action permission and current decision.')
+
+const support = 'https://app.sruja.ai/google-chat.html'
+const preferences = 'Send stop in a direct message to pause review cards or start to resume them.'
+const welcome = 'Welcome to Sruja! When a teammate requests an architecture review, they can send you a private card. Sign in to Sruja with your work Google account. Send /help for review steps. ' + preferences
+const help = [
+  '*Review a version with Sruja*',
+  '1. Ask the publisher to assign you a review and send the card to your Google Chat direct messages.',
+  '2. Open the version from the card, sign in with your work Google account and select Enable Google Chat actions.',
+  '3. Return to the card to approve, request changes or comment. Changes and comments require a message. Everyone with access can see your response.',
+  preferences, support,
+].join('\n')
+const fallback = 'I can’t process that message. Use the buttons on your private review card to respond, or send /help for setup instructions. ' + support
+
+function optOut(db: ShareDb, user: string) {
+  if (/^users\/\d+$/.test(user)) return db.collection('chatOptOuts').doc(user.slice(6))
+}
+
+// These verified Workspace triggers never look up reviews or turn message text into a card action.
+async function conversation(db: ShareDb, chat: Record<string, unknown>, now: number) {
+  if (record(chat.removedFromSpacePayload)) return reply(200, null, {})
+  const { addedToSpacePayload: added, messagePayload: received, appCommandPayload: command } = chat
+  const payload = [added, received, command].find(record)
+  if (!payload) return
+  if (!record(payload.space)) return reply(400, null)
+  const direct = payload.space.spaceType === 'DIRECT_MESSAGE'
+  const user = record(chat.user) && chat.user.type === 'HUMAN' && typeof chat.user.name === 'string' ? chat.user.name : ''
+  // A DM is already private, including when an administrator installed the app.
+  if (!direct && !/^users\/\d+$/.test(user)) return reply(400, null)
+  const respond = (text: string) => receipt(text, direct ? undefined : user)
+  if (record(added)) return respond(welcome)
+  if (record(command)) {
+    const metadata = command.appCommandMetadata
+    const id = record(metadata) && metadata.appCommandId
+    return respond(id === 1 || id === '1' ? help : fallback)
+  }
+  const message = payload.message
+  if (!record(message)) return reply(400, null)
+  const input = message.argumentText ?? message.text
+  const text = typeof input === 'string' ? input.trim().toLowerCase() : ''
+  if (text === 'help' || text === '/help') return respond(help)
+  if (text !== 'stop' && text !== 'start') return respond(fallback)
+  if (!direct) return respond(preferences)
+  const marker = optOut(db, user)
+  const time = typeof chat.eventTime === 'string' ? Date.parse(chat.eventTime) : NaN
+  if (!marker || !Number.isFinite(time) || Math.abs(now - time) > 300000) return respond('Please send your notification preference again.')
+  const paused = await db.runTransaction(async tx => {
+    const previous = (await tx.get(marker)).data?.()
+    // A delayed start must never override a more recent stop.
+    if (previous && Number(previous.at) >= time) return true
+    if (text === 'stop') await tx.set(marker, { at: time })
+    else if (previous) await tx.delete(marker)
+    return text === 'stop'
+  })
+  return respond(paused ? 'Review cards are paused. A card already on its way may still arrive. Send start to resume.'
+    : 'Review cards are on. Send stop to pause them.')
+}
 
 function click(event: unknown, now: number) {
   if (!record(event) || !record(event.chat) || !record(event.commonEventObject)) return
@@ -109,12 +166,15 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string |
     if (!first || first.prior) return first?.prior
     const account = await provider.account(email, domain)
     if (!account) return
+    const marker = optOut(db, account.user)
+    if (!marker || (await marker.get()).exists) return
     const space = await provider.direct(account.user)
     if (!space) return
     const claim = crypto.randomUUID()
     const result = await db.runTransaction(async tx => {
       const row = await eligible(tx)
       if (!row || row.generation !== first.generation || row.prior) return row?.prior
+      if ((await tx.get(marker)).exists) return
       const { review, link, doc, generation } = row
       const recipient = { uid: account.uid, email }
       // Check the UID on bound invitations without binding an unopened invitation on the user's behalf.
@@ -145,7 +205,10 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string |
     if (!body.ok) return reply(400, null)
     let event: unknown
     try { event = JSON.parse(new TextDecoder().decode(body.bytes)) } catch { return reply(400, null) }
-    if (record(event) && record(event.chat) && (record(event.chat.addedToSpacePayload) || record(event.chat.removedFromSpacePayload))) return reply(200, null, {})
+    if (record(event) && record(event.chat)) {
+      const response = await conversation(db, event.chat, now)
+      if (response) return response
+    }
     const target = click(event, now)
     if (!target) return reply(400, null)
     const { id, version, claim, action, reason } = target

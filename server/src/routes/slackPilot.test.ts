@@ -563,15 +563,85 @@ it('requires fresh reviewer consent after an access edit without sending another
   expect((await p.review('ana')).body.reviews[0].decisions).toHaveLength(1)
 })
 
-it('rejects a non-add-on callback and ignores Workspace installation events', async () => {
-  const p = await bothProviders()
+function conversation(p: Awaited<ReturnType<typeof bothProviders>>) {
+  const user = { type: 'HUMAN', name: 'users/123', displayName: 'Private name' }
+  const space = { spaceType: 'DIRECT_MESSAGE', name: 'spaces/DM' }
   const send = (event: object) => answer(new Request('https://connect.example.org/chat/interactions', {
     method: 'POST', body: JSON.stringify(event),
   }), p.env, () => p.clock().getTime())
-  expect((await send({ type: 'CARD_CLICKED', common: { invokedFunction: 'approve' } })).status).toBe(400)
-  for (const field of ['addedToSpacePayload', 'removedFromSpacePayload']) {
-    expect(await (await send({ chat: { [field]: {} } })).json()).toEqual({})
+  const trigger = (payload: object) => send({ chat: { user, eventTime: p.clock().toISOString(), ...payload } })
+  async function response(payload: object) {
+    const reply = await trigger(payload)
+    expect(reply.status).toBe(200)
+    return (await reply.json()).hostAppDataAction.chatDataAction.createMessageAction.message
   }
+  const message = (text: string, overrides = {}) => response({ messagePayload: { space, message: { text } }, ...overrides })
+  return { send, trigger, response, message, space }
+}
+
+it('welcomes each installation, explains reviews on /help and answers only the requester in shared spaces', async () => {
+  const p = await bothProviders()
+  const { send, trigger, response, message, space } = conversation(p)
+  expect((await send({ type: 'CARD_CLICKED', common: { invokedFunction: 'approve' } })).status).toBe(400)
+  const install = { addedToSpacePayload: { space } }
+  const welcome = await response({ ...install, user: undefined })
+  expect(welcome.text).toContain('Welcome')
+  expect(welcome.text).toContain('stop')
+  expect(await (await trigger({ removedFromSpacePayload: { space } })).json()).toEqual({})
+  expect(await response(install)).toEqual(welcome)
+  const command = (appCommandId: number | string) => response({ appCommandPayload: { space, appCommandMetadata: { appCommandId } } })
+  const help = await command(1)
+  expect(help).not.toEqual(welcome)
+  expect(help.text).toContain('Enable Google Chat actions')
+  expect(help.text).toContain('https://app.sruja.ai/google-chat.html')
+  expect(await command('1')).toEqual(help)
+  expect(await message(' Help ')).toEqual(help)
+  expect(await message('/help')).toEqual(help)
+  const fallback = await message('approve a private version')
+  expect(fallback.text).toContain('/help')
+  expect(fallback.text).not.toContain('private version')
+  expect(await command(2)).toEqual(fallback)
+  const room = { spaceType: 'SPACE' }
+  const viewer = { name: 'users/123' }
+  expect(await response({ addedToSpacePayload: { space: room, interactionAdd: true } })).toEqual({ ...welcome, privateMessageViewer: viewer })
+  expect(await response({ messagePayload: { space: room, message: { argumentText: ' help' } } })).toEqual({ ...help, privateMessageViewer: viewer })
+  expect((await trigger({ addedToSpacePayload: { space: room }, user: undefined })).status).toBe(400)
+  expect(p.chat.account).not.toHaveBeenCalled()
+  expect(p.chat.post).not.toHaveBeenCalled()
+})
+
+it('accepts notification preferences only from a fresh verified human DM and checks again during the claim', async () => {
+  const p = await bothProviders()
+  const { message, trigger, space, response } = conversation(p)
+  const marker = p.db.collection('chatOptOuts').doc('123')
+  const stop = { messagePayload: { space, message: { text: 'stop' } } }
+  vi.mocked(p.chat.authenticate).mockResolvedValueOnce(false)
+  expect((await trigger(stop)).status).toBe(401)
+  await message('stop', { user: { type: 'BOT', name: 'users/123' } })
+  await message('stop', { eventTime: new Date(p.clock().getTime() - 300001).toISOString() })
+  await message('stop', { user: { type: 'HUMAN', name: 'users/123/other' } })
+  expect((await response({ messagePayload: { space: { spaceType: 'SPACE' }, message: { text: 'stop' } } })).text).toContain('direct message')
+  expect((await marker.get()).exists).toBe(false)
+  const earlier = p.clock().toISOString()
+  p.tick()
+  vi.mocked(p.chat.direct).mockImplementationOnce(async () => {
+    expect((await message(' STOP ')).text).toContain('paused')
+    return 'spaces/DM'
+  })
+  expect((await p.notify()).status).toBe(409)
+  expect((await marker.get()).data?.()).toEqual({ at: p.clock().getTime() })
+  await message('start', { eventTime: earlier })
+  await message('start', { user: { type: 'HUMAN', name: 'users/456' } })
+  await trigger({ removedFromSpacePayload: { space } })
+  await trigger({ addedToSpacePayload: { space } })
+  expect((await p.notify()).status).toBe(409)
+  expect(p.chat.direct).toHaveBeenCalledTimes(1)
+  expect(p.chat.post).not.toHaveBeenCalled()
+  p.tick()
+  expect((await message('start')).text).toContain('are on')
+  expect((await marker.get()).exists).toBe(false)
+  expect((await p.notify()).body.state).toBe('sent')
+  expect(p.chat.post).toHaveBeenCalledTimes(1)
 })
 
 it('requires explicit multi-Workspace activation and preserves any pilot restriction', () => {
