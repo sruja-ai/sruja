@@ -71,6 +71,13 @@ export function htmlToPlainText(html) {
   let i = 0
   while (i < src.length) {
     if (src[i] === '<') {
+      if (src.startsWith('<!--', i)) {
+        const commentEnd = src.indexOf('-->', i + 4)
+        if (commentEnd === -1) break
+        i = commentEnd + 3
+        out.push(' ')
+        continue
+      }
       const lower = src.slice(i, i + 10).toLowerCase()
       const skipTag =
         lower.startsWith('<script') && /[\s/>]/.test(src[i + 7] ?? '')

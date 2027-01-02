@@ -168,6 +168,8 @@ it('extracts plain text without regex tag filtering or double entity unescaping'
   expect(htmlToPlainText('<style>.x{color:red}</style ><span>Keep</span>')).toBe('Keep')
   expect(htmlToPlainText('<p>&amp;lt;script&amp;gt; &amp;quot;x&amp;quot;</p>')).toBe('&lt;script&gt; &quot;x&quot;')
   expect(htmlToPlainText('<p>Safe</p><script>unclosed')).toBe('Safe')
+  expect(htmlToPlainText("<p>A</p><!-- don't drop this --><p>B</p><p>C</p>")).toBe('A B C')
+  expect(htmlToPlainText('<p>A</p><!-- unterminated comment <p>B</p>')).toBe('A')
 })
 
 it('copies only referenced docs/images assets in sparse builds and fails on missing images', async () => {
