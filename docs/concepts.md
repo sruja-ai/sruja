@@ -44,6 +44,15 @@ Run the checked-in examples from the repository root.
 | `npm run cli -- check docs/examples/reporting-reroute.json` | Exit 1. One violated invariant finding for Reporting's direct read, plus an advisory cache question. |
 | `npm run cli -- check docs/examples/team-archive/diagram.json` | Exit 0. Three advisory questions from the core pack and two custom policies. The restore question names both archives in one merged question. |
 
-A temporary copy of Reporting reroute with the interaction removed from Reporting's connection to Payments DB produces an `unverified` invariant finding and exits 1. The missing interaction leaves the connection's purpose unknown, so the rule cannot settle whether it contradicts the decision. In a separate temporary copy, removing the Reporting connection while retaining Payments' valid write leaves no access finding and exits 0. That quiet result says nothing about an omitted real connection. Removing the binding also leaves the rule without a service/database pair to check. A successful check covers modeled connections under recorded bindings. It says nothing about omitted connections or live behavior. A separate automated test or operational evidence is needed for those.
+These temporary copies of Reporting reroute show how the binding is checked.
+
+| Case | Diagram change | CLI outcome |
+| --- | --- | --- |
+| Corrected route | Reporting calls Payments, and Payments writes Payments DB. | No questions, exit 0. |
+| Missing interaction | Keep Reporting's connection to Payments DB but remove its `interaction` property. | An `unverified` invariant finding, exit 1. The connection's purpose is unknown. |
+| Omitted Reporting edge | Remove Reporting's connection and retain Payments' valid write to Payments DB. | No access finding, exit 0. |
+| Missing binding | Remove `decisionBindings` while leaving the connections in place. | No access finding, one advisory cache question, exit 0. |
+
+A successful check covers modeled connections under recorded bindings. It says nothing about omitted connections or live behavior. A separate automated test or operational evidence is needed for those.
 
 The archive fixture has two policies. Its access-review and recovery-readiness questions ask for human answers, so they are advisory. Severity describes importance. Invariant or advisory describes whether the finding blocks. Sruja does not yet provide reusable tests attached to decisions.
