@@ -4,8 +4,6 @@
  * evaluations, implementation specs and deployment runbooks stay intentionally
  * outside this list and outside the search index.
  *
- * Note: /docs/getting-started/first-review/ is reserved for PR #1514 and is
- * intentionally not included here as a placeholder.
  */
 
 export const SITE_ORIGIN = 'https://sruja.ai'
@@ -34,6 +32,16 @@ export const DOCS_PAGES = [
       'Start a first architecture review, import an existing repository, write design policies, connect coding agents and automate CI checks with Sruja.',
     source: 'site/docs/index.html',
     format: 'html',
+  },
+  {
+    slug: 'getting-started/first-review',
+    group: 'Get started',
+    navLabel: 'First review',
+    title: 'Review your first architecture',
+    description:
+      'Try a browser review, trace one flow from an existing repository with Sruja tools, or sketch the known parts without MCP.',
+    source: 'docs/first-review.md',
+    format: 'markdown',
   },
   {
     slug: 'concepts/glossary',

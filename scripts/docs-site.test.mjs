@@ -113,12 +113,13 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     const paths = await buildDocs({ outDir, standalone: true })
     expect(paths.length).toBe(DOCS_PAGES.length)
     expect(paths).toContain('docs/')
+    expect(paths).toContain('docs/getting-started/first-review/')
+    expect(DOCS_PAGES[1]).toMatchObject({ slug: 'getting-started/first-review', source: 'docs/first-review.md' })
     expect(paths).toContain('docs/concepts/glossary/')
     expect(paths).toContain('docs/design/proposals/')
     expect(paths).toContain('docs/agents/remote-mcp/')
     expect(paths).toContain('docs/automation/retry-walkthrough/')
     expect(paths).toContain('docs/reference/cli/')
-    expect(paths).not.toContain('docs/getting-started/first-review/')
     for (const group of DOCS_GROUPS) {
       expect(DOCS_PAGES.some((page) => page.group === group)).toBe(true)
     }
@@ -126,6 +127,14 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     expect(await readFile(join(root, 'dist/home.css'), 'utf8')).toContain('--indigo')
     const index = JSON.parse(await readFile(join(outDir, 'search-index.json'), 'utf8'))
     expect(index.length).toBeGreaterThan(DOCS_PAGES.length)
+    expect(index.some((entry) => entry.url.startsWith('/docs/getting-started/first-review/')
+      && entry.text.includes('project_context'))).toBe(true)
+    const firstReview = await readFile(join(outDir, 'getting-started/first-review/index.html'), 'utf8')
+    expect(firstReview).toContain('data-code-wrap')
+    expect(firstReview).toContain('project_context')
+    expect(firstReview).toContain('draw_diagram')
+    const workflow = await readFile(source('.github/workflows/ci.yml'), 'utf8')
+    expect(workflow).toContain('            /docs/first-review.md\n')
     for (const entry of index) {
       const entryPath = entry.url.split('#')[0].toLowerCase()
       for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
@@ -253,6 +262,9 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
       expect(landing).toContain(anchor)
     }
     expect(landing).toContain('data-open-search')
+    expect(landing).toContain('href="/docs/getting-started/first-review/"')
+    expect(landing).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
+    expect(landing).toContain('href="/docs/design/editor/#browse-a-local-project"')
 
     const target = join(dist, 'docs/concepts/glossary/index.html')
     const original = await readFile(target, 'utf8')
