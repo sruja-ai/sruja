@@ -44,6 +44,7 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'concepts/glossary',
+    previousTitleId: 'concepts',
     group: 'Get started',
     navLabel: 'Concepts & glossary',
     title: 'Concepts and glossary',
@@ -74,6 +75,7 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'review/policies',
+    previousTitleId: 'policies',
     group: 'Review and verify',
     navLabel: 'Design policies',
     title: 'Design policies',
@@ -84,9 +86,10 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'review/core-pack-questions',
+    previousTitleId: 'what-the-core-pack-asks',
     group: 'Review and verify',
     navLabel: 'Built-in checks',
-    title: 'What the core pack asks',
+    title: 'Built-in review questions',
     description:
       'Complete reference of every question in the built-in core rule pack, its strength and when it fires.',
     source: 'docs/core-pack-questions.md',

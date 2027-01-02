@@ -231,6 +231,7 @@ html:has(.docs-body) { scroll-behavior: auto; }
 }
 
 .docs-article {
+  scroll-margin-top: 76px;
   max-width: 76ch;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -246,6 +247,7 @@ html:has(.docs-body) { scroll-behavior: auto; }
 .docs-article a:not(.button) { text-underline-offset: 3px; }
 .docs-article > h1 + p, .docs-hero p { font-size: 1.1rem; color: var(--ink-soft); }
 .docs-article h1 {
+  scroll-margin-top: 76px;
   font-size: clamp(1.9rem, 3vw, 2.5rem);
   line-height: 1.08;
   letter-spacing: -0.03em;

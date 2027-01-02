@@ -142,6 +142,8 @@ export function renderDocsPage({ page, contentHtml, headings }) {
   const safeDesc = escapeHtml(page.description)
   const safeCanonical = escapeHtml(canonicalUrl)
   const editUrl = `${REPO_BLOB_BASE}${page.source}`
+  // Keep existing bookmarks working when a guide gets a clearer title.
+  const previousTitle = page.previousTitleId ? ` id="${escapeHtml(page.previousTitleId)}"` : ''
   const isLanding = page.slug === ''
   const breadcrumb = isLanding
     ? `<span>Docs</span>`
@@ -207,7 +209,7 @@ ${renderSidebarNav(page.slug)}
       <main id="main" tabindex="-1" class="docs-main">
         ${isLanding ? '' : `<nav class="docs-breadcrumb" aria-label="Breadcrumb">${breadcrumb}</nav>`}
         ${renderToc(headings, true)}
-        <article class="${isLanding ? 'docs-article docs-landing' : 'docs-article'}">
+        <article${previousTitle} class="${isLanding ? 'docs-article docs-landing' : 'docs-article'}">
 ${contentHtml}
         </article>
         <footer class="docs-article__foot">

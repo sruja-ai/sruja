@@ -160,6 +160,14 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     expect(firstReview).toContain('data-code-wrap')
     expect(firstReview).toContain('project_context')
     expect(firstReview).toContain('draw_diagram')
+    for (const [path, bookmark] of [
+      ['concepts/glossary', 'concepts'],
+      ['review/policies', 'policies'],
+      ['review/core-pack-questions', 'what-the-core-pack-asks'],
+    ]) {
+      const page = await readFile(join(outDir, path, 'index.html'), 'utf8')
+      expect(page).toContain(`id="${bookmark}"`)
+    }
     for (const entry of index) {
       const entryPath = entry.url.split('#')[0].toLowerCase()
       for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
