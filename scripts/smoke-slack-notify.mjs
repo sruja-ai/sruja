@@ -226,6 +226,12 @@ async function connectAndNotify(browser, url, service, slack) {
           const viewer = ben.page.getByRole('dialog', { name: '3D overview' })
           await viewer.getByText('Version 1 · 3D overview').waitFor()
           await viewer.getByRole('button', { name: 'Pause' }).click()
+          // Canvas shortcuts must leave the underlying diagram and sidebar alone.
+          const intercepted = await viewer.getByRole('button', { name: 'Play' }).evaluate(button =>
+            ['a', 'd', 'k', 'z'].filter(key => !button.dispatchEvent(new KeyboardEvent('keydown', {
+              key, ctrlKey: true, bubbles: true, cancelable: true,
+            }))))
+          assert.deepEqual(intercepted, [])
           await viewer.getByLabel('Rotate').fill('45')
           await viewer.getByLabel('Zoom').fill('2')
           await viewer.getByLabel('Inspect block').selectOption('0')
@@ -233,7 +239,9 @@ async function connectAndNotify(browser, url, service, slack) {
           await viewer.getByRole('button', { name: 'Fit' }).click()
           await viewer.locator('img').evaluate(img => img.decode())
           if (process.env.SMOKE_SHOTS) await viewer.screenshot({ path: process.env.SMOKE_SHOTS + '/orbit-' + phone + '.png' })
-          await viewer.getByRole('button', { name: 'Close' }).click()
+          if (phone) await viewer.getByRole('button', { name: 'Close' }).click()
+          else await ben.page.keyboard.press('Escape')
+          await viewer.waitFor({ state: 'hidden', timeout: 3000 })
         }
         await ben.card(1).getByRole('button', { name: 'Enable Google Chat actions' }).waitFor({ timeout: 8000 })
         await ben.act(ben.button('Enable Google Chat actions'))

@@ -24,7 +24,7 @@
   max-width: 100%;
   cursor: pointer;
 }
-.review-orbit input { accent-color: var(--accent); }
+.review-orbit input { min-height: var(--control-s); accent-color: var(--accent); }
 .review-orbit p { font-size: 14px; color: var(--ink-700); }
 .orbit-stage { overflow: auto; max-height: 58dvh; }
 .orbit-stage img { display: block; max-width: none; }
