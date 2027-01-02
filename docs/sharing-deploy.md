@@ -430,6 +430,32 @@ Nothing at the scale this is meant for. Cloud Run scales to zero when idle and i
 instances. A diagram of forty blocks is a share of 15 kB. The bucket holds those shares and nothing
 else, and the lifecycle rule takes each one away after its year.
 
+## Card drawing image and measurements
+
+The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licence (`OFL.txt`) and
+checksums (`sha256.txt`) alongside the service, along with the shared modules under `src/model`,
+`src/packs`, `src/rules`, `src/canvas/bandLabels.ts` and the listed `src/io/` files. No network
+calls, system fonts or files outside the image are used when drawing a card. The rasteriser
+(`@resvg/resvg-js`) is loaded only inside the short-lived worker child process
+(`server/src/card/worker.ts`), never when the HTTP service starts.
+
+`server/src/card/measure.ts` is left out of the image. To re-measure time and peak RSS inside the
+built container at the service's 256 MiB limit:
+
+```sh
+docker build -f server/Dockerfile -t sruja-share-card .
+cd server && node src/card/measure.ts prepare > /tmp/card-requests.jsonl && cd ..
+mkdir -p "$HOME/card-out"
+docker run --rm -i --memory=256m -e CARD_OUT=/out \
+  -v "$HOME/card-out:/out" \
+  -v "$PWD/server/src/card/measure.ts:/app/server/src/card/measure.ts:ro" \
+  -v "$PWD/src/io/publicDiagram.ts:/app/src/io/publicDiagram.ts:ro" \
+  sruja-share-card node src/card/measure.ts < /tmp/card-requests.jsonl
+```
+
+Set `-e CARD_MEMORY=<bytes>` below the measured peak to verify that the memory limit kills the
+worker and falls back to the stock or brand-only PNG while the parent stays up.
+
 ## If the address or the pages change
 
 `ALLOWED_ORIGINS` names the pages that may use the service from a browser. A page on another address
