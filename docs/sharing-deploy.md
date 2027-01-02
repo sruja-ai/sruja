@@ -343,8 +343,12 @@ The service [requests a single-use upload URL](https://docs.slack.dev/reference/
 posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
 Each process allows two previews in flight. A preview renders in the service process, outside the card
-worker's heap limit, so the two share one container: before enabling, measure memory under the production
-container limit in the deployed image while cards and previews render at the same time.
+worker's heap limit, so the two share one container, and the memory a preview leaves behind shows only
+after many of them. Before enabling, measure the deployed image under the production container limit,
+after the service has already rendered many previews and while one card draw and two previews run
+together. Enable only if the whole container stays below the limit with about 30 MiB to spare, the
+headroom the card measurement is held to, with no restart. Otherwise move the preview into the isolated
+worker first.
 A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
@@ -486,7 +490,7 @@ checksums (`sha256.txt`) alongside the service, along with the shared modules un
 calls, system fonts or files outside the image are used when drawing a card. The rasteriser
 (`@resvg/resvg-js`) is never loaded when the HTTP service starts: a card loads it inside the
 short-lived worker child process (`server/src/card/worker.ts`), and an opt-in Slack preview loads
-it lazily in the service itself (`server/src/slackPreview.ts`), only while a preview is sent.
+it lazily in the service itself (`server/src/slackPreview.ts`) from the first preview on.
 The service runs on Bun. The isolated renderer uses Node 26 so V8 enforces its per-process heap
 limit. The image smoke test draws a stock card and renders a Slack preview under the same 256 MiB
 container limit.

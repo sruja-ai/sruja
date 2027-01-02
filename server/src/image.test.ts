@@ -23,8 +23,8 @@ function loadedFrom(entry: string, { staticOnly = false, stopAt }: { staticOnly?
     if (files.has(file) || file === stopAt) return
     files.add(file)
     const text = readFileSync(file, 'utf8')
-    const imports = text.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'([^']+)'|\bimport\('([^']+)'\)/gm)
-    for (const [, from, lazy] of imports) {
+    const imports = text.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?(['"])([^'"]+)\1|\bimport\((['"])([^'"]+)\3\)/gm)
+    for (const [, , from, , lazy] of imports) {
       if (staticOnly && lazy !== undefined) continue
       const specifier = from ?? lazy!
       if (specifier.startsWith('.')) visit(resolve(dirname(file), specifier))
@@ -44,8 +44,9 @@ const bundled = () => loadedFrom(BUNDLE).files.filter((file) => file !== BUNDLE)
 const readAtRuntime = () => {
   const files = new Set<string>()
   for (const file of loadedFrom(BUNDLE).files) {
-    for (const [, path] of read(file).matchAll(/new URL\(\s*'([^']+)'\s*,\s*import\.meta\.url\s*\)/g)) {
-      if (path !== undefined) files.add(relative(ROOT, resolve(dirname(at(file)), path)))
+    // In the image every one of these files is the bundle, so a path named beside a module resolves beside the bundle.
+    for (const [, , path] of read(file).matchAll(/new URL\(\s*(['"])([^'"]+)\1\s*,\s*import\.meta\.url\s*\)/g)) {
+      if (path !== undefined) files.add(relative(ROOT, resolve(dirname(at(BUNDLE)), path)))
     }
   }
   return [...files].sort()
@@ -90,9 +91,14 @@ it('copies every shared file the service or the card loads into the image, and d
   expect(dockerfile).toContain(`rolldown ${BUNDLE}`)
   const own = row(/^COPY --from=build (?:--\S+ )?\S+ \/app\/server \/app\/server$/m)
   expect(own).toBeLessThan(shipped('server/src/slackDrawing.ts'))
+  // The bundle that lands is the one the bundler was told to write.
+  const written = dockerfile.match(/rolldown \S+ [^\n]*--file (\S+)/)?.[1]
+  expect(dockerfile.match(/^COPY --from=bundle (?:--\S+ )?(\S+) \/app\/server\/src\/slackDrawing\.ts$/m)?.[1]).toBe(written)
   for (const file of runtime) {
     expect(file.startsWith('src/'), file).toBe(true)
-    expect(own, file).toBeLessThan(shipped(file))
+    // A file the build stage already ships need not come again. Anything else arrives with the bundle, after the
+    // service's own files.
+    if (!copied.some((source) => covers(source, file))) expect(own, file).toBeLessThan(shipped(file))
   }
   // The image installs only production dependencies, and the preview loads both of its packages at runtime.
   const pkg = JSON.parse(read('server/package.json')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> }
@@ -119,8 +125,9 @@ it('copies every shared file the service or the card loads into the image, and d
   for (const workflow of ['ci', 'deploy-share']) {
     const job = read(`.github/workflows/${workflow}.yml`).split('working-directory: server')[1]
     const step = job?.split('emulators:exec')[0] ?? ''
-    const install = step.match(/^ *bun install --cwd \.\.([^\n]*)$/m)?.[1]?.split(/\s+/) ?? []
-    for (const flag of ['--frozen-lockfile', '--production']) expect(install, `${workflow}: ${flag}`).toContain(flag)
+    const args = step.match(/^ *bun install ([^\n]*)$/m)?.[1]?.split(/\s+/) ?? []
+    for (const flag of ['--frozen-lockfile', '--production']) expect(args, `${workflow}: ${flag}`).toContain(flag)
+    expect(args[args.indexOf('--cwd') + 1], `${workflow}: --cwd`).toBe('..')
   }
 })
 
@@ -156,8 +163,9 @@ it('loads the rasteriser only in the worker at startup, and nowhere the service 
 // The image smoke test is the only check of the built image, so it must render a Slack preview there, not only a card.
 it('renders a Slack preview in the image smoke test, beside the card', () => {
   const smoke = read('scripts/smoke-share-image.sh')
-  expect(smoke).toContain('src/slackPreview.ts')
-  expect(smoke).toContain('src/card/drawer.ts')
+  // Each probe has to render, not merely import.
+  expect(smoke).toMatch(/previewPng\(/)
+  expect(smoke).toMatch(/cardDrawer\(\)\.draw\(/)
 })
 
 // A moving image tag would let upstream changes into the image unreviewed, so every stage pins one digest or
