@@ -3,7 +3,6 @@
  * Uses stable nested URLs organized around user tasks. Contributor procedures,
  * evaluations, implementation specs and deployment runbooks stay intentionally
  * outside this list and outside the search index.
- *
  */
 
 export const SITE_ORIGIN = 'https://sruja.ai'

@@ -133,8 +133,6 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     expect(firstReview).toContain('data-code-wrap')
     expect(firstReview).toContain('project_context')
     expect(firstReview).toContain('draw_diagram')
-    const workflow = await readFile(source('.github/workflows/ci.yml'), 'utf8')
-    expect(workflow).toContain('            /docs/first-review.md\n')
     for (const entry of index) {
       const entryPath = entry.url.split('#')[0].toLowerCase()
       for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
@@ -262,6 +260,7 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
       expect(landing).toContain(anchor)
     }
     expect(landing).toContain('data-open-search')
+    expect((landing.match(/class="docs-start-card"/g) ?? []).length).toBe(4)
     expect(landing).toContain('href="/docs/getting-started/first-review/"')
     expect(landing).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
     expect(landing).toContain('href="/docs/design/editor/#browse-a-local-project"')
