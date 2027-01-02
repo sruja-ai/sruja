@@ -214,6 +214,7 @@ it("shows another account nothing of the first account's history, with the real 
     who = { uid: 'ben', hd: 'acme.example', email: 'ben@acme.example' }
     const asBen = panel.draw()
     expect(asBen).not.toContain('Recently read')
+    expect(asBen).not.toContain('Payments')
     expect(asBen).toContain('Nothing waits for you.')
     who = null
     expect(panel.draw()).not.toContain('Recently read')

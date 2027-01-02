@@ -93,6 +93,7 @@ async function questionAndReply(browser, url, service) {
     await ana.page.getByRole('button', { name: 'Inbox' }).click()
     await anaInbox.getByText('Recently read').waitFor()
     await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ben')
+    await anaInbox.getByText('Recently read').waitFor({ state: 'detached' })
     await anaInbox.getByText('Nothing waits for you.').waitFor()
     assert.equal(await anaInbox.getByText('Recently read').count(), 0, 'Ben was shown Ana\'s recently read discussions')
     assert.equal(await anaInbox.getByRole('button', { name: /Orders · Ledger/ }).count(), 0, 'Ben was shown one of Ana\'s rows')
