@@ -1,8 +1,8 @@
 # Review reference for engineers and coding agents
 
-This reference is tested against source revision `9c189d9` (the checkout used for the examples).
-It links to the longer [CLI guide](cli.md), [diagram format](diagram-file.md),
-[policy guide](policies.md) and [hosted MCP guide](remote-mcp.md) for details.
+Tested against source revision `9c189d9`. See [concepts](concepts.md) for shared terms and the
+[CLI guide](cli.md), [diagram format](diagram-file.md), [policy guide](policies.md) and
+[hosted MCP guide](remote-mcp.md) for details.
 
 ## Reproduce a check and a recovery
 
@@ -19,37 +19,47 @@ npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/check
 # exit 1; output includes “new invariant: core-retry-amplification”
 ```
 
-`check` reviews the file as it is and gates on a violated invariant. `diff --gate` gates on
-new or newly uncheckable invariants between the two versions; a resolved violation is exit 0.
-These checks do not edit either file. The examples share names and IDs so the comparison can
-identify the changed retry setting. See [diff against a local Git revision](cli.md#review-local-edits-against-git)
-for working-tree comparisons.
+`check` reviews a file as it is. `diff --gate` exits 1 when a change adds an invariant finding,
+makes a bound decision check unresolved, or loses the recorded retry count behind an invariant
+in the earlier version. Settling an existing invariant finding alone does not make the diff gate fail.
+These checks do not edit either file.
+The examples share names and IDs so the comparison can identify the changed retry setting. See
+[diff against a local Git revision](cli.md#review-local-edits-against-git) for working-tree comparisons.
 
-Malformed input is an input error (exit 2), not a clean review. Keep the original, repair a copy,
-then rerun the check:
+Malformed input is an input error (exit 2). Keep the original and use a fresh temporary directory
+for a repaired copy. The unique directory keeps these paths separate from existing files:
 
 ```sh
-printf '{' > /tmp/broken-diagram.json
-npm run cli -- check /tmp/broken-diagram.json
-# exit 2; JSON parse error
-cp docs/examples/checkout-fixed.json /tmp/diagram-to-review.json
-npm run cli -- check /tmp/diagram-to-review.json
+workdir=$(mktemp -d)
+broken="$workdir/broken-diagram.json"
+recovered="$workdir/recovered-diagram.json"
+printf '{' > "$broken"
+npm run cli -- check "$broken"
+# exit 2; the CLI reports that the file is not JSON
+cp docs/examples/checkout-fixed.json "$recovered"
+npm run cli -- check "$recovered"
+# exit 0; the repaired copy is readable and has no blocking finding
+rm -rf "$workdir"
 ```
 
-Exit codes: `0` means the requested review completed without a gate finding; `1` means an
-invariant gate is blocked; `2` means the command could not read or validate its input or usage.
-Advisory questions, including high-severity ones, do not by themselves make `check` exit 1.
-Input errors take precedence. Preserve the source file and recover on a copy; see
-[format refusal and recovery](diagram-file.md) for version and shape errors.
+Exit codes: `0` means no blocking finding; `1` means an invariant finding is `violated` or
+`unverified`, or a bound decision check is unresolved; `2` means the command could not read or
+validate input or usage. Advisory questions, including high-severity ones, do not by themselves
+block `check`. Input errors take precedence. See [format refusal and recovery](diagram-file.md)
+for version and shape errors.
 
 ## Local and hosted MCP boundaries
 
-Local MCP runs over stdio, reads only regular files inside explicitly granted directories, and
-makes no network requests. `review_open`, `review_questions` and `review_diff` read; `review_preview`
-checks an in-memory whole-diagram proposal or patch against a revision and writes nothing. An
-agent cannot record a person's decision. The optional `--project` / `--link` editor flow is local
-and requires a person to allow the requested diagram before the agent can read it. Start with
-`sruja mcp --allow <directory>`; see the [local MCP reference](cli.md#mcp-server).
+Local MCP runs over stdio and reads regular files under its granted directories. With
+`sruja mcp --project <dir>`, review tools can read files in the project's `architecture/` folder
+without a separate browser prompt for each file. With `sruja mcp --allow <dir>`, the operator
+grants the named directory. `review_open`, `review_questions` and `review_diff` read;
+`review_preview` checks an in-memory proposal against a revision and writes nothing. An agent
+cannot record a person's decision.
+
+The optional `--link <file>` flow opens a live editor canvas. Its `open_diagram` tool can read the
+current canvas, including unsaved changes, only after the person presses **Allow**. See the
+[local MCP reference](cli.md#mcp-server) for both modes.
 
 Hosted MCP at `https://connect.sruja.ai/mcp` is a separate service. OAuth consent grants only the
 requested read and/or draft capabilities; temporary sessions can create drafts but cannot read
@@ -58,9 +68,9 @@ Hosted draft storage and local stdio file access have different boundaries; see
 [hosted MCP access and setup](remote-mcp.md#what-the-service-can-read) and
 [hosted access enforcement](remote-mcp.md#how-the-hosted-service-enforces-access).
 
-Neither a CLI result nor an agent preview is human approval or certification. A person reviews
-and applies an agent's proposed evidence or decision in the editor. Policy evidence and decisions
-are guidance attached to a check and target; they do not change a CLI invariant gate.
+Neither a CLI result nor an agent preview is human approval or certification. An agent can propose
+evidence, but a person reviews and records evidence or a decision in the editor. Policy evidence
+and decisions are guidance attached to a check and target; they do not change a CLI invariant gate.
 
 ## Formats, policies and schemas
 
@@ -69,7 +79,7 @@ are guidance attached to a check and target; they do not change a CLI invariant 
   the file. See the [diagram format](diagram-file.md).
 - A policy is data with `schemaVersion: 1`, stable policy and check IDs, and descriptive rules.
   Policies can add advisory questions or turn off advisory questions; they cannot create an
-  invariant. Applied policies travel with a diagram. See the [policy format and behavior](policies.md#the-format).
+  invariant. Applied policies travel with a diagram. See the [policy format](policies.md#the-format).
 - Core diagram JSON schema: [`src/model/schema.json`](../src/model/schema.json). It covers the
   core pack; optional packs and their schemas are separate. Block-library schema:
   [`src/model/block-library.schema.json`](../src/model/block-library.schema.json). Policy format
