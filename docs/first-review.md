@@ -6,7 +6,7 @@ See how two retry settings can allow nine calls to Payments. Set one retry count
 
 1. [Open the checkout review](https://app.sruja.ai/?example=checkout-incident&review=1). On a phone, choose **Resume diagram** from the example’s Overview, then **Review**.
 2. Follow **What happens when retries stack on retries?** to **Orders → Payments**. Checkout allows three attempts: the original call plus two retries. Orders also allows three. **3 × 3 = 9** possible calls to Payments for one checkout.
-3. Open **Why this question** (announced as **Show Why this question** when closed). Choose **Open the properties of Orders → Payments**, set **Retries** to `0`, then choose **Back to review**. The stacked-retry question should clear; Checkout can still make up to three calls to Payments.
+3. Open **Why this question** (announced as **Show Why this question** when closed). Choose **Open the properties of Orders → Payments**, set **Retries** to `0`, then choose **Back to review**. The stacked-retry question should clear; Checkout can still call Orders up to three times; Orders then calls Payments once, for up to three calls to Payments.
 4. Choose **More → Download**. Reopen the JSON with **Library → Open a file…** and check that the saved retry count is `0`. The original example remains available for comparison.
 
 This is a what-if in your browser, not evidence about a running system. It shows that removing retries from Orders reduces the possible calls from nine to three; Checkout’s retries still remain.
