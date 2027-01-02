@@ -87,3 +87,15 @@ it('refuses, and says what stopped it', () => {
   thin.layout['a'] = { x: 0, y: 0, w: 0, h: 64 }
   expect(publicCopyOf(thin, title, [core]).ok).toBe(false)
 })
+
+// The four modules of the public copy, as text. Read at build time, as the wording test reads the sources.
+const sources = import.meta.glob<string>(['./publicDiagram*.ts', '!./**/*.test.ts'], { eager: true, query: '?raw', import: 'default' })
+
+it('imports nothing from the canvas, the panels, the stores or React, so the service can run it', () => {
+  expect(Object.keys(sources).sort()).toEqual(['./publicDiagram.ts', './publicDiagramFormat.ts', './publicDiagramOpen.ts', './publicDiagramRead.ts'])
+  for (const [file, source] of Object.entries(sources)) {
+    const paths = [...source.matchAll(/^import .*? from '([^']+)'/gm)].map(([, path]) => path!)
+    expect(paths.length, file).toBeGreaterThan(0)
+    for (const path of paths) expect(path, `${file} imports ${path}`).not.toMatch(/(^|\/)react|reactflow|\/canvas\/|\/panels\/|\/state\/|\/i18n\//)
+  }
+})
