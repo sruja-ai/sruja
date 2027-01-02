@@ -107,6 +107,37 @@ it('is fitted to the blocks however far a connection is routed', () => {
   expect(svg).toContain('viewBox="0 0 1200 630"')
   expect(svg).toContain('>A<')
   expect(svg).toContain('>B<')
+  const polylines = [...svg.matchAll(/<polyline class="connection" points="([^"]+)"/g)]
+  expect(polylines.length).toBeGreaterThanOrEqual(2)
+  for (const [, points] of polylines) {
+    for (const pair of points!.split(' ')) {
+      const [x, y] = pair.split(',').map(Number) as [number, number]
+      expect(x).toBeGreaterThanOrEqual(38)
+      expect(x).toBeLessThanOrEqual(1162)
+      expect(y).toBeGreaterThanOrEqual(148)
+      expect(y).toBeLessThanOrEqual(564)
+    }
+  }
+})
+
+it('preserves dash offset when an async connection re-enters the drawing area', () => {
+  const svg = publicDiagramSvg(copyOf({
+    nodes: [node('n1', 'service', 'A', 0, 0, 100, 60), node('n2', 'service', 'B', 300, 0, 100, 60)],
+    edges: [edge('e1', 'n1', 'n2', { props: { interaction: 'sends' }, routing: { waypoints: [{ x: 100000, y: -100000 }] } })],
+  }), { author: '', frame: true })
+  const polylines = [...svg.matchAll(/<polyline class="connection"[^>]*>/g)].map((m) => m[0])
+  expect(polylines.length).toBe(2)
+  expect(polylines[0]).toContain('stroke-dasharray="5 5"')
+  expect(polylines[1]).toContain('stroke-dasharray="5 5"')
+  expect(polylines[1]).toContain('stroke-dashoffset="')
+})
+
+it('clamps clipPath dimensions to zero for blocks smaller than 2 px', () => {
+  const svg = publicDiagramSvg(copyOf({ nodes: [node('n1', 'service', 'Tiny', 0, 0, 1, 1), node('n2', 'service', 'Wide', 100, 0, 200, 80)] }), { author: '', frame: true })
+  expect(svg).toContain('<clipPath id="clip-n1"><rect x="')
+  const match = /<clipPath id="clip-n1"><rect [^>]*width="([-\d.]+)" height="([-\d.]+)"/.exec(svg)!
+  expect(Number(match[1])).toBe(0)
+  expect(Number(match[2])).toBe(0)
 })
 
 it('shrinks a wide diagram into the drawing area, and says how small', () => {

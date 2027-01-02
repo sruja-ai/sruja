@@ -36,15 +36,15 @@ export type CardDrawerOptions = {
 }
 
 /**
- * The limits a card is drawn under, chosen from measurements in the built node:26-slim (aarch64)
- * image at --memory=256m. Worst-case peak RSS was 156,950,528 bytes (149.7 MiB) for the near-limit
- * byte copy at heap 96 MiB and 154,288,128-155,979,776 bytes (147.1-148.8 MiB) at heap 80 MiB;
- * typical examples peaked at 104-115 MiB. Rounding up to 16 MiB and doubling exceeds the 256 MiB
- * container, so memoryBytes is capped at 160 MiB (~10-13 MiB headroom above worst case) and
- * heapMiB is half of it (80 MiB). Slowest completed draw inside the container was 2,643 ms
- * (example: video-platform); timeMs is 10x that rounded up to the next 500 ms.
+ * The limits a card is drawn under, chosen from measurements in the built node:26-slim (aarch64,
+ * --cpus=1, --memory=256m --memory-swap=256m) image after clipping connection segments to the
+ * drawing area, bounding V8 old space to 48 MiB, and setting MALLOC_ARENA_MAX=2. Across 20 runs
+ * each of limit: bytes (light parent and with main.ts loaded) and 20 runs each of 12 blocks with
+ * 300 async connections routed to +/-100,000, every run (80/80) drew the diagram: peak RSS was
+ * 101.4-130.0 MiB (median 109.4-109.5 MiB on limit: bytes), leaving 30 MiB of headroom under the
+ * 160 MiB cap. Slowest draw was 568 ms; timeMs is 10x that rounded up to the next 500 ms (6,000 ms).
  */
-export const CARD_LIMITS = { timeMs: 26_500, memoryBytes: 160 * 1024 * 1024, heapMiB: 80 } as const
+export const CARD_LIMITS = { timeMs: 6_000, memoryBytes: 160 * 1024 * 1024, heapMiB: 48 } as const
 
 const OUTPUT_CAP_BYTES = 4 * 1024 * 1024
 const MAX_WAITING = 8
@@ -79,46 +79,71 @@ function readAnswer(output: string): CardAnswer | null {
 
 /** Runs the worker once for `request`: its picture, or the kind of fault that ended it. Never rejects. */
 function runChild(request: CardRequest, options: Resolved): Promise<Outcome> {
+  let payload: string
+  try {
+    payload = `${JSON.stringify(request)}\n`
+  } catch {
+    return Promise.resolve({ ok: false, fault: 'refused' })
+  }
   return new Promise((resolve) => {
-    const child = spawn(options.execPath, [`--max-old-space-size=${options.heapMiB}`, options.worker], { stdio: ['pipe', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
     let size = 0
     let fault: Fault | null = null
     let settled = false
+    let child: ReturnType<typeof spawn> | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let poll: ReturnType<typeof setInterval> | undefined
     const finish = (outcome: Outcome) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
-      clearInterval(poll)
+      if (timer !== undefined) clearTimeout(timer)
+      if (poll !== undefined) clearInterval(poll)
       resolve(outcome)
     }
     const stop = (why: Fault) => {
       fault ??= why
-      child.kill('SIGKILL')
+      try {
+        child?.kill('SIGKILL')
+      } catch {
+        // Already exited or never started.
+      }
     }
-    const timer = setTimeout(() => stop('time'), options.timeMs)
-    const poll = setInterval(() => {
-      const resident = child.pid === undefined ? null : options.rssOf(child.pid)
-      if (resident !== null && resident > options.memoryBytes) stop('memory')
-    }, options.pollMs)
+    try {
+      // Minimal env prevents native SVG rendering code in the worker from seeing service secrets;
+      // MALLOC_ARENA_MAX=2 bounds glibc per-thread arenas (~10 MiB lower peak RSS in Linux containers).
+      child = spawn(options.execPath, [`--max-old-space-size=${options.heapMiB}`, options.worker], { stdio: ['pipe', 'pipe', 'pipe'], env: { MALLOC_ARENA_MAX: '2' } })
+      // Attach error before touching any stream: on EMFILE/ENFILE Node returns a child without stdout.
+      child.on('error', () => finish({ ok: false, fault: 'start' }))
+      if (!child.stdout || !child.stdin) {
+        stop('start')
+        return finish({ ok: false, fault: 'start' })
+      }
+      timer = setTimeout(() => stop('time'), options.timeMs)
+      poll = setInterval(() => {
+        const resident = child?.pid === undefined ? null : options.rssOf(child.pid)
+        if (resident !== null && resident > options.memoryBytes) stop('memory')
+      }, options.pollMs)
 
-    child.stdout.on('data', (chunk: Buffer) => {
-      size += chunk.length
-      if (size > options.outputCapBytes) stop('output')
-      else chunks.push(chunk)
-    })
-    // What the child says about itself is never shown to a caller and never reaches a log.
-    child.stderr.resume()
-    // A child that went before it read its request ends by itself; that end is the fault.
-    child.stdin.on('error', () => {})
-    child.on('error', () => finish({ ok: false, fault: 'start' }))
-    child.on('close', () => {
-      if (fault !== null) return finish({ ok: false, fault })
-      const answer = readAnswer(Buffer.concat(chunks).toString('utf8'))
-      if (answer === null) return finish({ ok: false, fault: 'crash' })
-      finish(answer.ok ? { ok: true, png: Buffer.from(answer.png, 'base64'), peakRssBytes: answer.peakRssBytes } : { ok: false, fault: 'refused' })
-    })
-    child.stdin.end(`${JSON.stringify(request)}\n`)
+      child.stdout.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > options.outputCapBytes) stop('output')
+        else chunks.push(chunk)
+      })
+      // What the child says about itself is never shown to a caller and never reaches a log.
+      child.stderr?.resume()
+      // A child that went before it read its request ends by itself; that end is the fault.
+      child.stdin.on('error', () => {})
+      child.on('close', () => {
+        if (fault !== null) return finish({ ok: false, fault })
+        const answer = readAnswer(Buffer.concat(chunks).toString('utf8'))
+        if (answer === null) return finish({ ok: false, fault: 'crash' })
+        finish(answer.ok ? { ok: true, png: Buffer.from(answer.png, 'base64'), peakRssBytes: answer.peakRssBytes } : { ok: false, fault: 'refused' })
+      })
+      child.stdin.end(payload)
+    } catch {
+      stop('start')
+      finish({ ok: false, fault: 'start' })
+    }
   })
 }
 

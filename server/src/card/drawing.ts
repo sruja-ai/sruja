@@ -66,12 +66,12 @@ export function drawingBounds(diagram: PublicDiagram): Rect {
 /** The packs a copy lists, which alone say what its blocks are. */
 const packsOf = (diagram: PublicDiagram): PackManifest[] => cardPacks.filter((pack) => diagram.packs.some((ref) => ref.id === pack.id))
 
-export function drawingLayers(diagram: PublicDiagram, placing: Placing): { bands: string; connections: string; shapes: string } {
+export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: Rect): { bands: string; connections: string; shapes: string } {
   const model = modelOf(diagram)
   const packs = packsOf(diagram)
   return {
     bands: bandsSvg(diagram, model, placing).join(''),
-    connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing)).join(''),
+    connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing, clip)).join(''),
     shapes: [
       ...diagram.nodes.filter((node) => isKindOf(packs, node.type, 'group')).map((node) => groupSvg(node, model, placing)),
       ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing)),
@@ -127,7 +127,65 @@ function borderPoint(box: Rect, toward: Point): Point {
   return Number.isFinite(reach) ? [centre[0] + dx * reach, centre[1] + dy * reach] : centre
 }
 
-function connectionSvg(edge: PublicEdge, model: Model, placing: Placing): string {
+const DASH_PATTERN = '5 5'
+const DASH_PERIOD = 10
+
+/** Clips segment `a`→`b` to `box` using Liang-Barsky. Returns the clipped points and start parameter `t0` in [0, 1], or null if outside. */
+function clipSegment(a: Point, b: Point, box: Rect): { start: Point; end: Point; t0: number } | null {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  let t0 = 0
+  let t1 = 1
+  const checks: [number, number][] = [
+    [-dx, a[0] - box.x],
+    [dx, box.x + box.w - a[0]],
+    [-dy, a[1] - box.y],
+    [dy, box.y + box.h - a[1]],
+  ]
+  for (const [p, q] of checks) {
+    if (p === 0) {
+      if (q < 0) return null
+    } else {
+      const r = q / p
+      if (p < 0) {
+        if (r > t1) return null
+        if (r > t0) t0 = r
+      } else {
+        if (r < t0) return null
+        if (r < t1) t1 = r
+      }
+    }
+  }
+  return { start: [a[0] + t0 * dx, a[1] + t0 * dy], end: [a[0] + t1 * dx, a[1] + t1 * dy], t0 }
+}
+
+const samePoint = (one: Point, other: Point) => Math.abs(one[0] - other[0]) < 1e-6 && Math.abs(one[1] - other[1]) < 1e-6
+
+/** Splits card-space `points` into sub-polylines clipped to `clip`, tracking dash offset in card pixels so visible dashes stay aligned. */
+function clippedPolylines(points: readonly Point[], clip: Rect): { points: Point[]; offset: number }[] {
+  // Small margin keeps stroke caps flush with the SVG clipPath edge without exposing giant segments to resvg.
+  const padded: Rect = { x: clip.x - 2, y: clip.y - 2, w: clip.w + 4, h: clip.h + 4 }
+  const out: { points: Point[]; offset: number }[] = []
+  let distance = 0
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i]!
+    const b = points[i + 1]!
+    const segLen = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const hit = clipSegment(a, b, padded)
+    if (hit !== null && segLen > 0) {
+      const previous = out.at(-1)
+      if (previous !== undefined && samePoint(previous.points.at(-1)!, hit.start)) {
+        previous.points.push(hit.end)
+      } else {
+        out.push({ points: [hit.start, hit.end], offset: (distance + hit.t0 * segLen) % DASH_PERIOD })
+      }
+    }
+    distance += segLen
+  }
+  return out
+}
+
+function connectionSvg(edge: PublicEdge, model: Model, placing: Placing, clip?: Rect): string {
   const from = rectOf(model, edge.from)
   const to = rectOf(model, edge.to)
   const waypoints = (edge.routing?.waypoints ?? []).map((point) => [point.x, point.y] as Point)
@@ -144,12 +202,23 @@ function connectionSvg(edge: PublicEdge, model: Model, placing: Placing): string
     const unit: Point = [(end[0] - before[0]) / length, (end[1] - before[1]) / length]
     const base: Point = [end[0] - unit[0] * reach, end[1] - unit[1] * reach]
     line[line.length - 1] = base
-    const wing: Point = [(-unit[1] * ARROW.halfWidth) / placing.scale, (unit[0] * ARROW.halfWidth) / placing.scale]
-    const triangle: Point[] = [end, [base[0] + wing[0], base[1] + wing[1]], [base[0] - wing[0], base[1] - wing[1]]]
-    head = `<polygon class="arrowhead" points="${triangle.map((point) => placing.at(point[0], point[1]).map(number).join(',')).join(' ')}" fill="${CARD_COLOURS.linkArrow}"/>`
+    const tip = placing.at(end[0], end[1])
+    const tipVisible = clip === undefined || (tip[0] >= clip.x - ARROW.length && tip[0] <= clip.x + clip.w + ARROW.length && tip[1] >= clip.y - ARROW.length && tip[1] <= clip.y + clip.h + ARROW.length)
+    if (tipVisible) {
+      const wing: Point = [(-unit[1] * ARROW.halfWidth) / placing.scale, (unit[0] * ARROW.halfWidth) / placing.scale]
+      const triangle: Point[] = [end, [base[0] + wing[0], base[1] + wing[1]], [base[0] - wing[0], base[1] - wing[1]]]
+      head = `<polygon class="arrowhead" points="${triangle.map((point) => placing.at(point[0], point[1]).map(number).join(',')).join(' ')}" fill="${CARD_COLOURS.linkArrow}"/>`
+    }
   }
-  const dash = callOf(edge) === 'async' ? ' stroke-dasharray="5 5"' : ''
-  return `<polyline class="connection" points="${line.map((point) => placing.at(point[0], point[1]).map(number).join(',')).join(' ')}" fill="none" stroke="${CARD_COLOURS.link}" stroke-width="1.5"${dash}/>${head}`
+  const asyncEdge = callOf(edge) === 'async'
+  const dash = asyncEdge ? ` stroke-dasharray="${DASH_PATTERN}"` : ''
+  const cardPoints = line.map((point) => placing.at(point[0], point[1]))
+  const pieces = clip === undefined ? [{ points: cardPoints, offset: 0 }] : clippedPolylines(cardPoints, clip)
+  const lines = pieces.map((piece) => {
+    const dashOffset = asyncEdge && piece.offset > 0.01 ? ` stroke-dashoffset="${number(piece.offset)}"` : ''
+    return `<polyline class="connection" points="${piece.points.map((point) => point.map(number).join(',')).join(' ')}" fill="none" stroke="${CARD_COLOURS.link}" stroke-width="1.5"${dash}${dashOffset}/>`
+  }).join('')
+  return `${lines}${head}`
 }
 
 /* Groups */
@@ -226,6 +295,6 @@ export function clipsSvg(diagram: PublicDiagram, placing: Placing): string {
   return '<defs>' + diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => {
     const box = rectOf(model, node.id)
     const [x, y] = placing.at(box.x + 1, box.y + 1)
-    return `<clipPath id="clip-${node.id}"><rect x="${number(x)}" y="${number(y)}" width="${number(placing.by(box.w) - 2)}" height="${number(placing.by(box.h) - 2)}"/></clipPath>`
+    return `<clipPath id="clip-${node.id}"><rect x="${number(x)}" y="${number(y)}" width="${number(Math.max(0, placing.by(box.w) - 2))}" height="${number(Math.max(0, placing.by(box.h) - 2))}"/></clipPath>`
   }).join('') + '</defs>'
 }

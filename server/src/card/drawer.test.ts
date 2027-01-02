@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { cardDrawer } from './drawer.ts'
 import { copyOf } from './fixtures.ts'
@@ -34,16 +36,16 @@ process.stdin.on('end', () => {
   return file
 }
 
-const NOTING = `
-  appendFileSync(process.env.CARD_TEST_LOG, process.pid + ' start\\n')
-  setTimeout(() => { appendFileSync(process.env.CARD_TEST_LOG, process.pid + ' end\\n'); answer() }, 150)
+const noting = (log: string) => `
+  appendFileSync(${JSON.stringify(log)}, process.pid + ' start\\n')
+  setTimeout(() => { appendFileSync(${JSON.stringify(log)}, process.pid + ' end\\n'); answer() }, 150)
 `
 const HANGING = `setInterval(() => {}, 1000)`
 // Each of these answers in the end, so only the limit it is run under can be what stopped it.
-const FLOODING = `
+const flooding = (log: string) => `
   const chunk = 'x'.repeat(65536)
   for (let i = 0; i < 960; i++) writeSync(1, chunk)
-  appendFileSync(process.env.CARD_TEST_LOG, 'flooded\\n')
+  appendFileSync(${JSON.stringify(log)}, 'flooded\\n')
   answer()
 `
 const ALLOCATING = `
@@ -93,27 +95,16 @@ it('stops a child whose heap outgrows its limit', async () => {
 
 it('stops a child that floods its output, before the flood is done', async () => {
   const log = resolve(dir, 'flood.log')
-  process.env.CARD_TEST_LOG = log
-  try {
-    const card = await cardDrawer({ outputCapBytes: 1 << 20, worker: fakeWorker(FLOODING) }).draw(request())
-    expect(card.drawn).toBe('stock')
-    expect(existsSync(log)).toBe(false)
-  } finally {
-    delete process.env.CARD_TEST_LOG
-  }
+  const card = await cardDrawer({ outputCapBytes: 1 << 20, worker: fakeWorker(flooding(log)) }).draw(request())
+  expect(card.drawn).toBe('stock')
+  expect(existsSync(log)).toBe(false)
 })
 
 it('keeps to one child at a time', async () => {
   const log = resolve(dir, 'turns.log')
-  const before = process.env.CARD_TEST_LOG
-  process.env.CARD_TEST_LOG = log
-  try {
-    const drawer = cardDrawer({ worker: fakeWorker(NOTING) })
-    const [one, two] = await Promise.all([drawer.draw(request()), drawer.draw(request())])
-    expect([one.drawn, two.drawn]).toEqual(['diagram', 'diagram'])
-  } finally {
-    process.env.CARD_TEST_LOG = before
-  }
+  const drawer = cardDrawer({ worker: fakeWorker(noting(log)) })
+  const [one, two] = await Promise.all([drawer.draw(request()), drawer.draw(request())])
+  expect([one.drawn, two.drawn]).toEqual(['diagram', 'diagram'])
   const running: Record<string, boolean> = {}
   let atOnce = 0
   for (const event of readFileSync(log, 'utf8').trim().split('\n')) {
@@ -132,14 +123,59 @@ it('gives the brand-only picture when the worker cannot be run', async () => {
 })
 
 it('gives the brand-only picture to a caller beyond the line instead of waiting', async () => {
-  const drawer = cardDrawer({ worker: fakeWorker(NOTING), maxWaiting: 0 })
-  process.env.CARD_TEST_LOG = resolve(dir, 'beyond.log')
+  const drawer = cardDrawer({ worker: fakeWorker(noting(resolve(dir, 'beyond.log'))), maxWaiting: 0 })
+  const first = drawer.draw(request())
+  const second = await drawer.draw(request())
+  expect(second.drawn).toBe('bare')
+  expect((await first).drawn).toBe('diagram')
+})
+
+it('returns a picture without rejecting or spawning when the request cannot be serialised', async () => {
+  const log = resolve(dir, 'unserialisable.log')
+  const card = await cardDrawer({ worker: fakeWorker(noting(log)) }).draw(request({ diagram: { bad: BigInt(1) } }))
+  expect(card.drawn).toBe('bare')
+  expect(pngSize(card.png)).toEqual({ width: 1200, height: 630 })
+  expect(existsSync(log)).toBe(false)
+})
+
+it('does not pass parent environment secrets into the worker', async () => {
+  const out = resolve(dir, 'env-keys.json')
+  const secretKey = 'TURNSTILE_SECRET_KEY'
+  const before = process.env[secretKey]
+  process.env[secretKey] = 'dummy-secret-value'
   try {
-    const first = drawer.draw(request())
-    const second = await drawer.draw(request())
-    expect(second.drawn).toBe('bare')
-    expect((await first).drawn).toBe('diagram')
+    const worker = fakeWorker(`
+      import('node:fs').then(({ writeFileSync }) => {
+        writeFileSync(${JSON.stringify(out)}, JSON.stringify(Object.keys(process.env)))
+        answer()
+      })
+    `)
+    const card = await cardDrawer({ worker }).draw(request())
+    expect(card.drawn).toBe('diagram')
+    const keys = JSON.parse(readFileSync(out, 'utf8')) as string[]
+    expect(keys).not.toContain(secretKey)
   } finally {
-    delete process.env.CARD_TEST_LOG
+    if (before === undefined) delete process.env[secretKey]
+    else process.env[secretKey] = before
   }
+})
+
+it('returns the brand-only picture without crashing when spawn hits EMFILE', () => {
+  const drawerUrl = pathToFileURL(resolve(import.meta.dirname, './drawer.ts')).href
+  const script = `
+    import fs from 'node:fs'
+    import { cardDrawer } from ${JSON.stringify(drawerUrl)}
+    const held = []
+    try { while (true) held.push(fs.openSync('/dev/null', 'r')) } catch {}
+    let drawn = 'unset'
+    try {
+      const card = await cardDrawer().draw({ stock: true })
+      drawn = card.drawn
+    } finally {
+      for (const fd of held) { try { fs.closeSync(fd) } catch {} }
+    }
+    process.stdout.write(drawn + '\\n')
+  `
+  const out = execFileSync('sh', ['-c', 'ulimit -n 64 && exec "$0" --input-type=module -e "$1"', process.execPath, script], { encoding: 'utf8', timeout: 10_000 })
+  expect(out.trim()).toBe('bare')
 })

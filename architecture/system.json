@@ -1159,7 +1159,7 @@
             "type": "component",
             "name": "Card drawing",
             "props": {},
-            "notes": "Draws a 1200 by 630 PNG card from a public copy in an isolated child process (server/src/card/worker.ts), one at a time per instance, with timeMs 26500, memoryBytes 160 MiB and heapMiB 80. Only the worker loads @resvg/resvg-js and the committed Noto Sans Regular font; no system fonts or network access are used. If drawing exceeds a limit or stops, the drawer falls back to a stock card and then a committed brand-only PNG. Not yet wired to a route (#1494, #1495).",
+            "notes": "Draws a 1200 by 630 PNG card from a public copy in an isolated child process (server/src/card/worker.ts), one at a time per instance, with timeMs 6000, memoryBytes 160 MiB, heapMiB 48 and minimal env (MALLOC_ARENA_MAX=2, no inherited secrets). Connection segments are clipped to the drawing area before rasterising. Only the worker loads @resvg/resvg-js and the committed Noto Sans Regular font; no system fonts or network access are used. If drawing exceeds a limit or stops, the drawer falls back to a stock card and then a committed brand-only PNG. Not yet wired to a route (#1494, #1495).",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -1258,7 +1258,7 @@
             "label": "Draw card",
             "line": "straight",
             "props": {
-              "timeoutMs": 26500
+              "timeoutMs": 6000
             },
             "evidence": {
               "": {

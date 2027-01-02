@@ -37,9 +37,11 @@ export function publicDiagramSvg(diagram: PublicDiagram, options: { author: stri
   const offsetX = AREA.x + AREA.room + ((AREA.width - 2 * AREA.room) - bounds.w * scale) / 2 - bounds.x * scale
   const offsetY = AREA.y + AREA.room + ((AREA.height - 2 * AREA.room) - bounds.h * scale) / 2 - bounds.y * scale
   const fitted: Placing = { at: (x, y) => [offsetX + x * scale, offsetY + y * scale], by: (length) => length * scale, scale }
-  const layers = drawingLayers(diagram, fitted)
-  // Connections are clipped in their own group because resvg panics (geom.rs:27) when far
-  // off-screen polylines share a clipped group with nested block-name clip paths.
+  const areaRect = { x: AREA.x, y: AREA.y, w: AREA.width, h: AREA.height }
+  const layers = drawingLayers(diagram, fitted, areaRect)
+  // Connection segments are clipped to the drawing area before emitting SVG so resvg never
+  // allocates or rasterises huge off-screen dashed paths. Sibling clipped groups also avoid
+  // resvg's nested-clip panic (geom.rs:27).
   const drawing = `<defs><clipPath id="drawing-area"><rect x="${AREA.x}" y="${AREA.y}" width="${AREA.width}" height="${AREA.height}"/></clipPath></defs>` +
     clipsSvg(diagram, fitted) +
     `<g clip-path="url(#drawing-area)">${layers.bands}</g>` +
