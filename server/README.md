@@ -241,20 +241,20 @@ the old limit, fix forward with a compatible build.
 
 ## Hosted rollout status
 
-Checked 26 December 2026 against the [site build](../.github/workflows/ci.yml), repository variables
-and the [service switches](src/main.ts) at the deployed image commit `4596880e`. These are the settings
+Checked 2 January 2027 against the [site build](../.github/workflows/ci.yml), repository variables
+and the [service switches](src/main.ts) at the deployed image commit `8ae936c7`. These are the settings
 for sruja.ai. A self-hosted build can use different settings.
 
 | Feature | Site build | Cloud Run | Next decision |
 | --- | --- | --- | --- |
-| Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES=true` | Keep available. Verify the standalone build before retiring the switches. |
-| Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
-| Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
-| Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
-| Private Slack notifications | `VITE_SLACK_NOTIFY` unset | `SLACK_NOTIFY=false` | Make the Slack app with its three scopes only after an independent access review and a maintainer's approval of the new credentials. No live installation was made. |
+| Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES` always on (set in code) | Keep available. Verify the standalone build before retiring the switches. |
+| Discussion notices | `VITE_DISCUSSION_NOTICES=1` | `NOTICE_WRITES=true` | Verify the waiting lists with a test account: a second account asks a fresh question, and the owner sees the Library dot on returning to the tab (or opening the Library) at least five minutes after its last fetch. |
+| Version reviews | `VITE_VERSION_REVIEW=1` | `REVIEW_WRITES=true` | Verify the reviewer queue and expired access with an authorized fixture. |
+| Dependants | `VITE_DEPENDANTS=1` | `DEPENDANTS=true` | Check visibility across teams before recording dependencies. |
+| Private Slack notifications | `VITE_SLACK_NOTIFY=1` | `SLACK_NOTIFY=true`, pilot workspace `sruja.ai` | A live installation exists. Review the pilot workspace's access before widening. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
-measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
+measure startup budgets on Linux with all five client features compiled in. Enable and verify the service
 first, then publish the matching client. Keep endpoint and sign-in configuration deployment-specific.
 
 - [Following links](https://github.com/sruja-ai/sruja/issues/773) uses the ready collection-group
