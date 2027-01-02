@@ -1,8 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { cardDrawer } from './drawer.ts'
 import { copyOf } from './fixtures.ts'
@@ -13,20 +11,19 @@ const request = (over: Partial<CardRequest> = {}): CardRequest => ({ stock: fals
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
 
 let dir = ''
-let resvgUrl = ''
+let blankPngBase64 = ''
 beforeAll(() => {
   dir = mkdtempSync(resolve(tmpdir(), 'card-drawer-'))
-  resvgUrl = pathToFileURL(createRequire(import.meta.url).resolve('@resvg/resvg-js')).href
+  blankPngBase64 = bareCardPng().toString('base64')
 })
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-/** A worker that answers a stock request with a plain 1200 by 630 picture, and does what `behaviour` says for any other. */
+/** A worker that answers a stock request with a 1200 by 630 picture without loading native resvg, and does what `behaviour` says for any other. */
 function fakeWorker(behaviour: string): string {
   const file = resolve(dir, `${behaviour.replace(/[^a-z]/g, '')}-${Math.random().toString(36).slice(2)}.mjs`)
   writeFileSync(file, `
 import { appendFileSync, writeSync } from 'node:fs'
-import { Resvg } from ${JSON.stringify(resvgUrl)}
-const answer = () => process.stdout.write(JSON.stringify({ ok: true, png: new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"><rect width="1200" height="630" fill="#fafbfd"/></svg>').render().asPng().toString('base64'), peakRssBytes: 1 }) + '\\n')
+const answer = () => process.stdout.write(JSON.stringify({ ok: true, png: ${JSON.stringify(blankPngBase64)}, peakRssBytes: 1 }) + '\\n')
 let request = ''
 process.stdin.on('data', (chunk) => { request += chunk })
 process.stdin.on('end', () => {
