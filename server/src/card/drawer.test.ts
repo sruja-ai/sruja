@@ -276,14 +276,13 @@ it('does not hold a preview to the picture size cap a card is held to', async ()
   expect(drawn?.peakRssBytes).toBeGreaterThan(0)
 })
 
-it('holds an animated preview to its own memory allowance, above a card\'s', async () => {
-  // A child whose readings say 100 MiB is over a card's 8 MiB allowance, so a static preview is stopped…
+it('holds an animated preview to the same memory allowance as a card', async () => {
+  // The twelve-frame GIF draws inside a card's limits, so a child whose readings say 100 MiB is over a card's
+  // 8 MiB allowance for the static preview and the animated one alike.
   const rssOf = () => 100 * 1024 * 1024
-  expect(await cardDrawer({ memoryBytes: 8 << 20, pollMs: 20, rssOf }).preview('{}')).toBeUndefined()
-  // …and under the animated allowance the same reading leaves the GIF to be drawn.
-  const drawer = cardDrawer({ memoryBytes: 8 << 20, previewMemoryBytes: 224 << 20, pollMs: 20, timeMs: 30_000, rssOf })
-  const gif = await drawer.preview(JSON.stringify(previewModel), { animated: true })
-  expect(gif?.png.subarray(0, 6).toString('ascii')).toBe('GIF89a')
+  const drawer = cardDrawer({ memoryBytes: 8 << 20, pollMs: 20, rssOf })
+  expect(await drawer.preview('{}')).toBeUndefined()
+  expect(await drawer.preview(JSON.stringify(previewModel), { animated: true })).toBeUndefined()
 })
 
 it('reads a preview request as large as the largest diagram, full of quotes', async () => {

@@ -54,8 +54,8 @@ it('declines a Slack preview request that is not readable', async () => {
 it('draws an animated Slack preview as a GIF of the entry picture, or refuses one that cannot be drawn', async () => {
   const gif = Buffer.from(asAnswer(await answerCard({ kind: 'slack-preview', diagramJson: JSON.stringify(previewModel), animated: true })).png, 'base64')
   expect(gif.toString('ascii', 0, 6)).toBe('GIF89a')
-  expect(gif.readUInt16LE(6)).toBe(640)
-  expect(gif.readUInt16LE(8)).toBe(360)
+  expect(gif.readUInt16LE(6)).toBe(480)
+  expect(gif.readUInt16LE(8)).toBe(270)
   expect(gif.at(-1)).toBe(59)
   expect(await answerCard({ kind: 'slack-preview', diagramJson: JSON.stringify({ ...previewModel, edges: [{ from: 'api', to: 'api' }] }), animated: true })).toEqual({ ok: false, reason: 'the picture could not be drawn' })
 })

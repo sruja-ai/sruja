@@ -57,18 +57,19 @@ async function previewAnswer(diagramJson: unknown, animated: boolean): Promise<C
     // The picture the service drew before the worker did: the light theme, DejaVu Sans, and no more than Slack's block.
     const previewFont = createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')
     if (animated) {
-      // The GIF the service drew before the worker did: twenty-four frames at 640 pixels wide, one palette.
+      // The animated GIF: twelve frames at 480 pixels wide, one palette, the same 2.4-second period the service drew first.
+      // Kept inside a card's draw so it needs no allowance of its own: about 145 MiB beside 188 MiB for the largest static picture.
       const scene = previewScene(diagramJson)
       if (!scene) return { ok: false, reason: 'the picture could not be drawn' }
       const code: import('../gifenc.ts').GifEncoderLibrary = createRequire(import.meta.url)('gifenc')
       const encoder = code.GIFEncoder()
       let palette: number[][] | undefined
-      for (let frame = 0; frame < 24; frame++) {
-        const phase = frame / 24
+      for (let frame = 0; frame < 12; frame++) {
+        const phase = frame / 12
         const svg = scene.frame(0.36 + 0.14 * Math.sin(phase * Math.PI * 2), phase)
-        const { pixels, width, height } = new Resvg(svg, { fitTo: { mode: 'width', value: 640 }, font: { loadSystemFonts: false, fontFiles: [previewFont] } }).render()
+        const { pixels, width, height } = new Resvg(svg, { fitTo: { mode: 'width', value: 480 }, font: { loadSystemFonts: false, fontFiles: [previewFont] } }).render()
         palette ??= code.quantize(pixels, 128)
-        encoder.writeFrame(code.applyPalette(pixels, palette), width, height, { palette: frame === 0 ? palette : undefined, delay: 100, repeat: 1 })
+        encoder.writeFrame(code.applyPalette(pixels, palette), width, height, { palette: frame === 0 ? palette : undefined, delay: 200, repeat: 1 })
       }
       encoder.finish()
       return { ok: true, png: Buffer.from(encoder.bytes()).toString('base64'), peakRssBytes: peakResidentBytes() }

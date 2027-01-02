@@ -23,8 +23,6 @@ export type CardDrawerOptions = {
   queueWaitMs?: number
   /** The most memory one child may hold, in bytes, as the system counts it. Where that cannot be read, the heap limit alone holds. */
   memoryBytes?: number
-  /** The most memory an animated preview's child may hold, in bytes: its twenty-four frames peak above a card. */
-  previewMemoryBytes?: number
   /** The most JavaScript heap the child may hold, in MiB: the limit it is started with. */
   heapMiB?: number
   /** The most output read from a child before it is stopped, in bytes. */
@@ -48,10 +46,10 @@ export type CardDrawerOptions = {
  * segments to the drawing area, bounding V8 old space to 48 MiB, and setting MALLOC_ARENA_MAX=2.
  * Peak RSS stayed 101.4-130.0 MiB under the 160 MiB cap. Under the #1541 recheck, slowest draws
  * were ~2.0 s at 1 CPU and ~4.4 s at 0.5 CPU, so timeMs (6,000 ms) gives roughly 3x margin at
- * 1 CPU (not 10x). An animated Slack preview's twenty-four frames peak above a card, so
- * previewMemoryBytes gives that child its own allowance below the 256 MiB container.
+ * 1 CPU (not 10x). An animated Slack preview draws twelve frames at 480 pixels, inside these
+ * same limits (about 145 MiB measured), so it needs no allowance of its own.
  */
-export const CARD_LIMITS = { timeMs: 6_000, memoryBytes: 160 * 1024 * 1024, heapMiB: 48, previewMemoryBytes: 224 * 1024 * 1024 } as const
+export const CARD_LIMITS = { timeMs: 6_000, memoryBytes: 160 * 1024 * 1024, heapMiB: 48 } as const
 
 /** Maximum PNG byte size stored for a showcase card; larger renders fall back to stock or bare. */
 export const CARD_MAX_PNG_BYTES = 300_000
@@ -187,7 +185,6 @@ export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
     timeMs: options.timeMs ?? CARD_LIMITS.timeMs,
     queueWaitMs: options.queueWaitMs ?? CARD_QUEUE_WAIT_MS,
     memoryBytes: options.memoryBytes ?? CARD_LIMITS.memoryBytes,
-    previewMemoryBytes: options.previewMemoryBytes ?? CARD_LIMITS.previewMemoryBytes,
     heapMiB: options.heapMiB ?? CARD_LIMITS.heapMiB,
     outputCapBytes: options.outputCapBytes ?? OUTPUT_CAP_BYTES,
     maxPngBytes: options.maxPngBytes ?? CARD_MAX_PNG_BYTES,
@@ -263,10 +260,9 @@ export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
       const signal = callOptions?.signal
       if (!(await acquireSlot(signal))) return undefined
       try {
-        // Not held to a card's picture size cap: a preview keeps the size it had before the worker drew it. An
-        // animated preview's twenty-four frames peak above a card's draw, so its child holds its own allowance.
-        const limits = callOptions?.animated === true ? { ...resolved, memoryBytes: resolved.previewMemoryBytes } : resolved
-        const drawn = await runChild({ kind: 'slack-preview', diagramJson, animated: callOptions?.animated === true }, limits, signal)
+        // Not held to a card's picture size cap: a preview keeps the size it had before the worker drew it. The
+        // animated GIF draws twelve frames at 480 pixels, inside the same memory and time limits as a card.
+        const drawn = await runChild({ kind: 'slack-preview', diagramJson, animated: callOptions?.animated === true }, resolved, signal)
         return drawn.ok && drawn.png.byteLength > 0 ? { png: drawn.png, peakRssBytes: drawn.peakRssBytes } : undefined
       } finally {
         releaseSlot()

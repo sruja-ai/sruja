@@ -320,7 +320,7 @@ Keep `SLACK_PREVIEWS` unset by default. This server flag applies to all invited 
 The editor only offers the unchecked box when the service reports a capable installation.
 Each send needs a fresh selection. Slack can retain the visible block and group names, icons,
 connections and labels. Google Chat never receives the PNG or GIF.
-The second unchecked option replaces the PNG with an animated 640 × 360 GIF. The simplified
+The second unchecked option replaces the PNG with an animated 480 × 270 GIF. The simplified
 view shows up to 12 blocks and 24 connections, omitting groups, notes and edge captions.
 Self-loops and links to groups fall back to the standard link. Motion illustrates direction
 without measuring traffic. The 3D link opens the same authenticated version. Test with
@@ -348,15 +348,15 @@ The service [requests a single-use upload URL](https://docs.slack.dev/reference/
 posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
 Each process allows two previews in flight. A preview is drawn in the same worker child as a card, under
-the same time limit, so the service never carries the rasteriser, and a preview that runs out of memory
-becomes a link-only card. An animated preview draws under a higher child allowance (224 MiB) because its
-twenty-four frames peak above a card's draw: about 199 MiB beside 188 MiB for the largest measured case on
-macOS arm64, Node 26, a 48 MiB heap, each drawn in well under the time limit. That allowance sits below the
-256 MiB container but leaves it tight, so before enabling, measure both preview kinds in the deployed image
-as for a card below, with the `slack preview: largest` and `slack preview: animated: largest` cases beside a
-card draw. Enable only if the whole container stays below the limit with about 30 MiB to spare, the headroom
-the card measurement is held to, with no restart; where a preview exceeds its allowance it becomes a
-link-only card.
+the same time and memory limits, so the service never carries the rasteriser, and a preview that runs out of
+either becomes a link-only card. The animated GIF draws twelve frames at 480 pixels — one palette, the same
+2.4-second period the first cut drew at twenty-four frames and 640 — inside those same limits: about 145 MiB
+beside 188 MiB for the largest static picture on macOS arm64, Node 26, a 48 MiB heap, each in well under the
+time limit. Before enabling, measure both preview kinds in the deployed image as for a card below, with the
+`slack preview: largest` and `slack preview: animated: largest` cases beside a card draw, and set
+`CARD_MEMORY` to the cap to confirm it stops an over-limit child of either kind. Enable only if the whole
+container stays below the limit with about 30 MiB to spare, the headroom the card measurement is held to,
+with no restart; where a preview exceeds its allowance it becomes a link-only card.
 A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
