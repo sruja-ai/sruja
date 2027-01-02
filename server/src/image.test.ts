@@ -129,6 +129,11 @@ it('copies every shared file the service or the card loads into the image, and d
     for (const flag of ['--frozen-lockfile', '--production']) expect(args, `${workflow}: ${flag}`).toContain(flag)
     expect(args[args.indexOf('--cwd') + 1], `${workflow}: --cwd`).toBe('..')
   }
+  // A browser walk loads the share service's code, including the preview's font, so the service's own
+  // dependencies are installed before it.
+  const walk = read('.github/workflows/ci.yml').split('browser-walks:')[1]?.split('smoke:chromium')[0] ?? ''
+  const installs = [...walk.matchAll(/^ *(?:- run: )?bun install ([^\n]*)$/gm)].map(([, args]) => args!.split(/\s+/))
+  expect(installs.some(args => args.includes('--frozen-lockfile') && args[args.indexOf('--cwd') + 1] === 'server')).toBe(true)
 })
 
 it('copies the font beside the service, and keeps tests and development tools out of the image', () => {
