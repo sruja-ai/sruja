@@ -595,8 +595,28 @@ gcloud iam workload-identity-pools providers update-oidc github \
 
 #### Record
 
-- Missing permission and role: to be recorded after the first run
-- Passing run: to be recorded after the first run
+On 2 January 2027 we used channel `rehearse-d-rule`, which expires automatically.
+
+- On `62d570a6`, pre-flight run `53292256406` stopped at Google sign-in under production trust
+  as expected with “The given credential is rejected by the attribute condition”.
+- On the same commit, the first trusted run with the rule on (`53294530602`) failed at finalize with
+  `403, Permission 'run.services.get' denied on resource 'namespaces/<projectNumber>/services/sruja-share' (or resource may not exist)`.
+  Firebase Hosting checks the deployer's access to the rewrite target at finalize. The CLI makes
+  no Cloud Run call for an unpinned rewrite.
+- The app publisher received the project custom role `hostingRewriteReader` containing only
+  `run.services.get`, bound only on `sruja-share` in `asia-south1`. No project-level role changed.
+- All passing runs used main tip `2776ec26`. [Run 53295816898](https://github.com/sruja-ai/sruja/actions/runs/53295816898)
+  passed 18/18 after the grant. All 15 marketing paths matched live byte for byte, including
+  `/terms.html`, `/privacy.html`, the 404 body and the `/features` to `/features/` redirect.
+  `GET /d/<id>` returned the service's neutral HTML 404. `OPTIONS /d/<id>` and
+  `GET /d/<id>/card.png` returned JSON `{"error":"unknown"}`.
+- Reverting only the rule passed 16/16 in `53295921890`. `GET /d/<id>` matched the live marketing 404.
+  Restoring the rule passed 18/18 in `53296009087`. Publishing again with the rule unchanged
+  passed 18/18 in `53296083571`.
+- We restored the production trust condition the same day and verified it byte for byte.
+
+Keep the grant for regular publishing once #1500 adds `/d/**` to root `firebase.json`, because
+`publish-sites` will also fail at finalize without `run.services.get` on `sruja-share`.
 
 ## Card drawing image and measurements
 
