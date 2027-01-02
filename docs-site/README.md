@@ -18,6 +18,7 @@ This generator:
 - Reuses `site/home.css`, the local `Space Grotesk` font, header, footer, and brand logo.
 - Reads one authored source per guide directly from `site/docs/index.html` and `docs/*.md` without copying or modifying source Markdown.
 - Produces a curated `/docs/search-index.json` that excludes contributor guides, evaluations, specs, and deployment runbooks.
+- Produces `/docs/document-index.json` from the same manifest, with each canonical URL and the raw GitHub Markdown source when one is available.
 
 If we later move docs to a separate host with its own CSP and deploy pipeline (e.g. `docs.sruja.ai`), we can revisit Starlight while preserving `/docs/...` paths with redirects.
 

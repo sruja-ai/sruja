@@ -8,15 +8,23 @@ Tested against source revision `9c189d9`. See [concepts](concepts.md) for shared
 
 From the repository root with Node 26 or newer, these use the committed, safe checkout examples:
 
+**Invariant example:** `check` reports `core-retry-amplification` and exits 1.
+
 ```sh
-npm run cli -- check docs/examples/checkout-incident.json
-# exit 1; output includes core/core-retry-amplification and “blocked by 1 invariant finding”
-npm run cli -- check docs/examples/checkout-fixed.json
+npm run cli -- check \
+  docs/examples/checkout-incident.json
+# exit 1: core/core-retry-amplification
+npm run cli -- check \
+  docs/examples/checkout-fixed.json
 # exit 0; advisory questions may still be listed
-npm run cli -- diff --gate docs/examples/checkout-incident.json docs/examples/checkout-fixed.json
+npm run cli -- diff --gate \
+  docs/examples/checkout-incident.json \
+  docs/examples/checkout-fixed.json
 # exit 0; output includes “no invariant was added”
-npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/checkout-incident.json
-# exit 1; output includes “new invariant: core-retry-amplification”
+npm run cli -- diff --gate \
+  docs/examples/checkout-fixed.json \
+  docs/examples/checkout-incident.json
+# exit 1: new invariant core-retry-amplification
 ```
 
 `check` reviews a file as it is. `diff --gate` exits 1 when a change adds an invariant finding,
