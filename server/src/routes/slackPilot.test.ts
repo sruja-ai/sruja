@@ -629,7 +629,7 @@ it('accepts notification preferences only from a fresh verified human DM and che
     return 'spaces/DM'
   })
   expect((await p.notify()).status).toBe(409)
-  expect((await marker.get()).data?.()).toEqual({ at: p.clock().getTime() })
+  expect((await marker.get()).data?.()).toEqual({ at: p.clock().getTime(), paused: true })
   await message('start', { eventTime: earlier })
   await message('start', { user: { type: 'HUMAN', name: 'users/456' } })
   await trigger({ removedFromSpacePayload: { space } })
@@ -639,7 +639,8 @@ it('accepts notification preferences only from a fresh verified human DM and che
   expect(p.chat.post).not.toHaveBeenCalled()
   p.tick()
   expect((await message('start')).text).toContain('are on')
-  expect((await marker.get()).exists).toBe(false)
+  expect((await marker.get()).data?.()).toEqual({ at: p.clock().getTime(), paused: false })
+  expect((await message('stop', { eventTime: earlier })).text).toContain('are on')
   expect((await p.notify()).body.state).toBe('sent')
   expect(p.chat.post).toHaveBeenCalledTimes(1)
 })
@@ -693,4 +694,24 @@ it('serves two verified Workspaces on one app and rejects cross-Workspace delive
   expect((await p.review('ana')).body.reviews[0].outcome).toBe('waiting')
   vi.mocked(p.chat.account).mockResolvedValue({ uid: 'ben', user: 'users/123' })
   expect((await p.click('approve')).text).toContain('Approval recorded')
+})
+
+it('gives delayed review feedback only in the verified DM and saves the action once', async () => {
+  const p = await bothProviders()
+  await p.notify()
+  await p.permission()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    vi.mocked(p.chat.account).mockImplementationOnce(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+      return { uid: 'ben', user: 'users/123' }
+    })
+    expect((await p.click('approve')).text).toContain('Approval recorded')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(p.chat.post).toHaveBeenCalledTimes(2)
+    expect(p.chat.post).toHaveBeenLastCalledWith('spaces/DM', expect.any(String), { text: expect.stringContaining('still checking') })
+    expect((await p.review('ana')).body.reviews[0].decisions).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })

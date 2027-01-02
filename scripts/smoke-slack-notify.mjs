@@ -109,6 +109,13 @@ async function join(browser, url, service, uid, phone, reviewHash) {
 /** What the browser of a page keeps, as one text, to look for a secret in. */
 const storageOf = (page) => page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]))
 
+async function captureReview(person, button, path) {
+  await person.page.setViewportSize({ width: 1280, height: 800 })
+  await button.scrollIntoViewIfNeeded()
+  await person.page.evaluate(() => document.fonts.ready)
+  await person.page.screenshot({ path, animations: 'disabled', caret: 'hide' })
+}
+
 async function connectAndNotify(browser, url, service, slack) {
   const ana = await join(browser, url, service, 'ana', false)
   try {
@@ -303,9 +310,13 @@ async function revokedDisconnectWalk(browser, url, service) {
 
 /** The owner connects a Slack workspace to a team link and tells one reviewer privately, against the real service code with Slack stood in for. The build has it switched on. */
 export async function checkSlackNotify(browser) {
+  return runReviewWalk(browser)
+}
+
+export async function runReviewWalk(browser, shots) {
   const before = { review: process.env.VITE_VERSION_REVIEW, slack: process.env.VITE_SLACK_NOTIFY }
   process.env.VITE_VERSION_REVIEW = '1'
-  process.env.VITE_SLACK_NOTIFY = '1'
+  process.env.VITE_SLACK_NOTIFY = shots ? '0' : '1'
   const vite = await createServer({ plugins: [fixture], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   try {
     await vite.listen()
@@ -333,6 +344,33 @@ export async function checkSlackNotify(browser) {
         SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
     }
     const service = await createPilot()
+    if (shots) {
+      const url = vite.resolvedUrls.local[0]
+      const ana = await join(browser, url, service, 'ana', false)
+      try {
+        await ana.open()
+        await ana.act(ana.button('Ask for a review of version 1'))
+        await ana.dialog.getByLabel('Who should review version 1?').fill(BEN)
+        await ana.act(ana.button('Ask for the review'))
+        const notify = ana.button(`Notify ${BEN} in Google Chat`)
+        await captureReview(ana, notify, shots + '/01-send.png')
+        await ana.act(notify)
+        await ana.card(1).getByText('Google Chat: sent', { exact: true }).waitFor()
+      } finally {
+        await ana.context.close()
+      }
+      assert.equal(slack.chat.length, 1)
+      const link = slack.chat[0].cardsV2[0].card.sections[0].widgets[1].buttonList.buttons[0].onClick.openLink.url
+      const ben = await join(browser, url, service, 'ben', false, new URL(link).hash)
+      try {
+        await ben.open()
+        await ben.page.getByText(/Opened .* from a shared link/).waitFor({ state: 'hidden' })
+        await captureReview(ben, ben.button('Enable Google Chat actions'), shots + '/02-review.png')
+      } finally {
+        await ben.context.close()
+      }
+      return
+    }
     const mobile = await join(browser, vite.resolvedUrls.local[0], service, 'ana', true)
     try {
       await mobile.open()

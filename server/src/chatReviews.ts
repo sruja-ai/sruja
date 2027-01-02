@@ -55,6 +55,10 @@ const help = [
 ].join('\n')
 const fallback = 'I can’t process that message. Use the buttons on your private review card to respond, or send /help for setup instructions. ' + support
 
+function isPaused(snapshot: { exists: boolean; data?: () => Record<string, unknown> | undefined }) {
+  return snapshot.exists && snapshot.data?.()?.paused !== false
+}
+
 function optOut(db: ShareDb, user: string) {
   if (/^users\/\d+$/.test(user)) return db.collection('chatOptOuts').doc(user.slice(6))
 }
@@ -89,10 +93,9 @@ async function conversation(db: ShareDb, chat: Record<string, unknown>, now: num
   if (!marker || !Number.isFinite(time) || Math.abs(now - time) > 300000) return respond('Please send your notification preference again.')
   const paused = await db.runTransaction(async tx => {
     const previous = (await tx.get(marker)).data?.()
-    // A delayed start must never override a more recent stop.
-    if (previous && Number(previous.at) >= time) return true
-    if (text === 'stop') await tx.set(marker, { at: time })
-    else if (previous) await tx.delete(marker)
+    // Retain the last explicit choice so retries cannot undo a newer start or stop.
+    if (previous && Number(previous.at) >= time) return previous.paused !== false
+    await tx.set(marker, { at: time, paused: text === 'stop' })
     return text === 'stop'
   })
   return respond(paused ? 'Review cards are paused. A card already on its way may still arrive. Send start to resume.'
@@ -167,14 +170,14 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string |
     const account = await provider.account(email, domain)
     if (!account) return
     const marker = optOut(db, account.user)
-    if (!marker || (await marker.get()).exists) return
+    if (!marker || isPaused(await marker.get())) return
     const space = await provider.direct(account.user)
     if (!space) return
     const claim = crypto.randomUUID()
     const result = await db.runTransaction(async tx => {
       const row = await eligible(tx)
       if (!row || row.generation !== first.generation || row.prior) return row?.prior
-      if ((await tx.get(marker)).exists) return
+      if (isPaused(await tx.get(marker))) return
       const { review, link, doc, generation } = row
       const recipient = { uid: account.uid, email }
       // Check the UID on bound invitations without binding an unopened invitation on the user's behalf.
@@ -232,23 +235,36 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string |
     }
     const card = await db.runTransaction(resolve)
     if (!card) return unavailable()
-    const { uid } = card.entry
-    if (limiter && !(await limiter.limit({ key: 'review:' + uid })).success) return reply(429, null)
-    const change = readReview({ action: action === 'comment' ? 'changes' : action, version, reason, linkMadeAt: card.link.createdAt.toISOString() })
-    if (typeof change === 'string' || !('reason' in change)) return receipt('Enter a valid message of up to 1,000 characters.')
-    const account = await provider.account(card.email, card.domain, card.grant.authTime)
-    if (account?.uid !== uid || account.user !== card.entry.user) return unavailable()
-    const saved = await db.runTransaction(async tx => {
-      const fresh = await resolve(tx)
-      if (!fresh || fresh.domain !== card.domain || fresh.entry.uid !== uid || fresh.grant.since !== card.grant.since || fresh.email !== card.email) return false
-      const { link, review, at, data } = fresh
-      if (action === 'comment') return saveReviewComment(db, tx, link, review, fresh.email, change.reason, 'chat:' + claim + ':' + target.time, at)
-      const result = await reviewRecords(db, id).review(tx, link, data, { uid, email: fresh.email }, at, change)
-      return 'outcome' in result
-    })
-    if (saved === 'full') return receipt('Comment limit reached. Continue in Sruja.')
-    const label = action === 'comment' ? 'Comment added' : action === 'approve' ? 'Approval recorded' : 'Changes requested'
-    return saved ? receipt(label + ' for version ' + version + ' in Sruja.') : unavailable()
+    // Only send a progress message to the private conversation verified against the stored card.
+    // Keep the HTTP request open until any in-flight notice finishes, so the final receipt comes last.
+    let progress: Promise<unknown> | undefined
+    const timer = setTimeout(() => {
+      progress = provider.post(card.entry.space, crypto.randomUUID(), {
+        text: 'Sruja is still checking your review. Please wait for confirmation before trying again.',
+      }).catch(() => undefined)
+    }, Math.max(0, 1400 - (clock().getTime() - now)))
+    try {
+      const { uid } = card.entry
+      if (limiter && !(await limiter.limit({ key: 'review:' + uid })).success) return reply(429, null)
+      const change = readReview({ action: action === 'comment' ? 'changes' : action, version, reason, linkMadeAt: card.link.createdAt.toISOString() })
+      if (typeof change === 'string' || !('reason' in change)) return receipt('Enter a valid message of up to 1,000 characters.')
+      const account = await provider.account(card.email, card.domain, card.grant.authTime)
+      if (account?.uid !== uid || account.user !== card.entry.user) return unavailable()
+      const saved = await db.runTransaction(async tx => {
+        const fresh = await resolve(tx)
+        if (!fresh || fresh.domain !== card.domain || fresh.entry.uid !== uid || fresh.grant.since !== card.grant.since || fresh.email !== card.email) return false
+        const { link, review, at, data } = fresh
+        if (action === 'comment') return saveReviewComment(db, tx, link, review, fresh.email, change.reason, 'chat:' + claim + ':' + target.time, at)
+        const result = await reviewRecords(db, id).review(tx, link, data, { uid, email: fresh.email }, at, change)
+        return 'outcome' in result
+      })
+      if (saved === 'full') return receipt('Comment limit reached. Continue in Sruja.')
+      const label = action === 'comment' ? 'Comment added' : action === 'approve' ? 'Approval recorded' : 'Changes requested'
+      return saved ? receipt(label + ' for version ' + version + ' in Sruja.') : unavailable()
+    } finally {
+      clearTimeout(timer)
+      await progress
+    }
   }
   return { supports, notify, interact }
 }

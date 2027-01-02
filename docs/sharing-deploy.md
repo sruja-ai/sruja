@@ -494,6 +494,10 @@ The service derives the Workspace from the stored team link. The sender and revi
 
 The publication webhook cannot receive review actions. Keep it separate. A publisher chooses Google Chat, Slack or both on a saved review, then sends to an assigned reviewer. Each provider reports its own status. A missing Chat conversation or account leaves the review in Sruja and does not prevent a Slack delivery.
 
+See [Marketplace submission](google-chat-marketplace.md) for the listing and release checks. Route installation, removal, message, app command and button events to the same verified HTTP endpoint. Register `/help` as slash command ID 1 without a dialog. Verify the welcome, help and fallback replies with the approved testers before expanding visibility.
+
+Reviewers can send `stop` or `start` in the app DM. Firestore stores the last explicit choice and event timestamp at `chatOptOuts/{numeric Google subject}` to reject older retries. Removing the app leaves this preference intact. A card claimed before a pause may still arrive. For verified deletion requests remove the corresponding preference document. Slow card actions can send a generic progress message in the verified DM before confirmation.
+
 ### Before enabling
 
 1. Obtain access review and pilot approval. Restrict the Chat app to the approved Workspace participants. Configure a [Google Workspace add-on for Chat](https://developers.google.com/workspace/chat/convert) with direct messages and HTTP endpoints. Card buttons call the connector URL with the action and target in `commonEventObject.parameters`. The handler expects `chat.buttonClickedPayload` and returns a Chat create-message action. Participants must sign in to Sruja with their work Google account and install the app so a private conversation exists.
