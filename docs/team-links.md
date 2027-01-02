@@ -5,7 +5,7 @@ In **Share**, choose **My team**, then choose who can open the link.
 - **Everyone in my Workspace** is the default. Anyone signed in to your Workspace can open the link.
 - **Only people I name** starts with you alone. Enter Workspace emails under **Add members by email**, choose **Make the link**, then confirm the readers in **Share**. No email is sent — copy and send the link yourself. You can also search current named readers and publishers (pending vs accepted) and add readers directly in **Share**, or manage removal and roles in **Link settings**. Accepted publishers can also open the link. Review assignment is separate from publishing rights. Forwarding it gives nobody new access.
 
-The owner can change this choice under **Who can open it** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
+The owner can change this choice under **Link access** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
 
 Only the owner sees the reader list. You can name up to 100 readers. Opening the link is optional. For example, a team can give 100 people access and request approval from just two reviewers. Choose **Add multiple readers**, paste addresses separated by commas or new lines, then check the preview. Existing readers and duplicates are skipped. Invalid addresses or a stale list cancel the update. Send the link to your teammates yourself.
 
@@ -25,7 +25,7 @@ Choose **Review** beside a system to open its link settings. Change access there
 
 **Publish** shows who can open the link before you send an update. The owner sets the title and lifetime, manages access, listing and channels, and can stop the link. Channels stay saved but paused while the link is for named people. They resume on the next publish after you open the link to the Workspace.
 
-You can have up to 100 publishers, including pending invitations. To invite a publisher or offer ownership, enter a teammate’s email in **Link settings**. If they can’t open the link yet, the same step also adds them as a reader. If it doesn’t go through, neither happens.
+You can have up to 100 publishers, including pending invitations. In **Link settings → Add people**, enter an email and choose **Reader** to grant reading access or **Publisher** to invite someone to publish updates. For an existing reader, choose **Invite to publish…** beside their address, then confirm the invitation. Ownership offers stay under **Ownership**. If they can’t open the link yet, the same step also adds them as a reader. If it doesn’t go through, neither happens.
 
 Send your teammate the link. They can accept or decline in **Share** or **Link settings**. Invitations and offers expire after 30 days. An accepted publisher can publish from their copy. If another version is already out, they can open it beside their copy and choose what to bring over.
 

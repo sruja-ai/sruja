@@ -54,8 +54,8 @@
 }
 
 
-.link-settings__add .field {
-  flex: 1 1 220px;
+.link-settings__add .field:first-child {
+  flex: 1 1 180px;
   min-width: 0;
 }
 
@@ -144,5 +144,11 @@
   .dialog__body > .link-settings {
     flex: none;
     overflow: visible;
+  }
+}
+
+@media (max-width: 480px) {
+  .link-settings .link-access__person {
+    flex-basis: 100%;
   }
 }

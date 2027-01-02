@@ -1,6 +1,5 @@
 import { PUBLISHER_LIMIT } from '../io/shareProtocol.ts'
 import { useCallback, useId, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 import type { AccessChangeKind, LinkAccessChange, LinkAccess } from '../io/linkAccess.ts'
 import { LinkReaders } from './LinkReaders.tsx'
 import { needsReader } from './linkAccessRequest.ts'
@@ -26,27 +25,15 @@ export function LinkAccessOwner({ owned, busy, change }: {
   busy: boolean
   change: (asked: LinkAccessChange) => void
 }) {
-  const inviteId = useId()
   const offerId = useId()
-  const invite = useRef<HTMLInputElement>(null)
   const offer = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const publishers = owned.publishers.filter(person => person.email.includes(search.trim().toLowerCase()))
-  const [address, setAddress] = useState('')
   const [recipient, setRecipient] = useState('')
   const [confirm, setConfirm] = useState(false)
   const focusKeep = useCallback((button: HTMLButtonElement | null) => { button?.focus() }, [])
-  const [lastInvite, setLastInvite] = useState('')
-  const inviteValue = owned.publishers.some(({ email }) => email === lastInvite) && lastInvite === address.trim().toLowerCase() ? '' : address
 
-  const addForInvite = needsReader(owned, inviteValue)
   const addForOffer = needsReader(owned, recipient)
-  const inviteTeammate = (event: FormEvent) => {
-    event.preventDefault()
-    if (busy || !inviteValue.trim()) return
-    setLastInvite(inviteValue.trim().toLowerCase())
-    change({ action: 'invite', email: inviteValue })
-  }
 
   return (
     <>
@@ -66,27 +53,18 @@ export function LinkAccessOwner({ owned, busy, change }: {
               {publishers.map(({ email, accepted }) => (
                 <li key={email} className="link-access__row">
                   <span className="link-access__person">{email} <span className="share__note">· {accepted ? 'Accepted' : 'Invited'}</span></span>
-                  <button type="button" className="button" aria-label={`Remove ${email}`} aria-disabled={busy} onClick={(event) => {
+                  <button type="button" className="button" aria-label={`${accepted ? 'Remove publisher' : 'Cancel invite for'} ${email}`} aria-disabled={busy} onClick={(event) => {
                     if (busy) return
                     const row = event.currentTarget.closest('li')
                     const next = row?.nextElementSibling ?? row?.previousElementSibling
-                    const focus = next?.querySelector('button') ?? invite.current
+                    const focus = next?.querySelector('button') ?? row?.closest('details')?.querySelector('summary')
                     focus?.focus()
-                    if (lastInvite === email && inviteValue === '') setAddress('')
                     change({ action: 'remove', email })
-                  }}>Remove</button>
+                  }}>{accepted ? 'Remove publisher' : 'Cancel invite'}</button>
                 </li>
               ))}
             </ul>
           )}
-          <form className="link-access__group" onSubmit={inviteTeammate}>
-            <label className="field" htmlFor={inviteId}>
-              <span className="field__label">Teammate’s email</span>
-              <input ref={invite} id={inviteId} data-access-next type="email" className="text-input" required maxLength={255} value={inviteValue} onChange={(event) => setAddress(event.target.value)} />
-            </label>
-            {addForInvite && <p className="share__note" role="status">They can’t open this link yet. Inviting them to publish also adds them as a reader.</p>}
-            <div className="link-access__actions"><button type="submit" className="button" aria-disabled={busy}>{addForInvite ? 'Invite and add as reader' : 'Invite to publish'}</button></div>
-          </form>
         </div>
       </details>
       <details className="link-settings__more">

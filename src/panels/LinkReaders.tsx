@@ -1,6 +1,7 @@
 import { Building2, LockKeyhole } from 'lucide-react'
 import { useCallback, useId, useRef, useState } from 'react'
 import { READER_LIMIT } from '../io/shareProtocol.ts'
+import { needsReader } from './linkAccessRequest.ts'
 import { ReaderBatch } from './ReaderBatch.tsx'
 import { useGithubSignIn } from './useGithubSignIn.ts'
 import type { LinkAccessChange, LinkAccess } from '../io/linkAccess.ts'
@@ -18,14 +19,35 @@ export function LinkReaders({ owned, busy, change }: {
   const [confirm, setConfirm] = useState(false)
   const [address, setAddress] = useState('')
   const [search, setSearch] = useState('')
-  const [submitted, setSubmitted] = useState('')
+  const [role, setRole] = useState<'reader' | 'publisher'>('reader')
+  const [submitted, setSubmitted] = useState<{ email: string; publishing: boolean } | null>(null)
   const named = owned.audience === 'named'
   const { readers } = owned
   const hasExternal = readers.some(one => one.external)
   const filtered = readers.filter(reader => reader.email.includes(search.trim().toLowerCase()))
   const email = address.trim().toLowerCase()
   const known = readers.some((reader) => reader.email === email)
-  const clear = known && submitted === email
+  const publisher = owned.publishers.find(person => person.email === email)
+  const publishing = role === 'publisher'
+  const external = readers.some(reader => reader.email === email && reader.external)
+  const blocked = publishing ? external || publisher?.accepted === true : known
+  const addsReader = publishing && needsReader(owned, email)
+  // Reset elevated access for the next person only after the service confirms the new entry.
+  const added = submitted && (submitted.publishing
+    ? owned.publishers.some(person => person.email === submitted.email)
+    : readers.some(reader => reader.email === submitted.email))
+  if (added && email === submitted.email) {
+    setAddress('')
+    setRole('reader')
+  }
+  const roleHint = () => {
+    if (added) return submitted.publishing ? 'Publisher invited. Send them the link to accept.' : 'Reader added. Send them the link.'
+    if (!publishing) return known ? 'This address is already on the reader list.' : 'Readers can open the link. Review requests are separate.'
+    if (external) return 'External readers can’t publish.'
+    if (publisher?.accepted) return 'This person is already a publisher.'
+    if (addsReader) return 'Inviting this person also gives them reader access immediately. They can publish updates after accepting.'
+    return 'Publishers can publish updates and request reviews after accepting the invitation.'
+  }
   const cancel = () => {
     toggle.current?.focus()
     setConfirm(false)
@@ -67,29 +89,41 @@ export function LinkReaders({ owned, busy, change }: {
           </div>
         </div>
       )}
+      <h4 className="link-access__heading link-access__divider">Add people</h4>
+      <form className="link-settings__add" onSubmit={(event) => {
+        event.preventDefault()
+        if (busy || !email || blocked) return
+        setSubmitted(publishing && publisher ? null : { email, publishing })
+        change({ action: publishing ? 'invite' : 'add-reader', email })
+      }}>
+        <label className="field" htmlFor={readerId}>
+          <span className="field__label">{publishing ? 'Teammate’s email' : owned.personalTeam ? hasGithub ? 'Email address the reader signs in with' : 'Reader’s Google account email' : 'Reader’s Workspace email'}</span>
+          <input id={readerId} data-access-next ref={input} type="email" className="text-input" required maxLength={255} value={address} onChange={(event) => {
+            setAddress(event.target.value)
+            setSubmitted(null)
+          }} />
+        </label>
+        <label className="field">
+          <span className="field__label">Role</span>
+          <select className="text-input" value={role} disabled={busy} onChange={event => {
+            setSubmitted(null)
+            setRole(event.target.value === 'publisher' ? 'publisher' : 'reader')
+          }}>
+            <option value="reader">Reader</option>
+            <option value="publisher">Publisher</option>
+          </select>
+        </label>
+        <button type="submit" className="button" aria-disabled={busy || blocked}>
+          {publishing ? publisher ? 'Renew invite' : 'Invite to publish' : 'Add reader'}
+        </button>
+        <p className="share__note" role="status">{roleHint()}</p>
+      </form>
       <div className="link-access__row link-access__divider">
         <h4 className="link-access__heading">Named readers</h4>
         <span className="share__note">{readers.length} of {READER_LIMIT} readers</span>
       </div>
       {!named && <p className="share__note">This list limits access only when you choose named people. Add pending reviewers before restricting access so they can still decide.</p>}
-      <form className="link-settings__add" onSubmit={(event) => {
-        event.preventDefault()
-        if (busy || !email || known) return
-        setSubmitted(email)
-        change({ action: 'add-reader', email })
-      }}>
-        <label className="field" htmlFor={readerId}>
-          <span className="field__label">{owned.personalTeam ? hasGithub ? 'Email address the reader signs in with' : 'Reader’s Google account email' : 'Reader’s Workspace email'}</span>
-          <input id={readerId} data-access-next ref={input} type="email" className="text-input" required maxLength={255} value={clear ? '' : address} onChange={(event) => {
-            setAddress(event.target.value)
-            setSubmitted('')
-          }} />
-        </label>
-        {known && !clear && <p className="share__note" role="status">This address is already on the list.</p>}
-        <div className="link-access__actions"><button type="submit" className="button" aria-disabled={busy || known}>Add reader</button></div>
-      </form>
       <ReaderBatch personal={owned.personalTeam} hasGithub={hasGithub} readers={readers} busy={busy} change={change} />
-      {readers.length === 0 && <p className="share__note">Adding a reader doesn’t request a review.</p>}
       {(readers.length > 8 || search) && (
         <input name="find-reader" type="search" aria-label="Find a reader" placeholder="Find a reader" className="text-input"
           value={search} onChange={event => setSearch(event.target.value)} />
@@ -104,14 +138,21 @@ export function LinkReaders({ owned, busy, change }: {
             return (
               <li key={`${reader.email}-${position}`} className="link-access__row">
                 <span className="link-access__person">{reader.email} {reader.external && "· External "}<span className="share__note">· {reader.bound ? 'Account linked' : 'Account not linked yet'}</span></span>
+                {!duplicate && !reader.external && !owned.publishers.some(person => person.email === reader.email) && (
+                  <button type="button" className="text-button" disabled={busy} aria-label={`Invite ${reader.email} to publish`} onClick={() => {
+                    setSubmitted(null)
+                    setAddress(reader.email)
+                    setRole('publisher')
+                    input.current?.focus()
+                  }}>Invite to publish…</button>
+                )}
                 {position === 0 && (
-                  <button type="button" className="button" aria-label={`Remove ${duplicate ? 'both readers' : 'reader'} ${reader.email}`} aria-disabled={busy} onClick={(event) => {
+                  <button type="button" className="button" data-remove-reader aria-label={`Remove ${duplicate ? 'both readers' : 'reader'} ${reader.email}`} aria-disabled={busy} onClick={(event) => {
                     if (busy) return
-                    const buttons = event.currentTarget.closest('ul')?.querySelectorAll('button')
+                    const buttons = event.currentTarget.closest('ul')?.querySelectorAll<HTMLButtonElement>('button[data-remove-reader]')
                     const at = Array.from(buttons ?? []).indexOf(event.currentTarget)
                     const next = buttons?.[at + 1] ?? buttons?.[at - 1] ?? input.current
                     next?.focus()
-                    if (clear) setAddress('')
                     change({ action: 'remove-reader', email: reader.email })
                   }}>Remove{duplicate && ' both'}</button>
                 )}
