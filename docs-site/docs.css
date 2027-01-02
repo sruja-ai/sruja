@@ -2,6 +2,9 @@
  * Built strictly on the design tokens defined in site/home.css.
  */
 
+/* Long guides can span tens of screens. Jump straight to the requested section. */
+html:has(.docs-body) { scroll-behavior: auto; }
+
 .docs-body {
   background: var(--panel);
   color: var(--ink);
@@ -689,7 +692,8 @@
 
 .docs-search-dialog__box {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: 82dvh;
 }
 
@@ -737,6 +741,9 @@
 }
 
 .docs-search-results {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 8px;
   list-style: none;
@@ -748,6 +755,7 @@
 
 .docs-search-item a {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 12px 14px;
   border: 1px solid transparent;
@@ -869,6 +877,11 @@
   .docs-toolbar .docs-home { display: none; }
   .docs-menu-btn { flex: none; }
   .docs-body:has(.docs-sidebar.is-open) { overflow: hidden; }
+}
+
+@media (max-height: 520px) {
+  .docs-search-hint { display: none; }
+  .docs-search-dialog { margin-top: 12px; }
 }
 
 @media (max-width: 660px) {
