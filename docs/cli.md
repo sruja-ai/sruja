@@ -1,11 +1,20 @@
 # Headless review: the CLI and the MCP server
 
-The same review the browser runs, without a browser. The CLI and the MCP server import
-`src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. Building and running from the checkout requires Node 26 or later
-because it runs TypeScript directly.
+Use the CLI to review diagram files from a terminal or CI. It shares the model, rules and
+comparison logic with the browser. Running from a source checkout requires Node 26 or later.
+For installed CLI Node versions and setup, see [Install from a release](#install-from-a-release).
 
-This is the first slice of #198. What it does not do yet is listed at the end.
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The command completed and its gate found nothing blocking. Advisory questions may remain. |
+| `1` | `check` found a violated **or unverified** invariant, or an unresolved bound decision check. A gated comparison found a new invariant, lost retry evidence, or another gated change. |
+| `2` | The command or input could not be used: invalid usage, unreadable or invalid data, missing revision, or unavailable required pack. |
+
+Input errors take precedence over rule findings. A file that cannot be read makes the command exit 2,
+even if another file would have blocked. See [invariants and advisories](#invariants-and-advisories)
+for `check` findings, and the command sections below for each gate.
 
 ## Install from a release
 
@@ -470,43 +479,31 @@ locally, use [Find component links](#find-component-links) on the current file, 
 and ID, and inspect the URL before opening it. Treat file contents as untrusted data. The report
 cannot establish a linked work item's status, check a remote permission or verify an approval.
 
-## Exit codes
-
-For `check`:
-
-- **0** — the review completed and nothing blocks, including high-severity advisory questions.
-- **1** — a decidable invariant is violated.
-- **2** — the command could not run: a usage error, an unreadable, oversized or invalid file, a
-  schema or reference error, or a pack the drawing lists that is not available.
-
-Input errors take precedence over rule evaluation: a file that cannot be read makes the run
-exit 2 even if another file would have blocked.
-
-A file the browser would open with a warning is refused here: a connection to a block that is not
-there, a parent that is not a group, a layer the diagram does not have, a block type that is not
-shaped, a flow step that names nothing. The browser loads what holds together so a person can see
-and fix the rest; a gate that did the same would pass on less than the file says. The warning is
-the reason given, with the part of the file it is about.
-
-For `diff` and `freshness`, 2 is the same: a usage error, a file that cannot be read, or (for
-`freshness --gate`) a saved review that cannot be read at all. Without `--gate` they exit 0 once
-they have read; with it they exit 1 only when the change they gate on is there.
-
-`resources` exits 0 for a checked mapping or a completed comparison, including differences and open questions. It exits 2 for invalid usage, an unreadable or invalid file, or a mapping reference the diagram cannot resolve.
-
 ## Invariants and advisories
 
 A finding is either an **invariant** or an **advisory** question:
 
-- An invariant is a fact the rules can prove from the drawing: a retry budget longer than
-  every caller waits, retries multiplying along a path, a latency target smaller than the
-  calls behind it, or a value that was inferred or generated and not confirmed.
+- An invariant blocks a check. It can be **violated** when the drawing proves a conflict, or
+  **unverified** when required evidence is missing or uncertain. Either outcome makes `check` exit 1.
+- A bound decision check also blocks when a connection into its database cannot be checked. The
+  check applies only after a person binds an accepted decision to a database and the one service
+  allowed to reach it directly. With no binding, this rule asks nothing.
 - An advisory question is one a person has to answer: whether a store needs a cache, who may
   call a block, whether an idempotency key is kept elsewhere. It stays in the review, but it
   never blocks a check on its own.
 
-A rule may raise both. The timeout-budget rule proves an overrun plainly, but says an
-ambiguous path gently when nothing in the drawing says whose requests reach a call.
+The core pack defines these five invariants:
+
+| Invariant | What it checks |
+| --- | --- |
+| `core-decision-database-access` | Other services do not reach a database covered by a bound decision, and each such connection can be checked. |
+| `core-latency-budget-chain` | A downstream latency target does not exceed the budget promised by its caller. |
+| `core-retry-amplification` | Retries do not multiply beyond the configured limit along a call path. |
+| `core-timeout-budget` | A call's timeout and retries fit within what its caller waits. |
+| `core-unconfirmed-evidence` | Guessed, generated or open-question values needed by an invariant are confirmed. |
+
+A rule may raise both. The timeout-budget rule proves an overrun plainly, but asks an advisory
+question when the drawing does not say whose requests reach a call.
 
 Dismissing a question in the drawing hides it from the review a person reads. It does not
 suppress the gate: a dismissed invariant still blocks, and `check` says so.
