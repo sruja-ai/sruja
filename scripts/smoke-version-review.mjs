@@ -144,9 +144,17 @@ async function twoPeople(browser, url, service) {
     assert.equal(await ben.card(2).count(), 0, 'Version 2 was given a review nobody asked for')
     await ben.dialog.getByText('Review audit trail · Version 1').tap()
     await ben.dialog.getByText(/All 2 decisions, oldest first/).waitFor()
+    ana.offline = true
+    const staleDownloads = []
+    ana.page.on('download', file => staleDownloads.push(file))
+    await ana.button('Download review history').click()
+    await ana.says('Couldn’t verify current decisions')
+    assert.equal(staleDownloads.length, 0)
+    ana.offline = false
     const [download] = await Promise.all([
-      ben.page.waitForEvent('download'),
-      ben.button('Download review history').tap(),
+      // Ana's open sheet still shows changes requested on version 1.
+      ana.page.waitForEvent('download'),
+      ana.button('Download review history').click(),
     ])
     const report = JSON.parse(await readFile(await download.path(), 'utf8'))
     assert.equal(report.latestVersion, 2)

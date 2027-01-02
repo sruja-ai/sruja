@@ -143,7 +143,7 @@ export function feedbackRecords(db: ShareDb, id: string) {
     const ids = threadIds(data)
     const linkMadeAt = link.createdAt.toISOString()
     if (asked === 'tasks') return { tasks: await openTasks(tx, link, ids, now) }
-    const writable = Boolean(person.email) && mayComment(link, person.uid)
+    const writable = Boolean(person.email) && mayComment(link, person)
     if (asked && !writable) return { error: 'feedback-role' }
     if (!asked) {
       const permissions = writable ? {} : { canComment: false }

@@ -1,4 +1,6 @@
 import { downloadBlob } from '../io/importExport.ts'
+import { fetchLinkReview } from '../io/teamReview.ts'
+import { withToken } from '../io/withToken.ts'
 import { reviewReport } from './reviewAudit.ts'
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
@@ -26,6 +28,37 @@ export function VersionReviewSheet() {
     <Dialog title="Version review" onClose={() => useUi.getState().setVersionReview(false)}>
       {origin === null ? <p className="dialog__text">This diagram did not come from a team link, so it has no versions to review.</p> : <LinkReviews key={origin.share} share={origin.share} />}
     </Dialog>
+  )
+}
+
+function ReviewDownload({ share, linkMadeAt }: { share: string; linkMadeAt: string }) {
+  const [state, setState] = useState<'idle' | 'reading' | 'failed'>('idle')
+  const download = async (button: HTMLButtonElement) => {
+    const owner = ownerOf(firebaseAuth().current())
+    const current = () => button.isConnected && owner !== null && owner === ownerOf(firebaseAuth().current())
+    setState('reading')
+    try {
+      const fresh = await withToken(token => current() ? fetchLinkReview(share, token) : Promise.resolve(null))
+      if (!current()) return
+      if (!fresh?.ok || fresh.value.linkMadeAt !== linkMadeAt) {
+        setState('failed')
+        return
+      }
+      const report = reviewReport(share, fresh.value)
+      downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'review-history.json')
+      setState('idle')
+    } catch {
+      if (current()) setState('failed')
+    }
+  }
+  return (
+    <div>
+      <button type="button" className="button" disabled={state === 'reading'} onClick={event => void download(event.currentTarget)}>
+        {state === 'reading' ? 'Checking latest decisions…' : 'Download review history'}
+      </button>
+      {state === 'failed' && <p className="share__note is-warning" role="alert">Couldn’t verify current decisions. Check access and try again.</p>}
+      <p className="share__note">The JSON file includes reviewer emails, decisions and notes for all reviewed versions.</p>
+    </div>
   )
 }
 
@@ -67,13 +100,7 @@ function LinkReviews({ share }: { share: string }) {
       {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
       {heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
       {heard && heard.reviews.length > 0 && status === 'ready' && (
-        <div>
-          <button type="button" className="button" onClick={() => {
-            const report = reviewReport(share, heard)
-            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'review-history.json')
-          }}>Download review history</button>
-          <p className="share__note">The JSON file includes reviewer emails, decisions and notes for all reviewed versions.</p>
-        </div>
+        <ReviewDownload key={`download ${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} />
       )}
       {heard && heard.reviews.length > 0 && (
         <ul key={owner} className="discussion__threads">

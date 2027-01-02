@@ -144,7 +144,7 @@ export function LinkReaders({ owned, busy, change }: {
               <li key={`${reader.email}-${position}`} className="link-access__row">
                 <span className="link-access__person">{reader.email} {reader.external && "· External "}<span className="share__note">· {reader.bound ? 'Account linked' : 'Account not linked yet'}</span></span>
                 {duplicate || reader.external || publisher?.accepted ? (
-                  <span className="share__note">{publisher?.accepted && 'Publisher + '}{reader.role === 'viewer' ? 'Viewer' : 'Commenter'}</span>
+                  <span className="share__note">{publisher?.accepted && 'Publisher + '}{reader.external || reader.role === 'viewer' ? 'Viewer' : 'Commenter'}</span>
                 ) : (
                   <select name="reader-role" className="text-input link-settings__role" aria-label={`Role for ${reader.email}`} disabled={busy}
                     value={reader.role ?? 'commenter'} onChange={event => {

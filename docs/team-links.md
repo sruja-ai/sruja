@@ -38,7 +38,7 @@ Under **Recent access changes**, owners can see who changed a role, the old and 
 
 Send your teammate the link. They can accept or decline in **Share** or **Link settings**. Invitations and offers expire after 30 days. An accepted publisher can publish from their copy. If another version is already out, they can open it beside their copy and choose what to bring over.
 
-You can withdraw an ownership offer until your teammate answers. Once they accept, they manage the same link, versions, watchers and channels. You become a named reader. If the owner has left your Workspace, see how the service operator can [move a team link](sharing-deploy.md#when-the-owner-of-a-team-link-has-left).
+You can withdraw an ownership offer until your teammate answers. Once they accept, they manage the same link, versions, watchers and channels. You become a Viewer. The transfer and your new role appear in access history. If the owner has left your Workspace, see how the service operator can [move a team link](sharing-deploy.md#when-the-owner-of-a-team-link-has-left).
 
 ## Version review
 
@@ -54,7 +54,7 @@ For an external reviewer, use **Only people I name**. As owner, enter their Gmai
 
 Open **Review audit trail** on a version to check the original reviewers, replacements, Slack and Google Chat comments, decisions and reasons in time order. Only assigned reviewers can decide. A Viewer assigned to review a version can approve it or request changes without gaining discussion rights. A later decision supersedes the previous one for that reviewer on that version only.
 
-**Download review history** saves a JSON snapshot for all reviewed versions, including email addresses and notes. Keep the file in an approved location before the link expires or is stopped. It is an unsigned snapshot. The service keeps review records for the lifetime of the link, even when the diagram version leaves history.
+**Download review history** fetches the latest decisions and saves a JSON snapshot for all reviewed versions, including email addresses and notes. Keep the file in an approved location before the link expires or is stopped. It is an unsigned snapshot. The service keeps review records for the lifetime of the link, even when the diagram version leaves history.
 
 When team discussion is enabled for teammates with commenting rights, choose **Discuss version** in a review to open that version and ask a question. A question leaves the decision unchanged.
 

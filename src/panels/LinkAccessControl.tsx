@@ -51,7 +51,7 @@ function ShareRoster({ owned }: { owned: OwnedAccess }) {
   const uniqueReaders = new Map<string, { bound: boolean; role: string }>()
   for (const reader of owned.readers) {
     const prior = uniqueReaders.get(reader.email)
-    const role = reader.role === 'viewer' ? 'Viewer' : 'Commenter'
+    const role = reader.external || reader.role === 'viewer' ? 'Viewer' : 'Commenter'
     uniqueReaders.set(reader.email, { bound: Boolean(prior?.bound || reader.bound), role: prior && prior.role !== role ? 'Multiple roles' : role })
   }
   const allReaders = isNamed ? [...uniqueReaders.entries()].map(([email, status]) => ({ email, ...status })) : []

@@ -43,7 +43,7 @@ export function visibleThread(thread: StoredThread, id: string, link: ShareRecor
     ...(followUp ? { followUp: { by: followUp.by, at: followUp.at, revision: followUp.revision, task: followUp.task } } : {}),
     ...(events?.length ? { events } : {}),
     ...(omittedEvents ? { omittedEvents } : {}),
-    canResolve: Boolean(person.email) && mayComment(link, person.uid) && mayResolve(thread, link, person.uid, now),
+    canResolve: Boolean(person.email) && mayComment(link, person) && mayResolve(thread, link, person.uid, now),
     ...(followUp?.task && !resolved ? { latestVersion: link.version ?? 1 } : {}),
     current: version === (link.version ?? 1),
     inHistory: history.has(version),

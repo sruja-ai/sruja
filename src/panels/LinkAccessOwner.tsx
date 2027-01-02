@@ -88,7 +88,7 @@ export function LinkAccessOwner({ owned, busy, change }: {
             {confirm && (
               <div className="link-access__group">
                 <p className="share__note" role="status">
-                  Offer ownership to {recipient}? If they accept, you’ll lose the right to publish, manage access, listing, channels and lifetime, or stop the link. You can still open it.
+                  Offer ownership to {recipient}? If they accept, you’ll lose the right to publish, manage access, listing, channels and lifetime, or stop the link. You’ll keep Viewer access.
                 </p>
                 <div className="link-access__actions">
                   <button type="button" className="button" ref={focusKeep} onClick={() => { offer.current?.focus(); setConfirm(false) }}>Keep ownership</button>

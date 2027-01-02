@@ -110,10 +110,12 @@ export function mayRead(link: LinkWithAccess, uid: string): boolean {
 
 // Legacy readers and the general Workspace audience could already discuss. Explicit
 // grants follow the bound account, even if an address is subsequently reassigned.
-export function mayComment(link: LinkWithAccess, uid: string): boolean {
+export function mayComment(link: LinkWithAccess, person: Person): boolean {
+  const { uid } = person
   if (!mayRead(link, uid)) return false
   if (link.ownerUid === uid || link.access?.publishers.some(person => person.uid === uid)) return true
-  const grants = link.access?.readers.filter(person => person.uid === uid) ?? []
+  // A request admitted before the grant may reach the transaction before first-use binding.
+  const grants = link.access?.readers.filter(one => one.uid === uid || isOpenFor(one, person)) ?? []
   return grants.length ? grants.every(person => person.role !== 'viewer') : workspaceWide(link)
 }
 
@@ -192,7 +194,7 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   const changed = (kind: AccessChangeKind, next: Partial<AccessState>, who?: string, ownerUid = link.ownerUid, roles: Pick<AccessChange, 'role' | 'fromRole'> = {}): AccessOutcome => {
     const change: AccessChange = { at, by: self, kind, ...roles, ...(who === undefined ? {} : { who }) }
     const { offer, ...rest } = { ...access, ...next }
-    return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: changesWith(access.changes, change), revision: crypto.randomUUID() } }
+    return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: changesWith(rest.changes, change), revision: crypto.randomUUID() } }
   }
   if (!mayRead(link, person.uid)) return refused('not-allowed')
   if (asked.action === 'settle') {
@@ -285,8 +287,9 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   const earlierOwner = { email: access.offer.by, uid: link.ownerUid }
   const readers = access.readers.filter((one) => isSomeoneElse(one, person) && isSomeoneElse(one, earlierOwner))
   if (readers.length >= READER_LIMIT) return refused('readers-full')
-  readers.push({ ...earlierOwner, by: self, since: at })
-  return changed('took-over', { offer: undefined, readers, publishers: access.publishers.filter((one) => isSomeoneElse(one, person)) }, undefined, person.uid)
+  readers.push({ ...earlierOwner, by: self, since: at, role: 'viewer' })
+  const changes = changesWith(access.changes, { kind: 'named-reader', at, by: self, who: earlierOwner.email, role: 'viewer' })
+  return changed('took-over', { changes, offer: undefined, readers, publishers: access.publishers.filter((one) => isSomeoneElse(one, person)) }, undefined, person.uid)
 }
 
 /** Whether an invitation or offer to this address would be for someone who cannot open the link. */
