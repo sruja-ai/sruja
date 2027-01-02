@@ -36,7 +36,7 @@ function ExcerptRow({ excerpt }: { excerpt: RequirementExcerpt }) {
     <li className="decisions__one">
       <p className="decisions__statement">{excerpt.text}</p>
       {excerpt.sourceUrl === undefined && excerpt.sourceLabel === undefined ? (
-        <p className="decisions__words">Source not recorded.</p>
+        <p className="decisions__words">{excerpt.copiedAt !== undefined ? <>Source not recorded · copied {excerpt.copiedAt}</> : 'Source not recorded.'}</p>
       ) : (
         <p className="decisions__words">
           From{' '}
