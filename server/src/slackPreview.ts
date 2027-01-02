@@ -20,7 +20,14 @@ export function previewSvg(json: string): string | undefined {
     if (!box) return
     const { x, y, w, h } = box
     if (![x, y, w, h].every(n => Number.isFinite(n) && Math.abs(n) <= 100000) || w < 20 || h < 16) return
-    blocks.set(node.id, { x, y, w, h, group: node.type === 'group', name: node.name })
+    // Published files put groups before their children. As in absoluteOf, add
+    // every ancestor offset. An unresolved parent (including a cycle) is unsafe to draw.
+    const parent = node.parent === undefined ? undefined : blocks.get(node.parent)
+    if (node.parent !== undefined && !parent?.group) return
+    blocks.set(node.id, {
+      x: x + (parent?.x ?? 0), y: y + (parent?.y ?? 0), w, h,
+      group: node.type === 'group', name: node.name,
+    })
   }
   if (!blocks.size) return
   const all = [...blocks.values()]

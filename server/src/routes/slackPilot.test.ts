@@ -627,3 +627,14 @@ it('falls back to the link on upload failure or definite rejection, never on amb
     if (fault !== 'timeout') expect(JSON.stringify(post.mock.lastCall)).not.toContain('slack_file')
   }
 })
+
+it('refuses a retained version whose content no longer matches the assignment', async () => {
+  const { db, notify, upload, provider } = await previewPilot()
+  const pinned = db.collection('shares/' + first + '/versions').doc('1')
+  await db.runTransaction(async tx => {
+    await tx.update(pinned, { diagramJson: JSON.stringify({ ...diagram, title: 'replacement' }) })
+  })
+  expect((await notify()).status).toBe(409)
+  expect(upload).not.toHaveBeenCalled()
+  expect(provider.postDirect).not.toHaveBeenCalled()
+})

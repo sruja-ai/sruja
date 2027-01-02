@@ -1,7 +1,7 @@
 import { mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.ts'
 import type { LinkIdentity, OwnerWrite, ShareRecord, SlackClaim, SlackRefusal, SlackSettlement } from './records.ts'
 import { publishedVersionOf } from './reviewRecords.ts'
-import { decidedBy, liveReview, reviewData, type SlackNoticeRecord, type StoredReview } from './reviewDocs.ts'
+import { decidedBy, fingerprintOf, liveReview, reviewData, type SlackNoticeRecord, type StoredReview } from './reviewDocs.ts'
 import { withReader } from './readerTransaction.ts'
 import { alreadyNotified, generationOf, noticeEntryFor, noticeHistoryKey, readSlack, readSlackPending, SLACK_CONNECT_FOR, slackCanNotify, slackInstalledBy, type SlackInstallation, type SlackNoticeRequest, type SlackPending } from './slackRules.ts'
 import { belongsTo, isLive, isSameLink, isSameOwner, readJson } from './shareDocs.ts'
@@ -41,7 +41,7 @@ async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord
   const review = JSON.parse(String(row.review)) as StoredReview
   // The version's own copy must still be kept: a link to one that left the history opens nothing.
   const snapshot = await publishedVersionOf(db, tx, current.id, current, asked.version)
-  if (!snapshot) return { error: 'review-missing' }
+  if (!snapshot || await fingerprintOf(snapshot.diagramJson) !== review.fingerprint) return { error: 'review-missing' }
   const email = asked.reviewer
   if (workspaces && !email.endsWith('@' + current.teamDomain) &&
     !(current.access?.audience === 'named' && current.access.readers.some(one => one.external && one.email === email))) return { error: 'reviewer-shut-out' }

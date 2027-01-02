@@ -25,3 +25,22 @@ it('omits unrenderable and oversized previews', () => {
     expect(previewPng(JSON.stringify({ ...model, ...bad }))).toBeUndefined()
   }
 })
+
+it('places children relative to all enclosing groups and declines broken hierarchies', () => {
+  const zone = { id: 'z', type: 'group', name: 'Zone B' }
+  const cluster = { id: 'c', type: 'group', name: 'Cluster', parent: 'z' }
+  const db = { id: 'db', name: 'Patient DB', parent: 'z' }
+  const web = { id: 'web', name: 'Public web' }
+  const render = (nodes: object[]) => previewSvg(JSON.stringify({
+    version: 1, nodes, edges: [{ from: 'web', to: 'db' }],
+    layout: {
+      z: { x: 1000, y: 0, w: 400, h: 300 }, c: { x: 20, y: 40, w: 300, h: 200 },
+      db: { x: 40, y: 60, w: 200, h: 64 }, web: { x: 0, y: 0, w: 200, h: 64 },
+    },
+  }))
+  expect(render([zone, db, web])).toContain('<rect x="1040" y="60"')
+  expect(render([zone, cluster, { ...db, parent: 'c' }, web])).toContain('<rect x="1060" y="100"')
+  expect(render([db, web])).toBeUndefined()
+  expect(render([{ ...zone, parent: 'c' }, cluster, db, web])).toBeUndefined()
+  expect(render([web, { ...db, parent: 'web' }])).toBeUndefined()
+})
