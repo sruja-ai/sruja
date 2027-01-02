@@ -391,6 +391,7 @@ export async function runReviewWalk(browser, shots) {
     const { shareRecords } = await vite.ssrLoadModule('/server/src/shareRecords.ts')
     const { slackWorkspaces } = await vite.ssrLoadModule('/server/src/slackWorkspaces.ts')
     const { slackInteractions } = await vite.ssrLoadModule('/server/src/slackInteractions.ts')
+    const { cardDrawer } = await vite.ssrLoadModule('/server/src/card/drawer.ts')
     const createPilot = () => {
       const db = aFakeDb()
       const workspaces = slackWorkspaces(db, { previews: true, appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
@@ -402,7 +403,7 @@ export async function runReviewWalk(browser, shots) {
           post: async (_, claim, card) => { slack.chat.push(card); return 'spaces/DM/messages/' + claim },
         }, DOMAIN, APP),
         SLACK_INTERACTIONS: slackInteractions(db, workspaces, slack.provider, 'fake-signing-secret', async () => true),
-        SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
+        SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP, CARD: cardDrawer() })
     }
     const service = await createPilot()
     if (shots) {

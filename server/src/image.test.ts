@@ -184,8 +184,8 @@ it('loads the rasteriser only in the worker, nowhere the service reaches', () =>
 // The image smoke test is the only check of the built image, so it must render a Slack preview there, not only a card.
 it('renders a Slack preview in the image smoke test, beside the card', () => {
   const smoke = read('scripts/smoke-share-image.sh')
-  // Each probe has to render, not merely import.
-  expect(smoke).toMatch(/previewPng\(/)
+  // Each probe has to draw, not merely import: a card through the drawer, and a preview through the same drawer.
+  expect(smoke).toMatch(/cardDrawer\(\)\.preview\(/)
   expect(smoke).toMatch(/cardDrawer\(\)\.draw\(/)
 })
 
