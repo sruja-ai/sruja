@@ -172,9 +172,9 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
         if (!raw) return { ok: false, reason: 'missing' }
         const page = asPageRecord(id, raw)
         if (!page) return { ok: false, reason: 'missing' }
-        // Return 404 (missing) instead of 403 when a non-owner tries to delete an already withdrawn page.
+        // Return 404 (missing) instead of 403 when a non-owner tries to delete a hidden or withdrawn page.
         if (page.ownerUid !== ownerUid) {
-          return { ok: false, reason: page.state === 'withdrawn' ? 'missing' : 'forbidden' }
+          return { ok: false, reason: page.state === 'visible' ? 'forbidden' : 'missing' }
         }
         tx.update(pageRef, {
           state: 'withdrawn',

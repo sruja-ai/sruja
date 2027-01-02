@@ -1,7 +1,7 @@
 import { PUBLIC_LIMITS, publicBytes } from '../../../src/io/publicDiagramFormat.ts'
 import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
 import { cardPacks } from '../card/packs.ts'
-import { counted, readToLimit, reply, type Allowed } from '../http.ts'
+import { counted, readToLimit, reply, withinReadBudget, type Allowed } from '../http.ts'
 import type { Env } from '../service.ts'
 import { cleanAuthorName, cleanShowcaseText } from '../showcaseText.ts'
 import type { ShowcaseConfig } from './showcase.ts'
@@ -59,6 +59,7 @@ export async function answerShowcaseAction(
     if (request.method !== 'GET') return apiReply(404, allowed, { error: 'unknown' })
     const auth = await requireFreshUser(request, env, allowed, now)
     if (auth instanceof Response) return auth
+    if (!(await withinReadBudget(env, auth.uid))) return apiReply(429, allowed, { error: 'often' })
     try {
       const pages = await showcase.store.listAuthorPages(auth.uid)
       return apiReply(200, allowed, { pages: pages.map(pageSummary) })

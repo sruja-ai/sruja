@@ -351,6 +351,11 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(403)
     expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(MOD_UID) })).status).toBe(403)
 
+    // Non-owner DELETE on a hidden page returns 404 (matching withdrawn and missing pages).
+    expect((await call(`/showcase/pages/${id}/hide`, { method: 'POST', who: googleUser(MOD_UID) })).status).toBe(200)
+    expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(404)
+    expect((await call(`/showcase/pages/${id}/show`, { method: 'POST', who: googleUser(MOD_UID) })).status).toBe(200)
+
     // Read racing with withdraw gets either full page (with Orders API) or 404, never an empty diagram.
     const payloadPath = `${SHOWCASE_COLLECTIONS.pages}/${id}/${SHOWCASE_SUBDOCS.payload}/${SHOWCASE_SUBDOCS.current}`
     const readGate = db.holdReadsOf(payloadPath)
