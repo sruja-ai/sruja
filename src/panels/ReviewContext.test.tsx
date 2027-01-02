@@ -1,0 +1,73 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import type { Model } from '../model/types.ts'
+import { ReviewContext } from './ReviewContext.tsx'
+
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  ...panelReactHooks(() => panel.slots(), { callback: true }),
+}))
+
+const panel = panelTest(() => renderToStaticMarkup(<ReviewContext />))
+
+const headings = ['What this is', 'What it must satisfy', 'What is settled', 'What is open', 'How it behaves']
+const ordersNode = { ...node('svc1', 'service'), name: 'Orders API' }
+
+function draw(over: Partial<Model> = {}) {
+  useDiagram.setState(createInitialState(), true)
+  useDiagram.setState({ model: { ...model([ordersNode]), ...over } })
+  useUi.setState({ panelOpen: true, tab: 'context', selected: { nodes: [], edges: [] }, toasts: [] })
+  return panel.draw()
+}
+
+beforeEach(() => {
+  panel.reset()
+})
+
+describe('the review context briefing', () => {
+  it('draws the five sections in the order a reviewer asks, and says where each is empty', () => {
+    const html = draw({ nodes: [] })
+    const positions = headings.map((heading) => html.indexOf(heading))
+    for (const position of positions) expect(position).toBeGreaterThan(-1)
+    expect(positions).toEqual([...positions].toSorted((a, b) => a - b))
+    expect(html).toContain('No purpose recorded yet.')
+    expect(html).toContain('No requirements recorded yet.')
+    expect(html).toContain('Nothing decided here yet.')
+    expect(html).toContain('Nothing put aside with a reason.')
+    expect(html).toContain('Nothing open.')
+    expect(html).toContain('No scenarios recorded.')
+  })
+
+  it('shows an accepted decision with what it is about, and keeps a superseded one beneath it', () => {
+    const html = draw({
+      decisions: [
+        { id: 'd1', target: 'svc1', statement: 'Keep one database.', status: 'superseded' },
+        { id: 'd2', target: 'svc1', statement: 'Add a read replica.', status: 'accepted', supersedes: 'd1' },
+      ],
+    })
+    expect(html).toContain('Add a read replica.')
+    expect(html).toContain('Keep one database.')
+    expect(html).toContain('Orders API')
+    expect(html).toContain('superseded, kept for its reasoning')
+  })
+
+  it('reads a requirements payload that is not a list without throwing, and shows nothing from it', () => {
+    const html = draw({ requirements: 'not a list' as unknown as Model['requirements'] })
+    expect(html).toContain('No requirements recorded yet.')
+    expect(html).not.toContain('not a list')
+  })
+
+  it('selects the block a decision is about when its name is pressed', () => {
+    draw({
+      decisions: [{ id: 'd1', target: 'svc1', statement: 'Add a read replica.', status: 'accepted' }],
+    })
+    panel.click('Open Orders API')
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+  })
+})
