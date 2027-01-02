@@ -27,6 +27,7 @@ import { useWaitingDiscussions } from './useWaitingDiscussions.ts'
 import { AccountMenu } from './AccountMenu.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
+import { InboxButton } from './InboxButton.tsx'
 import { brandButtonLabel, hasNews, nameButtonLabel, type LibraryNews } from './nameButtonLabel.ts'
 
 /**
@@ -151,6 +152,7 @@ export function Toolbar() {
           </IconButton>
         )}
         <MoreMenu />
+        <InboxButton news={news} />
         {/* Below 1100 the button would cut the diagram's name or wrap the bar, so More has a row for the account. */}
         {hasAccountButton && <AccountMenu />}
       </div>
