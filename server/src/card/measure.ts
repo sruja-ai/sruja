@@ -6,7 +6,7 @@ import type { PublicDiagram, PublicEdge, PublicNode } from '../../../src/io/publ
 import { publicCopyOf } from '../../../src/io/publicDiagram.ts'
 import { cardDrawer } from './drawer.ts'
 import type { CardDrawer, DrawnCard } from './drawer.ts'
-import type { CardRequest } from './worker.ts'
+import type { CardDrawing } from './worker.ts'
 import { cardPacks } from './packs.ts'
 
 /*
@@ -19,7 +19,7 @@ import { cardPacks } from './packs.ts'
 
 const AUTHOR = 'Sruja'
 
-type Named = { name: string; request: CardRequest }
+type Named = { name: string; request: CardDrawing }
 
 /** The requests to measure, one JSON a line. */
 export function preparedRequests(root: string): string[] {

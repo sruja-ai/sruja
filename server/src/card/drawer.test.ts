@@ -7,9 +7,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { cardDrawer } from './drawer.ts'
 import { copyOf } from './fixtures.ts'
 import { bareCardPng } from './stock.ts'
-import type { CardRequest } from './worker.ts'
+import type { CardDrawing } from './worker.ts'
 
-const request = (over: Partial<CardRequest> = {}): CardRequest => ({ stock: false, diagram: copyOf({}), author: 'Ada', ...over })
+const request = (over: Partial<CardDrawing> = {}): CardDrawing => ({ stock: false, diagram: copyOf({}), author: 'Ada', ...over })
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
 
 let dir = ''

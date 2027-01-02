@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bareCardPng } from './stock.ts'
-import type { CardAnswer, CardRequest } from './worker.ts'
+import type { CardAnswer, CardDrawing, CardRequest } from './worker.ts'
 
 /*
  * The service's side of drawing a card. It never draws itself and never loads the rasteriser: it
@@ -161,7 +161,7 @@ function runChild(request: CardRequest, options: Resolved, signal?: AbortSignal)
 }
 
 /** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
-export type CardDrawer = { draw(request: CardRequest, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard> }
+export type CardDrawer = { draw(request: CardDrawing, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard> }
 
 // Bun accepts --max-old-space-size but does not enforce the V8 limit. Resolve Node
 // in the parent so the worker can still start with an empty environment except MALLOC_ARENA_MAX.

@@ -1,12 +1,59 @@
+import { createHash } from 'node:crypto'
 import { Resvg } from '@resvg/resvg-js'
 import { expect, it } from 'vitest'
-import { copyOf, edge, node } from './fixtures.ts'
+import { copyOf, edge, node, previewModel } from './fixtures.ts'
 import { CARD_FONT, fontFile } from './fonts.ts'
 import { publicDiagramSvg } from './svg.ts'
 import { answerCard } from './worker.ts'
 
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
 const asAnswer = (answer: ReturnType<typeof answerCard>) => (answer.ok ? answer : (() => { throw new Error(answer.reason) })())
+const previewOf = (value: unknown) => answerCard({ kind: 'slack-preview', diagramJson: JSON.stringify(value) })
+const sha256 = (png: Buffer) => createHash('sha256').update(png).digest('hex')
+
+it('draws a Slack preview to the picture the service drew before the worker drew it', () => {
+  const png = Buffer.from(asAnswer(previewOf(previewModel)).png, 'base64')
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+  expect(sha256(png)).toBe('8bcce2a0e03fe96712b6fa85b18af4ee4fd29814b9b56efbe19c574266205951')
+  expect({ bytes: png.length, ...pngSize(png) }).toEqual({ bytes: 17312, width: 1440, height: 382 })
+})
+
+it('keeps a Slack preview within 1440 by 1080, from the entry diagram alone', () => {
+  // Only diagrams[0] is drawn; the second diagram never reaches the picture.
+  const other = { model: { ...previewModel, nodes: [{ id: 'api', type: 'service', name: 'other' }] } }
+  const png = Buffer.from(asAnswer(previewOf({ diagrams: [{ model: previewModel }, other] })).png, 'base64')
+  expect(pngSize(png).width).toBeLessThanOrEqual(1440)
+  expect(pngSize(png).height).toBeLessThanOrEqual(1080)
+})
+
+it('declines a Slack preview that is unrenderable or oversized', () => {
+  for (const bad of [{ nodes: [] }, { layout: {} }, { nodes: Array(101).fill({}) }, { layout: { ...previewModel.layout, api: { ...previewModel.layout.api, x: -50000 } } }]) {
+    expect(previewOf({ ...previewModel, ...bad })).toEqual({ ok: false, reason: 'the picture could not be drawn' })
+  }
+})
+
+it('draws a Slack preview with native outlines, group colours and icons', () => {
+  const value = {
+    ...previewModel,
+    nodes: [
+      { id: 'zone', type: 'group', name: 'West', props: { kind: 'zone' } },
+      { ...previewModel.nodes[0], props: { instances: 3456 }, parent: 'zone' },
+      { ...previewModel.nodes[1], outline: 'cylinder', props: { replicas: 7890 } },
+    ],
+    layout: { ...previewModel.layout, zone: { x: -340, y: -60, w: 280, h: 180 }, api: { x: 40, y: 60, w: 200, h: 70 } },
+    edges: [{ id: 'read', from: 'api', to: 'db', label: 'A < B & C', props: { token: 'secret' } }],
+  }
+  expect(pngSize(Buffer.from(asAnswer(previewOf(value)).png, 'base64')).width).toBeGreaterThan(0)
+})
+
+it('declines a Slack preview request that is not readable', () => {
+  expect(answerCard({ kind: 'slack-preview' })).toEqual({ ok: false, reason: 'the request is not readable' })
+  expect(answerCard({ kind: 'slack-preview', diagramJson: 7 })).toEqual({ ok: false, reason: 'the request is not readable' })
+})
+
+it('reports the most memory the process held, in bytes', () => {
+  expect(asAnswer(answerCard({ stock: true })).peakRssBytes).toBeGreaterThan(10 * 1024 * 1024)
+})
 
 it('rasterises a copy to a 1200 by 630 PNG under 300 kB', () => {
   const answer = asAnswer(answerCard({ stock: false, diagram: copyOf({ nodes: [node('n1', 'service', 'Orders API', 0, 0, 200, 80)] }), author: 'Ada' }))

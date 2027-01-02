@@ -1,6 +1,8 @@
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
 import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
+import { previewPicture } from '../slackDrawing.ts'
 import { CARD_FONT, fontFile } from './fonts.ts'
 import { cardPacks } from './packs.ts'
 import { publicDiagramSvg, stockCardSvg } from './svg.ts'
@@ -13,19 +15,44 @@ import { cleanAuthorName } from '../showcaseText.ts'
  * format's own reader names, so nothing from a file reaches a log through it.
  */
 
-export type CardRequest = { stock: boolean; diagram?: unknown; author?: string }
+/** An opt-in Slack preview: the stored diagram of a pinned version, drawn as its entry picture. */
+export type SlackPreviewRequest = { kind: 'slack-preview'; diagramJson: string }
+/** A card: the stock picture, or a public copy framed with its author. */
+export type CardDrawing = { stock: boolean; diagram?: unknown; author?: string }
+export type CardRequest = CardDrawing | SlackPreviewRequest
 export type CardAnswer = { ok: true; png: string; peakRssBytes: number } | { ok: false; reason: string }
+
+export function isSlackPreview(request: CardRequest): request is SlackPreviewRequest {
+  return (request as SlackPreviewRequest).kind === 'slack-preview'
+}
 
 /** The most of a request that is read, so a caller cannot make the child hold more than a copy and a little. */
 const REQUEST_MOST_BYTES = 512 * 1024
 
 export function answerCard(request: unknown): CardAnswer {
-  if (typeof request !== 'object' || request === null || typeof (request as CardRequest).stock !== 'boolean') return { ok: false, reason: 'the request is not readable' }
-  const { stock, diagram, author } = request as CardRequest
+  if (typeof request !== 'object' || request === null) return { ok: false, reason: 'the request is not readable' }
+  if (isSlackPreview(request as CardRequest)) return previewAnswer((request as SlackPreviewRequest).diagramJson)
+  if (typeof (request as CardDrawing).stock !== 'boolean') return { ok: false, reason: 'the request is not readable' }
+  const { stock, diagram, author } = request as CardDrawing
   const name = cleanAuthorName(author)
   if (diagram !== undefined && typeof diagram !== 'object') return { ok: false, reason: 'the request is not readable' }
   try {
     return stock ? stockAnswer(diagram, name) : diagramAnswer(diagram, name)
+  } catch {
+    return { ok: false, reason: 'the picture could not be drawn' }
+  }
+}
+
+function previewAnswer(diagramJson: unknown): CardAnswer {
+  if (typeof diagramJson !== 'string') return { ok: false, reason: 'the request is not readable' }
+  try {
+    const picture = previewPicture(diagramJson)
+    if (!picture) return { ok: false, reason: 'the picture could not be drawn' }
+    // The picture the service drew before the worker did: the light theme, DejaVu Sans, and no more than Slack's block.
+    const previewFont = createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')
+    const zoom = Math.min(3, 1440 / picture.width, 1080 / picture.height)
+    const png = new Resvg(picture.svg, { fitTo: { mode: 'zoom', value: zoom }, font: { loadSystemFonts: false, fontFiles: [previewFont] } }).render().asPng()
+    return { ok: true, png: png.toString('base64'), peakRssBytes: peakResidentBytes() }
   } catch {
     return { ok: false, reason: 'the picture could not be drawn' }
   }
@@ -50,10 +77,9 @@ function rasterise(svg: string): CardAnswer {
   return { ok: true, png: png.toString('base64'), peakRssBytes: peakResidentBytes() }
 }
 
-/** The most memory this process has held, in bytes. Linux reports it in kilobytes and macOS in bytes. */
+/** The most memory this process has held, in bytes. Node reports it in kilobytes on Linux and macOS alike. */
 function peakResidentBytes(): number {
-  const most = process.resourceUsage().maxRSS
-  return process.platform === 'darwin' ? most : most * 1024
+  return process.resourceUsage().maxRSS * 1024
 }
 
 /** Reads one request from the standard input and writes one answer to the standard output. Ends with status 1 on a request it could not read. */

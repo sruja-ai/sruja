@@ -1,18 +1,12 @@
 import { expect, it } from 'vitest'
+import { previewModel } from './card/fixtures.ts'
 import { previewPicture } from './slackDrawing.ts'
-import { previewPng, uploadPreview } from './slackPreview.ts'
+import { uploadPreview } from './slackPreview.ts'
 
 const previewSvg = (json: string) => previewPicture(json)?.svg
 
-const model = {
-  version: 1,
-  nodes: [{ id: 'api', type: 'service', name: 'API <&>', notes: 'secret' }, { id: 'db', type: 'database', name: 'Store' }, { type: 'note', name: 'private' }],
-  layout: { api: { x: -300, y: 0, w: 200, h: 70 }, db: { x: 30, y: 0, w: 200, h: 70 } },
-  edges: [{ from: 'api', to: 'db', label: 'Reads' }],
-}
-
 it('renders only the entry diagram and escapes block names', () => {
-  const json = JSON.stringify({ diagrams: [{ model }, { model: { ...model, nodes: [{ id: 'api', type: 'service', name: 'other' }] } }] })
+  const json = JSON.stringify({ diagrams: [{ model: previewModel }, { model: { ...previewModel, nodes: [{ id: 'api', type: 'service', name: 'other' }] } }] })
   const svg = previewSvg(json)
   expect(svg).toContain('API &lt;&amp;&gt;')
   expect(svg).toContain('marker-end')
@@ -20,16 +14,6 @@ it('renders only the entry diagram and escapes block names', () => {
   expect(svg).toContain('stroke-linecap="round"')
   expect(svg).toContain('class="block"')
   expect(svg).not.toMatch(/secret|private|other/)
-  const png = previewPng(json)!
-  expect(png.readUInt32BE(16)).toBeLessThanOrEqual(1440)
-  expect(png.readUInt32BE(20)).toBeLessThanOrEqual(1080)
-})
-
-it('omits unrenderable and oversized previews', () => {
-  for (const bad of [{ nodes: [] }, { layout: {} }, { nodes: Array(101).fill({}) },
-    { layout: { ...model.layout, api: { ...model.layout.api, x: -50000 } } }]) {
-    expect(previewPng(JSON.stringify({ ...model, ...bad }))).toBeUndefined()
-  }
 })
 
 it('places children relative to all enclosing groups and declines broken hierarchies', () => {
@@ -52,7 +36,7 @@ it('places children relative to all enclosing groups and declines broken hierarc
 })
 
 it('bounds simultaneous renders and uploads and releases capacity after an error', async () => {
-  const json = JSON.stringify(model)
+  const json = JSON.stringify(previewModel)
   const offline = async () => { throw new Error('offline') }
   const busy = Array.from({ length: 2 }, () => uploadPreview(json, offline))
   const upload = async () => 'FNEW'
@@ -63,20 +47,20 @@ it('bounds simultaneous renders and uploads and releases capacity after an error
 
 it('matches fingerprints on reviews created before previews', async () => {
   const { fingerprintOf } = await import('./reviewDocs.ts')
-  const json = JSON.stringify({ ...model, title: 'API → DB' })
+  const json = JSON.stringify({ ...previewModel, title: 'API → DB' })
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json))
   expect(fingerprintOf(json)).toBe(Buffer.from(bytes).subarray(0, 16).toString('hex'))
 })
 
 it('uses native outlines, group colours and icons without disclosing stored settings', () => {
   const svg = previewSvg(JSON.stringify({
-    ...model,
+    ...previewModel,
     nodes: [
       { id: 'zone', type: 'group', name: 'West', props: { kind: 'zone' } },
-      { ...model.nodes[0], props: { instances: 3456 }, parent: 'zone' },
-      { ...model.nodes[1], outline: 'cylinder', props: { replicas: 7890 } },
+      { ...previewModel.nodes[0], props: { instances: 3456 }, parent: 'zone' },
+      { ...previewModel.nodes[1], outline: 'cylinder', props: { replicas: 7890 } },
     ],
-    layout: { ...model.layout, zone: { x: -340, y: -60, w: 280, h: 180 }, api: { x: 40, y: 60, w: 200, h: 70 } },
+    layout: { ...previewModel.layout, zone: { x: -340, y: -60, w: 280, h: 180 }, api: { x: 40, y: 60, w: 200, h: 70 } },
     edges: [{ id: 'read', from: 'api', to: 'db', label: 'A < B & C', props: { token: 'secret' } }],
   }))
   expect(svg).toContain('<path class="block"')

@@ -8,11 +8,11 @@ import { drawableText } from './fonts.ts'
 import { measuredLines, preparedRequests } from './measure.ts'
 import { cardPacks } from './packs.ts'
 import { publicDiagramSvg } from './svg.ts'
-import type { CardRequest } from './worker.ts'
+import type { CardDrawing } from './worker.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
 
-type Line = { name: string; request: CardRequest }
+type Line = { name: string; request: CardDrawing }
 const prepared = (): Line[] => preparedRequests(ROOT).map((line) => JSON.parse(line) as Line)
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
 
