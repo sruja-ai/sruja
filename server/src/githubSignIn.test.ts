@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PERSONAL_LINK_LIMIT, PROOF_HEADER } from '../../src/io/shareProtocol.ts'
+import { EDIT_HEADER, PERSONAL_LINK_LIMIT } from '../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../test/shareDb.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import type { Who } from './http.ts'
@@ -210,14 +210,19 @@ describe('what a GitHub account may do', () => {
     expect((await call(github('ana'), 'PUT', PERSONAL, { ...drawing, audience: 'personal' })).body).toEqual({ error: 'links-full' })
   })
 
-  it('still has to show a person is there before an upload anyone can open', async () => {
+  it('stands as the proof of person on a public upload, and a guest still shows one', async () => {
     const { env, put } = world()
-    const upload = (who: Who) => answer(
-      new Request(`https://share.example${PERSONAL}`, { method: 'PUT', body: new Uint8Array(64), headers: { Authorization: 'Bearer token', [PROOF_HEADER]: '' } }),
+    const upload = (headers: Record<string, string>, who: Who | null) => answer(
+      new Request(`https://share.example${PERSONAL}`, { method: 'PUT', body: new Uint8Array(64), headers: { Authorization: who === null ? '' : 'Bearer token', ...headers } }),
       { ...env, TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret', verifyFirebase: async () => who },
     )
-    const refused = await upload(github('ana'))
-    expect([refused.status, await refused.json()]).toEqual([403, { error: 'proof' }])
+    // An accepted sign-in is the proof: the put passes the check and dies at the seal shape instead, and the bucket keeps nothing.
+    const signed = await upload({}, github('ana'))
+    expect([signed.status, await signed.json()]).toEqual([400, { error: 'shape' }])
+    expect(put).not.toHaveBeenCalled()
+    // An unsigned put with no proof is refused as before.
+    const guest = await upload({ [EDIT_HEADER]: 's'.repeat(43) }, null)
+    expect([guest.status, await guest.json()]).toEqual([403, { error: 'proof' }])
     expect(put).not.toHaveBeenCalled()
   })
 

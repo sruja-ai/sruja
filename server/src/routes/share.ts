@@ -80,8 +80,9 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
 
   const site = env.TURNSTILE_SITE_KEY ?? ''
   const secret = env.TURNSTILE_SECRET_KEY ?? ''
-  // A Google account is already shown to be a person. Turnstile is for every other upload.
-  if (signed?.signInProvider !== 'google.com') {
+  // An accepted sign-in is already shown to be a person: Google at sign-in, GitHub when the service
+  // confirmed its address. Turnstile is for every other upload.
+  if (!signed) {
     if (site === '' || secret === '') {
       if (site !== secret) return reply(503, allowed, { error: 'setup' })
       // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
