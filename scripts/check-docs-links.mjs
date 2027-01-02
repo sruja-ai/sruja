@@ -1,0 +1,226 @@
+/*
+ * Validates a built dist-home directory for the /docs/ site:
+ * - canonical URLs and sitemap entries
+ * - local internal links, fragments, stylesheets, scripts and images
+ * - search index validity, target resolution and contributor exclusions
+ * - strict CSP compatibility (no inline executable scripts)
+ * - non-collision with the 16-char showcase route shape (#1500)
+ */
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, posix, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_PAGES, SITE_ORIGIN, pageUrlPath } from '../docs-site/manifest.mjs'
+
+const SHOWCASE_SEGMENT_RE = /^[a-z0-9]{16}$/
+
+function collectHtmlFiles(dir, prefix = '') {
+  const results = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) results.push(...collectHtmlFiles(full, rel))
+    else if (entry.isFile() && entry.name.endsWith('.html')) results.push(rel)
+  }
+  return results
+}
+
+function extractIds(html) {
+  const ids = new Set()
+  for (const match of html.matchAll(/\bid="([^"]+)"/gi)) ids.add(match[1])
+  return ids
+}
+
+function decodeAttr(value) {
+  return value.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
+}
+
+function stripQueryAndHash(raw) {
+  const hashIdx = raw.indexOf('#')
+  const beforeHash = hashIdx === -1 ? raw : raw.slice(0, hashIdx)
+  const hash = hashIdx === -1 ? '' : raw.slice(hashIdx + 1)
+  const queryIdx = beforeHash.indexOf('?')
+  const pathname = queryIdx === -1 ? beforeHash : beforeHash.slice(0, queryIdx)
+  return { pathname, hash }
+}
+
+function resolveLocalFile(distDir, currentRelHtml, rawPath) {
+  const { pathname, hash } = stripQueryAndHash(decodeAttr(rawPath))
+  const currentUrlDir = '/' + posix.dirname(currentRelHtml).replace(/^\.$/, '')
+  const joined = pathname
+    ? pathname.startsWith('/')
+      ? posix.normalize(pathname)
+      : posix.normalize(posix.join(currentUrlDir, pathname))
+    : '/' + currentRelHtml
+  const rel = joined.replace(/^\/+/, '')
+  let candidate = join(distDir, rel)
+  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+    candidate = join(candidate, 'index.html')
+  } else if (!existsSync(candidate) && !rel.endsWith('.html')) {
+    const indexCandidate = join(distDir, rel, 'index.html')
+    if (existsSync(indexCandidate)) candidate = indexCandidate
+  }
+  return { candidate, hash, resolvedPath: joined }
+}
+
+function checkLocalRef({ distDir, htmlCache, currentRelHtml, rawUrl, kind, errors }) {
+  const url = rawUrl.trim()
+  if (!url || /^(https?:|mailto:|tel:|data:)/i.test(url)) return
+  const { candidate, hash, resolvedPath } = resolveLocalFile(distDir, currentRelHtml, url)
+  if (!existsSync(candidate) || !statSync(candidate).isFile()) {
+    errors.push(`${currentRelHtml}: broken ${kind} target "${url}" (resolved to ${resolvedPath})`)
+    return
+  }
+  if (hash && candidate.endsWith('.html')) {
+    let ids = htmlCache.get(candidate)
+    if (!ids) {
+      ids = extractIds(readFileSync(candidate, 'utf8'))
+      htmlCache.set(candidate, ids)
+    }
+    if (!ids.has(decodeURIComponent(hash))) {
+      errors.push(`${currentRelHtml}: broken fragment "#${hash}" in "${url}"`)
+    }
+  }
+}
+
+/**
+ * Checks the built dist-home directory and returns an array of error strings.
+ * @param {string} distDir
+ * @returns {string[]}
+ */
+export function checkDocsBuild(distDir) {
+  const root = resolve(distDir)
+  const errors = []
+  const htmlCache = new Map()
+
+  if (!existsSync(root)) {
+    return [`Build directory does not exist: ${root}`]
+  }
+
+  // Ensure no top-level route collides with the #1500 16-char showcase pattern.
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (SHOWCASE_SEGMENT_RE.test(entry.name)) {
+      errors.push(`Top-level route "${entry.name}" collides with the 16-char showcase pattern`)
+    }
+  }
+
+  const sitemapPath = join(root, 'sitemap.xml')
+  if (!existsSync(sitemapPath)) {
+    errors.push('Missing sitemap.xml in dist-home')
+  }
+  const sitemapXml = existsSync(sitemapPath) ? readFileSync(sitemapPath, 'utf8') : ''
+  const sitemapUrls = [...sitemapXml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])
+  const sitemapCounts = new Map()
+  for (const loc of sitemapUrls) {
+    sitemapCounts.set(loc, (sitemapCounts.get(loc) ?? 0) + 1)
+  }
+
+  for (const page of DOCS_PAGES) {
+    const urlPath = pageUrlPath(page.slug)
+    const expectedCanonical = `${SITE_ORIGIN}${urlPath}`
+    const htmlRel = urlPath.slice(1) + 'index.html'
+    const htmlFull = join(root, htmlRel)
+    if (!existsSync(htmlFull)) {
+      errors.push(`Missing docs page output: ${htmlRel}`)
+      continue
+    }
+    if (sitemapCounts.get(expectedCanonical) !== 1) {
+      errors.push(`Sitemap must contain "${expectedCanonical}" exactly once (found ${sitemapCounts.get(expectedCanonical) ?? 0})`)
+    }
+    const html = readFileSync(htmlFull, 'utf8')
+    if (!html.includes(`rel="canonical" href="${expectedCanonical}"`)) {
+      errors.push(`${htmlRel}: missing or mismatched canonical URL (expected ${expectedCanonical})`)
+    }
+  }
+
+  const docsDir = join(root, 'docs')
+  if (!existsSync(docsDir)) {
+    errors.push('Missing docs/ directory in dist-home')
+    return errors
+  }
+
+  const docsHtmlFiles = collectHtmlFiles(docsDir, 'docs')
+  for (const rel of docsHtmlFiles) {
+    const full = join(root, rel)
+    const html = readFileSync(full, 'utf8')
+    htmlCache.set(full, extractIds(html))
+
+    // Strict CSP check: no executable inline scripts (only application/ld+json allowed).
+    for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      const attrs = match[1]
+      const body = match[2].trim()
+      const hasSrc = /\bsrc\s*=/i.test(attrs)
+      const isJsonLd = /type\s*=\s*["']application\/ld\+json["']/i.test(attrs)
+      if (!hasSrc && !isJsonLd && body.length > 0) {
+        errors.push(`${rel}: inline executable <script> violates sruja-home CSP`)
+      }
+    }
+
+    // Check links, images, stylesheets and external scripts.
+    for (const match of html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)) {
+      checkLocalRef({ distDir: root, htmlCache, currentRelHtml: rel, rawUrl: match[1], kind: 'link', errors })
+    }
+    for (const match of html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"/gi)) {
+      checkLocalRef({ distDir: root, htmlCache, currentRelHtml: rel, rawUrl: match[1], kind: 'image', errors })
+    }
+    for (const match of html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]*)"/gi)) {
+      checkLocalRef({ distDir: root, htmlCache, currentRelHtml: rel, rawUrl: match[1], kind: 'stylesheet', errors })
+    }
+    for (const match of html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"/gi)) {
+      checkLocalRef({ distDir: root, htmlCache, currentRelHtml: rel, rawUrl: match[1], kind: 'script', errors })
+    }
+  }
+
+  // Validate search index entries, target fragments and contributor exclusions.
+  const searchIndexPath = join(docsDir, 'search-index.json')
+  if (!existsSync(searchIndexPath)) {
+    errors.push('Missing docs/search-index.json')
+  } else {
+    let entries
+    try {
+      entries = JSON.parse(readFileSync(searchIndexPath, 'utf8'))
+    } catch {
+      errors.push('Invalid JSON in docs/search-index.json')
+      entries = []
+    }
+    if (!Array.isArray(entries) || entries.length === 0) {
+      errors.push('docs/search-index.json must be a non-empty array')
+    } else {
+      const allowedPrefixes = DOCS_PAGES.map((page) => pageUrlPath(page.slug))
+      for (const entry of entries) {
+        if (typeof entry.url !== 'string' || !entry.url.startsWith('/docs/')) {
+          errors.push(`search-index.json: invalid URL "${String(entry.url)}"`)
+          continue
+        }
+        const { pathname } = stripQueryAndHash(entry.url)
+        if (!allowedPrefixes.includes(pathname)) {
+          errors.push(`search-index.json: unexpected unlisted page "${entry.url}"`)
+        }
+        for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
+          const slug = excluded.replace(/^docs\//, '').replace(/\.md$/, '').replace(/\/$/, '')
+          const pathLower = pathname.toLowerCase()
+          const slugLower = slug.toLowerCase()
+          if (pathLower === `/docs/${slugLower}/` || pathLower.startsWith(`/docs/${slugLower}/`)) {
+            errors.push(`search-index.json: contributor material leaked into index ("${entry.url}")`)
+          }
+        }
+        checkLocalRef({ distDir: root, htmlCache, currentRelHtml: 'docs/index.html', rawUrl: entry.url, kind: 'search entry', errors })
+      }
+    }
+  }
+
+  return errors
+}
+
+if (import.meta.main) {
+  const defaultDist = fileURLToPath(new URL('../dist-home', import.meta.url))
+  const target = process.argv[2] ? resolve(process.argv[2]) : defaultDist
+  const errors = checkDocsBuild(target)
+  if (errors.length > 0) {
+    process.stderr.write(`Docs link check failed (${errors.length} ${errors.length === 1 ? 'issue' : 'issues'}):\n`)
+    for (const err of errors) process.stderr.write(`  - ${err}\n`)
+    process.exitCode = 1
+  } else {
+    process.stdout.write(`Docs check passed for ${target} (${DOCS_PAGES.length} pages)\n`)
+  }
+}
