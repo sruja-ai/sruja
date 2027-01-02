@@ -44,7 +44,7 @@ async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord
   if (!snapshot || await fingerprintOf(snapshot.diagramJson) !== review.fingerprint) return { error: 'review-missing' }
   const email = asked.reviewer
   if (workspaces && !email.endsWith('@' + current.teamDomain) &&
-    !(current.access?.audience === 'named' && current.access.readers.some(one => one.external && one.email === email))) return { error: 'reviewer-shut-out' }
+    (workspaces.selfService || !(current.access?.audience === 'named' && current.access.readers.some(one => one.external && one.email === email)))) return { error: 'reviewer-shut-out' }
   const reviewer = review.reviewers.find((one) => one.email === email)
   // Replaced meanwhile, or never named: the address sent is not on the review.
   if (!reviewer) return { error: 'reviewer-gone' }
@@ -56,7 +56,7 @@ async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord
     ? (grant && grant.id === installation.grantId && grant.teamId === installation.teamId ? grant.token : undefined)
     : installation.token
   if (!token) return { error: 'slack-none' }
-  const previewJson = asked.preview && grant?.previews && workspaces?.scopes.includes('files:write') ? snapshot.diagramJson : undefined
+  const previewJson = !workspaces?.selfService && asked.preview && grant?.previews && workspaces?.scopes.includes('files:write') ? snapshot.diagramJson : undefined
   return { doc, review, email, previewJson, generation: generationOf(review, email), installation, token }
 }
 
@@ -79,6 +79,8 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date(), 
         if (!kept.exists || !isSameLink(data, link)) return 'gone'
         if (!isSameOwner(data, link)) return 'refused'
         if (!isLive(data, clock())) return 'gone'
+        const existing = readSlack(readJson(data.slack))
+        if (existing && slackInstalledBy(existing, String(data.ownerUid ?? '')) && pending.expectedTeamId !== existing.teamId) return 'refused'
         await tx.update(at(id), { slackPending: JSON.stringify(pending) })
         return 'ok'
       })
@@ -106,21 +108,25 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date(), 
         await tx.update(at(id), { slackPending: db.deleteField })
       })
     },
-    async finishSlackConnect(id: string, link: LinkIdentity, state: string, finishId: string, installation: SlackInstall, by: string, now: Date): Promise<OwnerWrite | 'refused'> {
+    async finishSlackConnect(id: string, link: LinkIdentity, state: string, finishId: string, installation: SlackInstall, by: string, _now: Date): Promise<OwnerWrite | 'slack-conflict' | 'slack-expired'> {
       return db.runTransaction(async (tx) => {
         const kept = await tx.get(at(id))
         const data = kept.data?.() ?? {}
         if (!kept.exists || !isSameLink(data, link)) return 'gone'
         // The owner who started the connect must still own the link: an installation is the owner's alone.
         if (!isSameOwner(data, link) || data.ownerUid !== by) return 'refused'
-        if (!isLive(data, now)) return 'gone'
+        const committedAt = clock()
+        if (!isLive(data, committedAt)) return 'gone'
         const pending = pendingIn(data)
         // The claimed state the owner sent back must still be the one waiting on this link, for this owner, and still within its ten minutes.
-        if (!pending || pending.finishId !== finishId || pending.state !== state || pending.by !== by || ranOut(pending, now)) return 'refused'
-        if (pending.expectedTeamId !== undefined && installation.teamId !== pending.expectedTeamId) return 'refused'
-        const binding = slackWorkspaces ? await slackWorkspaces.install(tx, link, installation, clock(), pending.at) :
-          { id: crypto.randomUUID(), teamId: installation.teamId, teamName: installation.teamName, token: installation.token, scopes: installation.scopes, by, at: now.toISOString() }
-        if (!binding) return 'refused'
+        if (!pending || pending.finishId !== finishId || pending.state !== state || pending.by !== by) return 'refused'
+        if (ranOut(pending, committedAt)) return 'slack-expired'
+        const existing = readSlack(readJson(data.slack))
+        if (existing && slackInstalledBy(existing, by) && existing.teamId !== installation.teamId) return 'slack-conflict'
+        if (pending.expectedTeamId !== undefined && installation.teamId !== pending.expectedTeamId) return 'slack-conflict'
+        const binding = slackWorkspaces ? await slackWorkspaces.install(tx, link, installation, committedAt, pending.at) :
+          { id: crypto.randomUUID(), teamId: installation.teamId, teamName: installation.teamName, token: installation.token, scopes: installation.scopes, by, at: committedAt.toISOString() }
+        if (!binding) return 'slack-conflict'
         await tx.update(at(id), {
           slack: JSON.stringify(binding),
           slackPending: db.deleteField,
@@ -155,7 +161,7 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date(), 
           notified: { ...(due.review.notified ?? {}), [due.email]: entry },
           notifiedByWorkspace: { ...(due.review.notifiedByWorkspace ?? {}), [historyKey]: entry },
         }))
-        return { ...(due.previewJson ? { previewJson: due.previewJson } : {}), claimId, slackId: due.installation.id, token: due.token, teamId: due.installation.teamId, email: due.email, generation: due.generation, linkMadeAt: current.createdAt.toISOString(), version: asked.version }
+        return { ...(due.previewJson ? { previewJson: due.previewJson } : {}), ...(due.installation.grantId ? { grantId: due.installation.grantId } : {}), claimId, slackId: due.installation.id, token: due.token, teamId: due.installation.teamId, email: due.email, generation: due.generation, linkMadeAt: current.createdAt.toISOString(), version: asked.version }
       })
     },
     async recheckSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest, claim: SlackClaim): Promise<boolean> {

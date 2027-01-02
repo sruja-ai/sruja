@@ -35,7 +35,7 @@ async function resolveCard(db: ShareDb, tx: ShareTransaction, workspaces: SlackW
   if (!data || !isLive(data, now)) return
   const link = fromData(id, data)
   const install = link.slack
-  if (link.mode !== 'team' || !install || install.revoked || !slackInstalledBy(install, link.ownerUid) || install.teamId !== team) return
+  if (workspaces.selfService || link.mode !== 'team' || !install || install.revoked || !slackInstalledBy(install, link.ownerUid) || install.teamId !== team) return
   const grant = await workspaces.read(link, now, tx)
   if (!grant || grant.teamId !== team || install.grantId !== grant.id) return
   const doc = db.collection(`shares/${id}/reviews`).doc(String(version))

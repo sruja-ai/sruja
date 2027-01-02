@@ -36,7 +36,7 @@ export function slackEvents(workspaces: SlackWorkspaces, signingSecret: string) 
     if (data.type === 'url_verification' && typeof data.challenge === 'string') return reply(200, null, { challenge: data.challenge })
     const { event, team_id, event_time } = data
     if (data.type !== 'event_callback' || data.api_app_id !== workspaces.app || !record(event) ||
-      typeof team_id !== 'string' || typeof event_time !== 'number' || !Number.isSafeInteger(event_time) || event_time > Number(timestamp) + 300) return reply(400, null)
+      typeof team_id !== 'string' || !/^T[A-Z0-9]{2,63}$/.test(team_id) || typeof event_time !== 'number' || !Number.isSafeInteger(event_time) || event_time <= 0 || event_time > Number(timestamp) + 300) return reply(400, null)
     const botRevoked = event.type === 'tokens_revoked' && record(event.tokens) && Array.isArray(event.tokens.bot) && event.tokens.bot.length > 0
     if (event.type === 'app_uninstalled' || botRevoked) await workspaces.remove(team_id, { eventTime: event_time })
     return reply(200, null, { ok: true })

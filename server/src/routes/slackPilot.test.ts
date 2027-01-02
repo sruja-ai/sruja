@@ -835,3 +835,288 @@ it('adds one private GIF and the pinned 3D link only with explicit animation con
     expect(JSON.stringify(vi.mocked(next.provider.postDirect).mock.calls)).not.toContain('view=orbit')
   }
 })
+
+async function selfServicePilot(tokenValue = token) {
+  const db = aFakeDb()
+  let now = Date.UTC(2027, 0, 1, 10, 0, 0, 500)
+  const made = new Date(now).toISOString()
+  const clock = () => new Date(now)
+  const workspaces = slackWorkspaces(db, { appId: settings.appId, selfService: true, key: settings.key, previews: true }, clock)
+  let currentToken = tokenValue
+  let currentScopes: string[] = [...SLACK_SCOPES]
+  let currentTeam = 'TSELF'
+  let currentTeamName = 'Self Acme'
+  let currentApprover = 'UANA'
+  const install = vi.fn(async (): Promise<SlackInstall> => ({
+    teamId: currentTeam, teamName: currentTeamName, scopes: [...currentScopes], token: currentToken, authedUserId: currentApprover,
+  }))
+  const lookupByEmail = vi.fn(async (value: string, email: string) => {
+    expect(value).toBe(currentToken)
+    const id = email.startsWith('ana@') ? 'UANA' : email.startsWith('cat@') ? 'UCAT' : email.startsWith('dan@') ? 'UDAN' : 'UBEN'
+    return { ok: true as const, user: { id, team_id: currentTeam, profile: { email } } }
+  })
+  const uploadPrivate = vi.fn(async (): Promise<string | undefined> => 'FSHOULDNOT')
+  const postDirect = vi.fn(async () => ({ ok: true as const, ts: '101.1' }))
+  const provider: SlackProvider = {
+    authorizeUrl: (_, state) => 'https://slack.com/oauth/v2/authorize?state=' + state,
+    install, lookupByEmail, uploadPrivate, openModal: vi.fn(async () => true), postDirect,
+  }
+  const env: Env = {
+    RECORDS: shareRecords(db, clock, workspaces), SLACK: provider, SLACK_EVENTS: slackEvents(workspaces, secret),
+    SLACK_CALLBACK_ORIGIN: 'https://share.example', REVIEW_WRITES: true, SLACK_NOTIFY: true,
+    clientAddress: () => '192.0.2.1', SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+  }
+  const verifyAccount = vi.fn(async () => true)
+  env.SLACK_INTERACTIONS = slackInteractions(db, workspaces, provider, secret, verifyAccount, clock)
+
+  async function call(uid: string, id: string, body?: unknown, path = '/slack', method = body ? 'POST' : 'GET', hd = domain, personal = hd === 'gmail.com') {
+    const request = new Request('https://share.example/s/' + id + path, {
+      method, headers: { Authorization: 'Bearer ' + uid, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const who = { uid, email: uid + '@' + hd, emailVerified: true, ...(personal ? { personalGoogle: true } : { hd }), authTime: now / 1000, signInProvider: 'google.com' }
+    const res = await answer(request, { ...env, verifyFirebase: async () => who }, () => now)
+    const text = await res.text()
+    expect(text).not.toContain(currentToken)
+    return { status: res.status, body: text ? JSON.parse(text) : null }
+  }
+  const publish = (uid: string, id: string, hd = domain, audience = 'workspace') =>
+    call(uid, id, { title: 'Checkout', diagram, days: 90, audience }, '', 'PUT', hd)
+  const connect = async (uid: string, id: string, hd = domain, teamId?: string) => {
+    const start = await call(uid, id, teamId ? { action: 'connect', teamId } : { action: 'connect' }, '/slack', 'POST', hd)
+    if (start.status !== 200) return start
+    const params = new URL(start.body.url).searchParams
+    return call(uid, id, { action: 'finish', code: '1.2.3', state: params.get('state') }, '/slack', 'POST', hd)
+  }
+  function event(ev: object, teamId = currentTeam, eventTime = Math.floor(now / 1000), extra = {}) {
+    const ts = Math.floor(now / 1000)
+    const body = JSON.stringify({ type: 'event_callback', api_app_id: settings.appId, team_id: teamId, event_time: eventTime, event: ev, ...extra })
+    const tag = createHmac('sha256', secret).update('v0:' + ts + ':' + body).digest('hex')
+    return answer(new Request('https://share.example/slack/events', {
+      method: 'POST', headers: { 'x-slack-request-timestamp': String(ts), 'x-slack-signature': 'v0=' + tag }, body,
+    }), env, () => now)
+  }
+  function interact(payload: object) {
+    const ts = Math.floor(now / 1000)
+    const body = new URLSearchParams({ payload: JSON.stringify({ api_app_id: settings.appId, team: { id: currentTeam }, user: { id: 'UBEN' }, ...payload }) }).toString()
+    const tag = createHmac('sha256', secret).update('v0:' + ts + ':' + body).digest('hex')
+    return answer(new Request('https://share.example/slack/interactions', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-slack-request-timestamp': String(ts), 'x-slack-signature': 'v0=' + tag }, body,
+    }), env, () => now)
+  }
+  return {
+    db, env, workspaces, provider, call, publish, connect, event, interact, made,
+    grant: () => db.collection('slackWorkspaces').doc(settings.appId + '-' + currentTeam),
+    setInstall: (nextInstall: { token?: string; scopes?: string[]; team?: string; name?: string; approver?: string }) => {
+      if (nextInstall.token !== undefined) currentToken = nextInstall.token
+      if (nextInstall.scopes !== undefined) currentScopes = nextInstall.scopes
+      if (nextInstall.team !== undefined) currentTeam = nextInstall.team
+      if (nextInstall.name !== undefined) currentTeamName = nextInstall.name
+      if (nextInstall.approver !== undefined) currentApprover = nextInstall.approver
+    },
+    tick: (ms = 2000) => { now += ms },
+    now: () => now,
+  }
+}
+
+it('fails closed for SLACK_ALL_WORKSPACES configuration and forces link-only scopes', () => {
+  const db = aFakeDb()
+  const base = { SLACK_NOTIFY: 'true', SLACK_APP_ID: settings.appId, SLACK_CALLBACK_ORIGIN: 'https://share.example',
+    SLACK_TOKEN_KEY: settings.key, SLACK_SIGNING_SECRET: secret }
+  expect(() => slackPilot(db, base)).toThrow()
+  expect(() => slackPilot(db, { ...base, SLACK_ALL_WORKSPACES: 'false' })).toThrow()
+  expect(() => slackPilot(db, { ...base, SLACK_ALL_WORKSPACES: 'true', SLACK_PILOT_WORKSPACES: '' })).toThrow()
+  expect(() => slackPilot(db, { ...base, SLACK_ALL_WORKSPACES: 'true', SLACK_PILOT_WORKSPACES: 'bad' })).toThrow()
+  expect(() => slackWorkspaces(db, { appId: settings.appId, pairs: settings.pairs, selfService: true, key: settings.key })).toThrow()
+  const enabled = slackPilot(db, { ...base, SLACK_ALL_WORKSPACES: 'true', SLACK_PREVIEWS: 'true' })
+  expect(enabled?.workspaces.selfService).toBe(true)
+  expect(enabled?.workspaces.scopes).toEqual([...SLACK_SCOPES])
+})
+
+it('supports self-service across two domains sharing one Slack token without discovery, attach, or cross-link revocation', async () => {
+  const p = await selfServicePilot()
+  const otherId = 'seconddomain1234'
+  const otherDomain = 'elsewhere.org'
+  expect((await p.publish('ana', first, domain)).status).toBe(201)
+  expect((await p.publish('cat', otherId, otherDomain)).status).toBe(201)
+  // A personal Google team link is never admitted in self-service mode.
+  await p.db.runTransaction(async tx => {
+    await tx.set(p.db.collection('shares').doc(next), {
+      mode: 'team', personalTeam: true, ownerUid: 'ben', title: 'Personal',
+      createdAt: p.made, publishedAt: p.made, expiresAt: new Date(p.now() + 90 * 86400_000).toISOString(),
+      version: 1, access: JSON.stringify({ audience: 'named', readers: [], revision: 'r1' }),
+    })
+  })
+  expect((await p.call('ben', next, undefined, '/slack', 'GET', 'gmail.com')).status).toBe(404)
+
+  // First domain connects; workspace row is v2 and has no domain lock.
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  const stored1 = (await p.grant().get()).data?.()
+  expect(stored1?.version).toBe(2)
+  expect(stored1?.domain).toBeUndefined()
+  expect(JSON.stringify(stored1)).not.toContain(token)
+
+  // Second domain sees no discovery and cannot attach via direct POST.
+  expect((await p.call('cat', otherId, undefined, '/slack', 'GET', otherDomain)).body).toEqual({ connected: false, revoked: false })
+  expect((await p.call('cat', otherId, use, '/slack', 'POST', otherDomain)).status).toBe(403)
+
+  // Second domain authorizes the same Slack token and reuses the exact grantId and expiry.
+  p.tick(5000)
+  p.setInstall({ approver: 'UCAT' })
+  expect((await p.connect('cat', otherId, otherDomain)).status).toBe(200)
+  const stored2 = (await p.grant().get()).data?.()
+  expect(stored2?.id).toBe(stored1?.id)
+  expect(stored2?.until).toBe(stored1?.until)
+
+  // Unexpected token change while live grant exists fails closed without breaking existing links.
+  const thirdId = 'thirddomain12345'
+  expect((await p.publish('dan', thirdId, 'third.org')).status).toBe(201)
+  p.setInstall({ token: 'xoxb-unexpected-new', approver: 'UDAN' })
+  expect((await p.connect('dan', thirdId, 'third.org')).body.error).toBe('slack-conflict')
+  expect((await p.grant().get()).data?.()?.id).toBe(stored1?.id)
+  p.setInstall({ token })
+
+  // Scope mismatch on live grant fails closed.
+  p.setInstall({ scopes: [...SLACK_SCOPES, 'channels:read'], approver: 'UDAN' })
+  expect((await p.connect('dan', thirdId, 'third.org')).body.error).toBe('slack-scope')
+  p.setInstall({ scopes: [...SLACK_SCOPES] })
+
+  // Disconnecting link 1 keeps link 2 working and able to notify a same-domain reviewer.
+  expect((await p.call('ana', first, undefined, '/slack', 'DELETE', domain)).status).toBe(204)
+  expect((await p.call('cat', otherId, undefined, '/slack', 'GET', otherDomain)).body.connected).toBe(true)
+  expect((await p.call('cat', otherId, { linkMadeAt: p.made, version: 1, action: 'request', reviewers: ['dan@' + otherDomain] }, '/review', 'POST', otherDomain)).status).toBe(201)
+  const sent = await p.call('cat', otherId, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'dan@' + otherDomain, preview: true }, '/slack', 'POST', otherDomain)
+  expect(sent.body).toEqual({ state: 'sent', preview: false })
+  expect(p.provider.uploadPrivate).not.toHaveBeenCalled()
+  // No interactive buttons are attached to self-service DMs.
+  const blocks = JSON.stringify(vi.mocked(p.provider.postDirect).mock.lastCall?.[3] ?? [])
+  expect(blocks).not.toContain('sruja_approve')
+})
+
+it('rejects external recipients before lookup, ignores legacy v1 rows, and blocks interactions in self-service mode', async () => {
+  const p = await selfServicePilot()
+  expect((await p.publish('ana', first, domain, 'named')).status).toBe(201)
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  const rev = (await p.call('ana', first, undefined, '/access', 'GET')).body.revision
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'request', reviewers: ['visitor@gmail.com'], grantRevision: rev }, '/review')).status).toBe(201)
+  p.provider.lookupByEmail = vi.fn(p.provider.lookupByEmail)
+  vi.mocked(p.provider.lookupByEmail).mockClear()
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'visitor@gmail.com' })).status).toBe(409)
+  expect(p.provider.lookupByEmail).not.toHaveBeenCalled()
+
+  // Signed interactions are always refused in self-service mode.
+  const action = await p.interact({
+    type: 'block_actions', trigger_id: 'T1', container: { type: 'message', channel_id: 'D1', message_ts: '101.1' },
+    actions: [{ action_id: 'sruja_approve', value: first + '.1.' + crypto.randomUUID() }],
+  })
+  expect(action.status).toBe(403)
+
+  // Legacy v1 domain-bound rows cannot be decrypted in self-service mode.
+  const legacyDb = aFakeDb()
+  const legacyWs = slackWorkspaces(legacyDb, { appId: settings.appId, pairs: settings.pairs, key: settings.key })
+  const selfWs = slackWorkspaces(legacyDb, { appId: settings.appId, selfService: true, key: settings.key })
+  await legacyDb.runTransaction(tx => legacyWs.install(tx, { ownerUid: 'ana', createdAt: new Date(p.now()), mode: 'team', teamDomain: domain }, { teamId: 'TTEST', teamName: 'Legacy', token, scopes: [...SLACK_SCOPES], authedUserId: 'UANA' }, new Date(p.now()), p.made))
+  expect(await selfWs.read({ ownerUid: 'ana', createdAt: new Date(p.now()), mode: 'team', teamDomain: domain, slack: { id: '1', grantId: 'x', teamId: 'TTEST', teamName: 'Legacy', scopes: [...SLACK_SCOPES], by: 'ana', at: p.made } }, new Date(p.now()))).toBeNull()
+})
+
+it('handles dynamic uninstall tombstones, same-second ties, lookup/OAuth races, inferred-revocation pinning, and dedup on reconnect', async () => {
+  const p = await selfServicePilot()
+  expect((await p.publish('ana', first, domain)).status).toBe(201)
+
+  // Malformed team_id rejected by slackEvents.
+  expect((await p.event({ type: 'app_uninstalled' }, 'not-a-team')).status).toBe(400)
+
+  // Signed uninstall arriving BEFORE any row exists writes a tombstone that blocks an in-flight OAuth started in the same second.
+  const start = await p.call('ana', first, { action: 'connect' })
+  const state = new URL(start.body.url).searchParams.get('state')!
+  expect((await p.event({ type: 'app_uninstalled' }, 'TSELF', Math.floor(p.now() / 1000))).status).toBe(200)
+  expect((await p.call('ana', first, { action: 'finish', code: '1.2.3', state })).body.error).toBe('slack-conflict')
+  expect((await p.grant().get()).data?.()?.ciphertext).toBeUndefined()
+
+  // Malformed teamId is rejected immediately at connect start.
+  expect((await p.call('ana', first, { action: 'connect', teamId: 'not-a-team' })).status).toBe(400)
+
+  // Advance clock and connect cleanly; send one notice to ben.
+  p.tick(3000)
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'request', reviewers: ['ben@' + domain] }, '/review')).status).toBe(201)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'ben@' + domain })).body).toEqual({ state: 'sent' })
+
+  // Same-second uninstall clears the live grant (fail closed).
+  const installSec = Math.floor(p.now() / 1000)
+  expect((await p.event({ type: 'app_uninstalled' }, 'TSELF', installSec)).status).toBe(200)
+  expect((await p.grant().get()).data?.()?.ciphertext).toBeUndefined()
+
+  // Revocation is only inferred on GET (link.slack.revoked is not set), yet reconnecting still pins to TSELF.
+  expect((await p.call('ana', first)).body).toEqual({ connected: false, revoked: true })
+  expect((await p.call('ana', first, { action: 'connect', teamId: 'TOTHER' })).status).toBe(409)
+  p.tick(3000)
+  p.setInstall({ team: 'TOTHER', name: 'Other' })
+  expect((await p.connect('ana', first, domain)).body.error).toBe('slack-team')
+  p.setInstall({ team: 'TSELF', name: 'Self Acme' })
+
+  // Reinstall succeeds, stale earlier uninstall event does not clear it, and duplicate send to ben is suppressed.
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  expect((await p.event({ type: 'app_uninstalled' }, 'TSELF', installSec)).status).toBe(200)
+  expect((await p.call('ana', first)).body.connected).toBe(true)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'ben@' + domain })).body).toEqual({ state: 'sent', duplicate: true })
+
+  // Uninstall during lookupByEmail interrupts delivery of a replaced reviewer.
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'replace', reviewer: 'ben@' + domain, by: 'cat@' + domain }, '/review')).status).toBe(200)
+  const originalLookup = p.provider.lookupByEmail
+  p.provider.lookupByEmail = async (v, e) => {
+    await p.event({ type: 'app_uninstalled' }, 'TSELF', Math.floor(p.now() / 1000))
+    return originalLookup(v, e)
+  }
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'cat@' + domain })).status).toBe(409)
+})
+
+it('handles concurrent connect races, revoke errors, tokens_revoked, pilot uninvited events, and workspace-switch dedup', async () => {
+  // Pilot mode ignores signed uninstalls for uninvited teams (no tombstone written).
+  const pilotEnv = await pilot()
+  await pilotEnv.event({ type: 'app_uninstalled' }, { team_id: 'TUNINVITED' })
+  expect((await pilotEnv.db.collection('slackWorkspaces').doc('ATEST-TUNINVITED').get()).exists).toBe(false)
+
+  // Concurrent connect race: Tab 1 starts with no binding, Tab 2 connects TSELF, Tab 1 finishes with TOTHER -> refused.
+  const p = await selfServicePilot()
+  expect((await p.publish('ana', first, domain)).status).toBe(201)
+  const tab1Start = await p.call('ana', first, { action: 'connect' })
+  const tab1State = new URL(tab1Start.body.url).searchParams.get('state')!
+  // Simulate Tab 2 installing TSELF after Tab 1 already created its pending state (preserving Tab 1 state to test finish guard).
+  const originalPending = (await p.db.collection('shares').doc(first).get()).data?.()?.slackPending
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  await p.db.runTransaction(async tx => tx.update(p.db.collection('shares').doc(first), { slackPending: originalPending }))
+  p.setInstall({ team: 'TOTHER', name: 'Other' })
+  expect((await p.call('ana', first, { action: 'finish', code: '1.2.3', state: tab1State })).body.error).toBe('slack-conflict')
+  expect((await p.call('ana', first)).body.workspace.id).toBe('TSELF')
+  p.setInstall({ team: 'TSELF', name: 'Self Acme' })
+
+  // User oauth revocation does not clear bot credential; bot revocation does.
+  expect((await p.event({ type: 'tokens_revoked', tokens: { oauth: ['UANA'] } }, 'TSELF')).status).toBe(200)
+  expect((await p.call('ana', first)).body.connected).toBe(true)
+  expect((await p.event({ type: 'tokens_revoked', tokens: { bot: ['UBOT'] } }, 'TSELF')).status).toBe(200)
+  expect((await p.call('ana', first)).body.connected).toBe(false)
+
+  // Explicit disconnect -> switch to TOTHER -> disconnect -> reconnect TSELF still suppresses duplicates.
+  p.tick(3000)
+  expect((await p.call('ana', first, undefined, '/slack', 'DELETE')).status).toBe(204)
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'request', reviewers: ['ben@' + domain] }, '/review')).status).toBe(201)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'ben@' + domain })).body).toEqual({ state: 'sent' })
+  expect((await p.call('ana', first, undefined, '/slack', 'DELETE')).status).toBe(204)
+  p.setInstall({ team: 'TOTHER', name: 'Other' })
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  expect((await p.call('ana', first, undefined, '/slack', 'DELETE')).status).toBe(204)
+  p.setInstall({ team: 'TSELF', name: 'Self Acme' })
+  expect((await p.connect('ana', first, domain)).status).toBe(200)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'ben@' + domain })).body).toEqual({ state: 'sent', duplicate: true })
+
+  // Transient workspaces.remove() failure still returns 409 slack-revoked and marks link revoked.
+  p.provider.lookupByEmail = async () => ({ ok: false, reason: 'revoked' })
+  const removeSpy = vi.spyOn(p.workspaces, 'remove').mockRejectedValueOnce(new Error('transient'))
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'request', reviewers: ['cat@' + domain], }, '/review')).status).toBe(409)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'replace', reviewer: 'ben@' + domain, by: 'cat@' + domain }, '/review')).status).toBe(200)
+  expect((await p.call('ana', first, { linkMadeAt: p.made, version: 1, action: 'notify', reviewer: 'cat@' + domain })).body.error).toBe('slack-revoked')
+  expect(removeSpy).toHaveBeenCalledOnce()
+  expect((await p.call('ana', first)).body).toEqual({ connected: false, revoked: true })
+  removeSpy.mockRestore()
+})

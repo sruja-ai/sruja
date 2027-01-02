@@ -42,7 +42,7 @@ describe('the Slack notification block helpers', () => {
 
   it('says what the workspace means for privacy, and who can connect when none is', () => {
     const words = slackConnectionWords(connected, true)
-    expect(words).toContain('Acme')
+    expect(words).toContain('Acme (T1)')
     expect(words).toContain('no diagram data, notes, or email addresses')
     expect(words).toContain('nothing posted to a channel')
     expect(slackConnectionWords({ connected: false }, true)).toContain('Connect this link to your Slack workspace')
@@ -91,7 +91,9 @@ describe('the Slack notification block helpers', () => {
     expect(slackFinishOutcome(null, handoff)).toEqual({ kind: 'signed-out', handoff })
     expect(slackFinishOutcome({ ok: true, value: { workspace: 'Acme' } }, handoff)).toEqual({ kind: 'connected', workspace: 'Acme' })
     expect(slackFinishOutcome({ ok: false, reason: 'slack-owner', status: 409 }, handoff)).toEqual({ kind: 'refused', reason: 'slack-owner', status: 409 })
-    expect(slackFinishWords({ kind: 'connected', workspace: 'Acme' })).toContain('Acme')
+    expect(slackFinishWords({ kind: 'connected', workspace: 'Acme', workspaceId: 'T1' })).toContain('Acme (T1)')
+    expect(slackFinishWords({ kind: 'refused', reason: 'slack-conflict' })).toContain('conflict, or recent revocation')
+    expect(slackRefusalReason('slack-team', '')).toContain('Disconnect it first to switch workspaces')
     expect(slackFinishWords({ kind: 'signed-out', handoff })).toContain('Sign in to Sruja as the owner')
     expect(slackFinishWords({ kind: 'refused', reason: 'slack-owner' })).toContain('not the one with the address')
     expect(slackFinishWords({ kind: 'refused', reason: 'slack-team' })).toContain('different workspace than expected')

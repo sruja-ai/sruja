@@ -71,8 +71,9 @@ export function slackConnectionState(followed: Followed<SlackConnection>): Slack
 /** What is said of the workspace, or of there being none, for an owner or for a publisher. */
 export function slackConnectionWords(connection: SlackConnection, owner: boolean): string {
   if (connection.connected) {
-    if (connection.previews) return `Connected to the Slack workspace ${connection.workspace.name}. Private messages include the version number and link. Choose a preview separately for each reviewer.`
-    return `Connected to the Slack workspace ${connection.workspace.name}. Only the reviewers you name get a private message with the version number and a link to that version: no diagram data, notes, or email addresses, and nothing posted to a channel.`
+    const label = `${connection.workspace.name} (${connection.workspace.id})`
+    if (connection.previews) return `Connected to the Slack workspace ${label}. Private messages include the version number and link. Choose a preview separately for each reviewer.`
+    return `Connected to the Slack workspace ${label}. Only the reviewers you name get a private message with the version number and a link to that version: no diagram data, notes, or email addresses, and nothing posted to a channel.`
   }
   if (owner && connection.available) {
     return 'Sruja is installed in ' + connection.available + '. Choose Use workspace to verify your Slack membership and connect only this link. You choose when to send a message.'
@@ -110,11 +111,16 @@ export function slackNoticeWords(notice: SlackNotice, reviewer: string): string 
 
 /** What the window Slack sent back says of the finished connect. It never says the workspace is connected where the service did not. */
 export function slackFinishWords(outcome: SlackFinishOutcome): string {
-  if (outcome.kind === 'connected') return `Slack is connected to this link through the workspace ${outcome.workspace}. You can close this window and go back to Sruja.`
+  if (outcome.kind === 'connected') {
+    const label = outcome.workspaceId ? `${outcome.workspace} (${outcome.workspaceId})` : outcome.workspace
+    return `Slack is connected to this link through the workspace ${label}. You can close this window and go back to Sruja.`
+  }
   if (outcome.kind === 'signed-out') return 'Sign in to Sruja as the owner of this link to finish connecting Slack.'
   switch (outcome.reason) {
     case 'word':
       return 'This Slack window was not opened from the account that owns this link, so the workspace was not connected. Go back to Sruja as the owner and connect again.'
+    case 'slack-conflict':
+      return 'Slack returned a changed installation, conflict, or recent revocation for this workspace, so nothing was connected. Go back to Sruja and try connecting again.'
     case 'none':
       return 'This connect was already finished or has run out, so nothing was connected. Go back to Sruja and connect again.'
     case 'restricted':
@@ -122,7 +128,7 @@ export function slackFinishWords(outcome: SlackFinishOutcome): string {
     case 'slack-owner':
       return 'The Slack account that approved is not the one with the address you sign in to Sruja with, so the workspace was not connected. Approve as yourself in Slack, or make sure you are signed in to Sruja with the same email address.'
     case 'slack-team':
-      return 'Slack approved a different workspace than expected, so nothing was connected. Go back to Sruja and connect the invited workspace.'
+      return 'Slack approved a different workspace than expected, so nothing was connected. Go back to Sruja and connect the expected workspace.'
     case 'slack-scope':
       return 'The Slack app was not given every permission Sruja needs to confirm your account, so the workspace was not connected. Go back to Sruja and connect again with every requested permission.'
     case 'slack-limited':
@@ -155,7 +161,11 @@ export function slackRefusalReason(reason: Refusal, reviewer: string): string {
     case 'slack-guest':
       return `${reviewer} is a guest or a bot in Slack, so nothing was sent. Copy the message instead.`
     case 'slack-team':
-      return `${reviewer} is not in the connected Slack workspace, so nothing was sent. Copy the message instead.`
+      return reviewer === ''
+        ? 'This link is already connected to a different Slack workspace. Disconnect it first to switch workspaces.'
+        : `${reviewer} is not in the connected Slack workspace, so nothing was sent. Copy the message instead.`
+    case 'slack-conflict':
+      return 'This Slack connection conflicted with an existing or recently revoked workspace installation, so nothing was changed. Try connecting again.'
     case 'slack-limited':
       return 'Slack asked Sruja to wait a moment, so nothing was sent. Try again in a minute.'
     case 'slack-refused':
