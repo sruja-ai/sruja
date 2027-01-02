@@ -942,10 +942,16 @@ Before setting it, the editor that understands control of the drawing must be pu
 
 A publisher who has asked for the review of a version can tell one of its reviewers privately in Slack. Nothing is
 sent without that press. Sruja sends no email and never posts the card to a channel.
-The card links to the exact version with `#s=<id>&v=<version>&m=<linkMadeAt>`. It excludes diagram data, notes and addresses.
+The card links to the exact version with `#s=<id>&v=<version>&m=<linkMadeAt>`. By default it excludes diagram data, notes and addresses.
+With the [preview pilot](../docs/sharing-deploy.md#private-slack-diagram-previews) enabled, a sender may add
+`"preview": true` to one notify request. The service renders a PNG from the retained version in the claim.
+Only the first diagram’s block names, positions and connections are drawn. Names may be shortened.
+Canvas notes, properties, evidence, nested diagrams and connection labels stay out of the image.
+The service rechecks the claim and retained content before transferring bytes, completing the file and posting.
+It creates no public URL. Slack can retain uploaded content independently of link access and message delivery.
 [Optional actions](../docs/sharing-deploy.md#the-slack-app-for-private-review-notifications-optional) require an assigned reviewer to enable that version in Sruja with a fresh Google session. The signed-in reviewer posts `{"action":"slack-actions","version":1,"linkMadeAt":"…","enable":true}` to the review route. Send false to disable. This is separate from the chat channels above, which are told of every publish.
 
-**The Slack app.** Make one Slack app with a bot token and these three scopes, and no more:
+**The Slack app.** Make one Slack app with a bot token and these three scopes for the default link-only setup.
 
 | Scope | What it is for |
 | --- | --- |
@@ -958,7 +964,9 @@ presence. Sruja never calls a method of it: the service uses the code exchange,
 `users.lookupByEmail`, `chat.postMessage` and optionally `views.open`. Tests pin those addresses. A workspace admin who reads the install
 screen will see *View people in a workspace* beside the two permissions the feature needs; that is the cost of the address
 lookup, and the owner should know it before connecting. The list of scopes is written as Slack's guidance writes it,
-comma-separated, and the scopes Slack says it granted are kept with the installation. The hosted service requires exactly those three scopes.
+comma-separated, and the scopes Slack says it granted are kept with the installation. The hosted service requires exactly those three scopes by default.
+With `SLACK_PREVIEWS=true`, new installations also require `files:write` for
+`files.getUploadURLExternal` and `files.completeUploadExternal`. Existing three-scope grants stay link-only.
 
 **Installation.** A maintainer pairs each invited Google Workspace domain with one Slack team ID.
 Only the link owner can choose **Connect Slack**. The service records a ten-minute state bound to
@@ -992,8 +1000,9 @@ claim is kept before anything is sent, and per-workspace history (`notifiedByWor
 the owner disconnects, connects another workspace, and reconnects to the first. A retry of a notice Slack confirmed, or
 did not confirm, is answered with what became of the first and sends nothing again. A retry of one Slack refused outright,
 or cut off for rate, may send: Slack said nothing was posted. A reviewer who is replaced and put back is a new assignment,
-and is told again. One message a second to a channel is Slack's own limit, and each request posts at most once, so no
-batch is ever sent; a 429 is answered with `slack-limited` and nothing is posted.
+and is told again. One message a second to a channel is Slack's own limit, and each request delivers at most one message.
+Only an explicit `invalid_blocks` rejection of a preview card allows a second attempt with just the link and actions.
+An upload error can fall back directly because uploading alone sends no message. For message delivery, a 429 is answered with `slack-limited` and nothing is posted.
 
 **What is kept.** The service encrypts the token using AES-GCM with a fresh IV and authenticates
 the app, domain, team, installation ID and expiry. The `slackWorkspaces` document expires after

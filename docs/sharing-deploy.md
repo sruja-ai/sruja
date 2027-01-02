@@ -313,6 +313,36 @@ credentials, changing settings or deploying. Use a development workspace control
    **Use workspace** on a different link. Confirm no OAuth prompt and no message on connection.
    Test disconnect, denied access, uninstall, and fresh opt-in after reinstall.
 
+#### Private Slack diagram previews
+
+Keep `SLACK_PREVIEWS` unset by default. This server flag applies to all invited pilot workspaces.
+The editor only offers the unchecked box when the service reports a capable installation.
+Each send needs a fresh selection. Google Chat never receives the PNG.
+
+1. Obtain separate approval from the maintainer and workspace admin for file uploads, retention and reinstallation.
+   Review the output of `node scripts/slack-manifest.mjs --events --actions --previews` with the existing
+   HTTPS callback origin set. Omit `--actions` if actions are off. The only additional bot scope is
+   [files:write](https://docs.slack.dev/reference/scopes/files.write/), which permits file management.
+   No file read or public sharing scope is needed.
+2. Only after approval, update the Slack app and enable `SLACK_PREVIEWS=true` on the service.
+   Existing grants stay link-only. A link disconnect does not replace the workspace grant.
+   Arrange an approved reinstall after expiration or verified revocation and reconnect each affected link.
+3. In an approved test workspace, use a synthetic diagram and a consenting reviewer.
+   Check a default send and an opted-in send on separate assignments. Confirm a single DM, visible PNG,
+   pinned link after republishing, and unchanged review actions on desktop and mobile.
+   Verify visibility from the recipient account and isolation from other members before wider rollout.
+   Keep upload URLs, file contents and tokens out of logs.
+4. For rollback, disable the flag. Confirm new sends are link-only. Separately remove the extra scope
+   and revoke and reinstall the app with the original scopes to withdraw the permission.
+   Slack retention rules apply to files already uploaded, even after access removal or a failed DM.
+   Review unshared files with the workspace admin. Sruja does not delete Slack copies.
+
+The service [requests a single-use upload URL](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/),
+posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
+without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
+Missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
+After an uncertain message response, check Slack before retrying. The assignment remains claimed.
+
 **Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `node scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
 
 Set `SLACK_ACTIONS=false` to stop interactions and send link-only cards. This preserves saved decisions and comments. To invalidate outstanding permissions before reactivating, wait 24 hours or disconnect the affected links.

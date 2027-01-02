@@ -136,7 +136,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     <div className="version-review-slack" aria-label={`Slack notification for version ${version}`}>
       <p className="version-review-handoff__heading">Private Slack notification</p>
       {state.kind === 'ready' && <p className="share__note">{slackConnectionWords(state.connection, owner)}</p>}
-      {chat && <ReviewDelivery {...{ share, linkMadeAt, version, reviewers }} slack={connected} />}
+      {chat && <ReviewDelivery {...{ share, linkMadeAt, version, reviewers }} slack={connected} previews={state.kind === 'ready' && state.connection.connected && state.connection.previews} />}
       {!chat && state.kind === 'ready' && connected && reviewers.length > 0 && (
         <>
           <ul className="version-review-slack__reviewers" aria-label={`Reviewers of version ${version} to tell`}>

@@ -276,13 +276,13 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   }
   // Everything the claim stood on is read once more, right before the post: a workspace disconnected, a reader taken off, a reviewer
   // replaced or an owner changed while Slack was finding the person stops the message here.
-  if (!(await records.recheckSlackNotice(link, person, asked, claimed).catch(() => false))) {
+  const current = () => records.recheckSlackNotice(link, person, asked, claimed).catch(() => false)
+  if (!await current()) {
     await settle({ state: 'failed' })
     return reply(409, allowed, { error: 'slack-withdrawn' })
   }
   const url = reviewNoticeLink(appOf(env), name, asked.version, claimed.linkMadeAt)
   const target = env.SLACK_INTERACTIONS && workspaces && env.REVIEW_WRITES ? [name, asked.version, claimed.claimId].join('.') : undefined
-  const current = () => records.recheckSlackNotice(link, person, asked, claimed).catch(() => false)
   let file: string | undefined
   if (claimed.previewJson && provider.uploadPrivate) {
     try {
