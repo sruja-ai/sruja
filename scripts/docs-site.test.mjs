@@ -71,6 +71,8 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
   expect(rendered.html).toContain('href="/docs/reference/cli/#mcp-server"')
   expect(rendered.html).toContain('class="docs-anchor"')
   expect(rendered.html).toContain('class="docs-table-wrap"')
+  expect(rendered.html).toContain('<th role="columnheader" scope="col">Value</th>')
+  expect(rendered.html).toContain('<span class="docs-cell-label" aria-hidden="true">Value</span>')
   expect(rendered.html).toContain('<blockquote>')
   expect(rendered.html).toContain('<ul><li>One<ul><li>Nested</li></ul></li>')
   expect(rendered.html).toContain('<hr />')
@@ -79,6 +81,31 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
   expect(stripInlineMarkdown('**Bold** `code` review_open _italic_ [link](https://example.com)')).toBe(
     'Bold code review_open italic link',
   )
+})
+
+it('keeps long sections searchable and provides mobile navigation to the same headings', async () => {
+  const root = await buildTempHome({
+    async mutateRepo(dir) {
+      const page = join(dir, 'docs/guide.md')
+      await writeFile(page, `
+## Check late content
+
+${'word '.repeat(350)}final-search-term
+`, { flag: 'a' })
+    },
+  })
+  try {
+    const index = JSON.parse(await readFile(join(root, 'dist-home/docs/search-index.json'), 'utf8'))
+    const entry = index.find((item) => item.url === '/docs/design/editor/#check-late-content')
+    expect(entry.text).toContain('final-search-term')
+    expect(entry.snippet.length).toBeLessThanOrEqual(201)
+    expect(index.some((item) => item.url === '/docs/#start-points' && item.text.includes('Start from code'))).toBe(true)
+    const guide = await readFile(join(root, 'dist-home/docs/design/editor/index.html'), 'utf8')
+    expect(guide).toContain('<details class="docs-jump">')
+    expect(guide.split('href="#check-late-content"')).toHaveLength(4) // Desktop, mobile and the heading itself.
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 it('rewrites internal docs, repo blobs, repo directories and external links deterministically', () => {

@@ -207,7 +207,7 @@ export async function buildDocs({ repoRoot = DEFAULT_REPO_ROOT, outDir, standalo
     pagePaths.push(urlPath.slice(1))
 
     for (const section of sections) {
-      const text = stripInlineMarkdown(section.text).slice(0, 1400)
+      const text = stripInlineMarkdown(section.text)
       if (!text && !section.heading) continue
       searchIndex.push({
         title: page.navLabel,

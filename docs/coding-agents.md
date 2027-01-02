@@ -1,6 +1,6 @@
 # Connect coding agents to Sruja
 
-Connect your coding agent to Sruja over MCP so it can review architecture files, trace approved diagrams, and return draft previews for human review.
+Use the Model Context Protocol (MCP) to let an agent read selected diagrams or propose changes. Choose a connection below, then find your client’s setup instructions. To draw once without installing a connector, [try a browser preview](remote-mcp.md#start-without-a-connector).
 
 In the editor, **More → Advanced tools → Connect your AI assistant** generates ready-to-paste configs for the **hosted** service, a **self-hosted HTTPS** server, and the **local CLI** (`sruja mcp --project <dir>`). You can also use the commands and snippets below directly.
 
@@ -8,9 +8,9 @@ In the editor, **More → Advanced tools → Connect your AI assistant** generat
 
 | Option | Address or command | When to use it |
 | --- | --- | --- |
-| **Hosted MCP** | `https://connect.sruja.ai/mcp` | No install. Try a temporary draft session or connect approved published diagrams. See [remote-mcp.md](remote-mcp.md). |
+| **Hosted MCP** | `https://connect.sruja.ai/mcp` | No install. Try a temporary draft session or connect approved published diagrams. See [hosted access and setup](remote-mcp.md). |
 | **Self-hosted HTTPS** | `https://<your-operator-host>/mcp` | Your organization [deploys the editor and share service](sharing-deploy.md#self-host-the-connector) and controls storage and access. |
-| **Local CLI (stdio)** | `sruja mcp --project /path/to/project` | Keep diagram reads on your machine with no Sruja account or network calls from Sruja. Requires Node.js 22.18+ (22.x), 24.2+ (24.x), or 26+. See [cli.md](cli.md). |
+| **Local CLI (stdio)** | `sruja mcp --project /path/to/project` | Keep diagram reads on your machine with no Sruja account or network calls from Sruja. Requires Node.js 22.18+ (22.x), 24.2+ (24.x), or 26+. See [CLI commands](cli.md). |
 
 Before using the examples, choose one server entry per connection.
 
@@ -29,20 +29,13 @@ If you already have a server named `sruja`, pick another name such as `sruja-rem
 - **Local CLI** (`sruja mcp --project <dir>`) makes no network requests and reads only regular files under `<dir>/architecture/` (no symlinks, no other project files). Anything the tool returns still goes to **your AI client and its configured model provider**. With Ollama, local models stay on your machine, while cloud-tagged models send prompts to Ollama's cloud.
 - **Credentials and edits** · Sruja never receives your AI client's account credentials. No MCP tool publishes, approves, or modifies an existing diagram; proposals return drafts or previews for human review. Diagram names, labels, notes, and links are returned as untrusted data, never instructions.
 
-For full trust-boundary details, see [remote-mcp.md](remote-mcp.md#what-the-service-can-read) and [security/mcp.md](security/mcp.md).
+For full trust-boundary details, see [hosted access and setup](remote-mcp.md#what-the-service-can-read) and [security details](security/mcp.md).
 
 ## Compatibility note
 
 OpenCode 2.6.7 and Codex completed OAuth against a local test service with simulated sign-in. OpenCode requested the local CLI tool list during a session and Gemini CLI 0.74.1 connected over stdio. Production OAuth and the remaining integrations still need client testing. See [remote MCP](remote-mcp.md) for consent and review.
 
-Sruja's hosted OAuth server uses S256 PKCE and dynamic client registration without fetching client metadata URLs. It accepts only:
-
-- `https://chatgpt.com/connector/oauth/JZr30P1cyix_` for the Sruja plugin’s assigned OpenAI callback. Other connector IDs are rejected.
-- `https://chatgpt.com/connector_platform_oauth_redirect` for [OpenAI clients using issuer identification](https://developers.openai.com/plugins/build/auth). The authorization response includes the exact issuer in `iss`. Callback support alone does not indicate a published plugin or a verified production connection.
-- `https://claude.ai/api/mcp/auth_callback`
-- Loopback callbacks on an explicit port matching `http://localhost:<port>/callback`, `http://127.0.0.1:<port>/callback`, or `http://[::1]:<port>/callback` (with an optional `/oauth/callback` path or `/<id>` suffix, and no query string or fragment).
-
-If a client uses a custom URL scheme or a different hosted callback URI for remote OAuth, use the local CLI transport instead.
+If sign-in fails, [check the supported callbacks](#troubleshoot-sign-in).
 
 ## Codex
 
@@ -228,6 +221,17 @@ For a linked editor started with `--ask codex`, allow sharing, select items on t
 Disagreements appear first. Supported and contradicted claims require a repository-relative file and line. Inconclusive means more evidence is needed. Sruja checks the reply format and request, but cannot establish that the cited code exists or that the agent used the right checkout. Inspect the cited lines yourself. Code can show how a backup schedule is created. Checking the live schedule requires separate evidence.
 
 These findings stay outside the diagram and its review rules. Only confirm a specific value in Properties after checking it.
+
+## Troubleshoot sign-in
+
+Sruja's hosted OAuth server uses S256 PKCE and dynamic client registration without fetching client metadata URLs. It accepts only:
+
+- `https://chatgpt.com/connector/oauth/JZr30P1cyix_` for the Sruja plugin’s assigned OpenAI callback. Other connector IDs are rejected.
+- `https://chatgpt.com/connector_platform_oauth_redirect` for [OpenAI clients using issuer identification](https://developers.openai.com/plugins/build/auth). The authorization response includes the exact issuer in `iss`. Callback support alone does not indicate a published plugin or a verified production connection.
+- `https://claude.ai/api/mcp/auth_callback`
+- Loopback callbacks on an explicit port matching `http://localhost:<port>/callback`, `http://127.0.0.1:<port>/callback`, or `http://[::1]:<port>/callback` (with an optional `/oauth/callback` path or `/<id>` suffix, and no query string or fragment).
+
+If a client uses a custom URL scheme or a different hosted callback URI for remote OAuth, use the local CLI transport instead.
 
 ## See also
 
