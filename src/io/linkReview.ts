@@ -10,7 +10,7 @@ export type ReviewOutcome = 'approve' | 'changes'
  * made under the same id. A decision always names the version it is about: it can never land on a newer one.
  */
 export type ReviewRequest =
-  | { action: 'request'; linkMadeAt: string; version: number; reviewers: string[]; note?: string }
+  | { action: 'request'; linkMadeAt: string; version: number; reviewers: string[]; grantRevision?: string; note?: string }
   | { action: ReviewOutcome; linkMadeAt: string; version: number; reason: string }
   /** Puts the address `by` in the place of `reviewer`, who has not decided yet. */
   | { action: 'replace'; linkMadeAt: string; version: number; reviewer: string; by: string }

@@ -20,6 +20,7 @@ export function LinkReaders({ owned, busy, change }: {
   const [submitted, setSubmitted] = useState('')
   const named = owned.audience === 'named'
   const { readers } = owned
+  const hasExternal = readers.some(one => one.external)
   const filtered = readers.filter(reader => reader.email.includes(search.trim().toLowerCase()))
   const email = address.trim().toLowerCase()
   const known = readers.some((reader) => reader.email === email)
@@ -36,7 +37,8 @@ export function LinkReaders({ owned, busy, change }: {
         {named ? 'Only you, accepted publishers and named readers can open this link.' : 'Everyone in your Workspace can open this link.'}
         {!owned.personalTeam && ' Changing this keeps the reader list.'}
       </p>
-      {!owned.personalTeam && <div className="link-access__actions">
+      {hasExternal && <p className="share__note">Remove external readers before opening this link to your Workspace.</p>}
+      {!owned.personalTeam && !hasExternal && <div className="link-access__actions">
         <button type="button" className="button" data-access-next ref={toggle} aria-disabled={busy || confirm} onClick={() => {
           if (busy || confirm) return
           if (named) setConfirm(true)
@@ -79,7 +81,7 @@ export function LinkReaders({ owned, busy, change }: {
             const duplicate = same.length > 1
             return (
               <li key={`${reader.email}-${position}`} className="link-access__row">
-                <span className="link-access__person">{reader.email} <span className="share__note">· {reader.bound ? 'Account linked' : 'Account not linked yet'}</span></span>
+                <span className="link-access__person">{reader.email} {reader.external && "· External "}<span className="share__note">· {reader.bound ? 'Account linked' : 'Account not linked yet'}</span></span>
                 {position === 0 && (
                   <button type="button" className="button" aria-label={`Remove ${duplicate ? 'both readers' : 'reader'} ${reader.email}`} aria-disabled={busy} onClick={(event) => {
                     if (busy) return

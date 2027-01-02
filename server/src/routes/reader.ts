@@ -23,11 +23,21 @@ export function matchesTeam(link: Pick<ShareRecord, 'personalTeam' | 'teamDomain
 
 export const verifiedPerson = (who: Who): Person => ({ uid: who.uid, email: (who.emailVerified && who.email) || '' })
 
+export function externalReader(link: ReadableLink, who: Who, at: number): boolean {
+  const email = verifiedPerson(who).email.toLowerCase()
+  const domain = email.split('@')[1]
+  return !!link.teamDomain && !link.personalTeam && !!domain && domain !== link.teamDomain &&
+    who.signInProvider === 'google.com' && (domain === 'gmail.com' ? who.personalGoogle === true : who.hd === domain) &&
+    signInIsFresh(who, at) && link.access?.audience === 'named' &&
+    link.access.readers.some(one => one.external === true && one.email === email && (!one.uid || one.uid === who.uid))
+}
+
 /** Checks the caller before returning even a title or a count. Only the first use of a verified address needs a transaction. */
-export async function mayOpen(records: ShareStore, link: ReadableLink, who: Who, at: number): Promise<boolean> {
-  if (link.mode !== 'team' || link.expiresAt.getTime() <= at || !matchesTeam(link, who, at)) return false
+export async function mayOpen(records: ShareStore, link: ReadableLink, who: Who, at: number, allowExternal = false): Promise<boolean> {
+  const external = allowExternal && externalReader(link, who, at)
+  if (link.mode !== 'team' || link.expiresAt.getTime() <= at || (!external && !matchesTeam(link, who, at))) return false
   if (!isAcceptedSignIn(who) || !signInIsFresh(who, at)) return false
-  const person = verifiedPerson(who)
+  const person: Person = external ? { ...verifiedPerson(who), external: true } : verifiedPerson(who)
   if (!needsBinding(link, person)) return mayRead(link, who.uid)
   return claim(records, link, person)
 }
@@ -69,7 +79,9 @@ async function drain(records: ShareStore, link: ReadableLink, queue: Claim[], do
         return outcome
       })
       // Firestore may retry the callback. Only the committed state can grant a read.
-      for (const item of batch) item.resolve(result !== 'gone' && result.ok && mayRead(result, item.person.uid))
+      for (const item of batch) item.resolve(result !== 'gone' && result.ok && mayRead(result, item.person.uid) &&
+        (!item.person.external || (result.access.audience === 'named' && result.access.readers.some(one =>
+          one.external && one.email === item.person.email.toLowerCase() && one.uid === item.person.uid))))
     } catch (error) {
       for (const item of batch) item.reject(error)
     }

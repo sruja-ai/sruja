@@ -1,4 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import type { LinkAccess } from '../io/linkAccess.ts'
+import { fetchLinkAccess } from '../io/teamAccess.ts'
+import { followForAccount, type Followed } from './followForAccount.ts'
+import { useFollowing } from './useFollowing.ts'
+import { VersionReviewSlack } from './VersionReviewSlack.tsx'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { isRecord, isText } from '../model/guards.ts'
 import { discussionDraft, keepDiscussionDraft } from './discussionDrafts.ts'
@@ -36,18 +41,37 @@ function RequestForm({ share, linkMadeAt, latestVersion, place, onClose }: Props
   // The version the form was opened for. One published meanwhile is said, and never takes its place.
   const [version] = useState(latestVersion)
   const [request, setRequest] = useState(() => readRequest(discussionDraft(place)))
+  const follow = useCallback(
+    (tell: (state: Followed<LinkAccess>) => void) => followForAccount(token => fetchLinkAccess(share, token), tell),
+    [share],
+  )
+  const access = useFollowing(follow, { status: 'loading', heard: null, refusal: null })
+  const owned = access.heard?.owned
+  const reviewers = addressesIn(request.people)
+  const missing = owned?.audience === 'named' && access.heard?.revision
+    ? reviewers.filter(email => !owned.readers.some(one => one.email === email) &&
+      !owned.publishers.some(one => one.accepted && one.email === email))
+    : []
+  const self = firebaseAuth().current()
+  const external = !owned?.personalTeam && missing.some(email => !email.endsWith('@' + self?.hd))
+  const [consent, setConsent] = useState('')
+  const scope = JSON.stringify([access.heard?.revision, missing])
+  const needsGrant = missing.length > 0 && requestProblem(reviewers, '', self?.email ?? undefined) === null
   const peopleBox = useRef<HTMLTextAreaElement>(null)
   const { sending, trouble, setTrouble, start, warning } = useDraftSend<HTMLParagraphElement>(place, requestRefusalWords, () => onClose(true))
   useEffect(() => peopleBox.current?.focus(), [])
 
   const write = (part: Partial<Request>) => {
     const next = { ...request, ...part }
+    if (part.people !== undefined) {
+      setConsent('')
+      setTrouble(null)
+    }
     setRequest(next)
     keepDiscussionDraft(place, next.people === '' && next.note === '' ? '' : JSON.stringify(next))
   }
   const submit = () => {
     if (sending) return
-    const reviewers = addressesIn(request.people)
     const note = request.note.trim()
     const problem = requestProblem(reviewers, note, firebaseAuth().current()?.email ?? undefined)
     if (problem !== null) {
@@ -55,25 +79,36 @@ function RequestForm({ share, linkMadeAt, latestVersion, place, onClose }: Props
       peopleBox.current?.focus()
       return
     }
-    start(discussionDraft(place), () => sendReviewChange(share, { action: 'request', linkMadeAt, version, reviewers, ...(note === '' ? {} : { note }) }))
+    if (needsGrant && consent !== scope) return
+    start(discussionDraft(place), () => sendReviewChange(share, { action: 'request', linkMadeAt, version, reviewers, ...(needsGrant ? { grantRevision: access.heard?.revision } : {}), ...(note === '' ? {} : { note }) }))
   }
   return (
     <form className="discussion__write version-review__form" aria-label={`Ask for a review of version ${version}`} onSubmit={(event) => { event.preventDefault(); submit() }}>
       <label className="field__label" htmlFor={`${id}-people`}>Who should review version {version}?</label>
       <textarea
-        ref={peopleBox} id={`${id}-people`} className="text-input text-area" rows={2} value={request.people} readOnly={sending} inputMode="email" autoCapitalize="none" spellCheck={false}
+        ref={peopleBox} id={`${id}-people`} className="text-input text-area" rows={1} value={request.people} readOnly={sending} inputMode="email" autoCapitalize="none" spellCheck={false}
         aria-describedby={`${id}-help ${id}-trouble`} onChange={(event) => write({ people: event.target.value })}
       />
       <p id={`${id}-help`} className="share__note">
-        Enter 1 to 10 email addresses separated by spaces or commas. Each person must have access. Only the people you list here must approve this version. You and the person who published this version cannot be reviewers.
+        Up to 10 emails, separated by commas. Everyone listed must approve.
       </p>
+      {needsGrant && <label className="review-grant">
+        <input name="grant-review-access" type="checkbox" disabled={sending} checked={consent === scope} onChange={event => setConsent(event.target.checked ? scope : '')} />
+        <span><strong>{external ? 'Grant access outside your Workspace' : 'Grant reader access'}</strong>
+          <span>{missing.join(', ')}</span>
+          Includes past and future versions, review notes and decisions until removal or expiry.
+          {external && ' Use Gmail or a matching Google Workspace account.'}
+        </span>
+      </label>}
+      {owned?.audience === 'workspace' && reviewers.some(email => email.includes('@') && !email.endsWith('@' + self?.hd)) &&
+        <p className="share__note is-warning">For external reviewers, choose Limit to named people in Link settings first.</p>}
       <label className="field__label" htmlFor={`${id}-note`}>Note for the reviewers (optional)</label>
-      <textarea id={`${id}-note`} className="text-input text-area" rows={2} value={request.note} readOnly={sending} onChange={(event) => write({ note: event.target.value })} />
-      <p className="share__note">Sruja sends no email. They see it in their Library, under Waiting for your review.</p>
+      <textarea id={`${id}-note`} className="text-input text-area" rows={1} value={request.note} readOnly={sending} onChange={(event) => write({ note: event.target.value })} />
+      <p className="share__note">No email is sent. Share the link{import.meta.env.VITE_SLACK_NOTIFY === '1' && ' or send a Slack DM'} after saving.</p>
       {latestVersion !== version && <p className="share__note is-warning" role="status">Version {latestVersion} has been published since you opened this form. You are asking about version {version}. Cancel to ask about the newer one.</p>}
       <p ref={warning} id={`${id}-trouble`} className="share__note is-warning" role="status">{trouble}</p>
       <div className="discussion__buttons">
-        <button type="submit" className="button button--primary" aria-disabled={sending}>{sending ? 'Sending…' : 'Ask for the review'}</button>
+        <button type="submit" className="button button--primary" disabled={needsGrant && consent !== scope} aria-disabled={sending || (needsGrant && consent !== scope)}>{sending ? 'Sending…' : needsGrant ? 'Grant access and request review' : 'Ask for the review'}</button>
         <button type="button" className="button" aria-disabled={sending} onClick={() => {
           if (sending) return
           keepDiscussionDraft(place, '')
@@ -81,6 +116,8 @@ function RequestForm({ share, linkMadeAt, latestVersion, place, onClose }: Props
           onClose(false)
         }}>Cancel</button>
       </div>
+      {import.meta.env.VITE_SLACK_NOTIFY === '1' && owned && !owned.personalTeam &&
+        <VersionReviewSlack share={share} linkMadeAt={linkMadeAt} version={version} reviewers={[]} owner />}
     </form>
   )
 }

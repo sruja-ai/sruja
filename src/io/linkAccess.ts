@@ -27,7 +27,7 @@ export type LinkAccess = {
   owned?: {
     personalTeam?: true
     audience: Audience
-    readers: { email: string; bound: boolean }[]
+    readers: { email: string; bound: boolean; external?: true }[]
     publishers: { email: string; accepted: boolean }[]
     offeredTo?: string
     changes: AccessChange[]

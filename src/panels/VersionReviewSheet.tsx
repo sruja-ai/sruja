@@ -48,11 +48,8 @@ function LinkReviews({ share }: { share: string }) {
   }
   return (
     <div className="discussion">
-      <p className="share__note">
-        Named people approve one exact version of this link, or ask for changes. It is optional. It does not change the diagram or who can open the link.
-      </p>
-      {heard && <p className="version-review__standing">{approvalWords(heard)}</p>}
-      <div className="discussion__bar">
+      <div className="version-review__summary">
+        {heard && <p className="version-review__standing">{approvalWords(heard)}</p>}
         {refusal !== 'word' && (
           <button ref={keepDialogFocus} type="button" className="button" aria-disabled={status === 'loading'} onClick={() => status !== 'loading' && refresh()}>
             <RefreshCw size={14} aria-hidden="true" />

@@ -133,7 +133,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     <div className="version-review-slack" aria-label={`Slack notification for version ${version}`}>
       <p className="version-review-handoff__heading">Private Slack notification</p>
       {state.kind === 'ready' && <p className="share__note">{slackConnectionWords(state.connection, owner)}</p>}
-      {state.kind === 'ready' && connected && (
+      {state.kind === 'ready' && connected && reviewers.length > 0 && (
         <>
           <ul className="version-review-slack__reviewers" aria-label={`Reviewers of version ${version} to tell`}>
             {undecided.map((one) => (
@@ -151,7 +151,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
               </li>
             ))}
           </ul>
-          {undecided.length === 0 && <p className="share__note">Everyone asked has decided, so there is nobody left to tell.</p>}
+          {reviewers.length > 0 && undecided.length === 0 && <p className="share__note">Everyone asked has decided, so there is nobody left to tell.</p>}
         </>
       )}
       <div className="discussion__buttons version-review-slack__actions">

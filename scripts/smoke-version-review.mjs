@@ -72,15 +72,16 @@ async function twoPeople(browser, url, service) {
   const ana = await join(browser, url, service, 'ana', false)
   const ben = await join(browser, url, service, 'ben', true)
   try {
-    // Ana asks Ben. She cannot name herself, nor someone who cannot open the link.
+    // An owner cannot review their own version or accidentally grant access.
+    await service.access('add-reader', 'cy')
     await ana.open()
     await ana.says('No version has been approved yet. The latest is version 1.')
     await ask(ana, 1, `ana@${DOMAIN}`)
     await ana.says('you cannot also be a reviewer')
     await ana.dialog.getByLabel('Who should review version 1?').fill(`${BEN}, zed@${DOMAIN}`)
-    await ana.act(ana.button('Ask for the review'))
-    await ana.says('Everyone you name must be able to open this link')
-    await service.access('add-reader', 'cy')
+    const grant = ana.button('Grant access and request review')
+    await grant.waitFor()
+    assert.ok(await grant.isDisabled())
     await ana.dialog.getByLabel('Who should review version 1?').fill(`cy@${DOMAIN}`)
     await ana.dialog.getByLabel('Note for the reviewers').fill('Is the ledger right?')
     await ana.act(ana.button('Ask for the review'))

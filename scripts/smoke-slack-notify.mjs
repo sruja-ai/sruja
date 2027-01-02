@@ -105,12 +105,6 @@ async function join(browser, url, service, uid, phone, reviewHash) {
   return person
 }
 
-async function ask(ana, version, people) {
-  await ana.act(ana.button(`Ask for a review of version ${version}`))
-  await ana.dialog.getByLabel(`Who should review version ${version}?`).fill(people)
-  await ana.act(ana.button('Ask for the review'))
-}
-
 /** What the browser of a page keeps, as one text, to look for a secret in. */
 const storageOf = (page) => page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]))
 
@@ -118,7 +112,16 @@ async function connectAndNotify(browser, url, service, slack) {
   const ana = await join(browser, url, service, 'ana', false)
   try {
     await ana.open()
-    await ask(ana, 1, BEN)
+    await ana.act(ana.button('Ask for a review of version 1'))
+    const people = ana.dialog.getByLabel('Who should review version 1?')
+    await people.fill('eve@other.example')
+    const grant = ana.dialog.getByRole('checkbox', { name: /Grant access outside/ })
+    await grant.check()
+    await people.fill('another@other.example')
+    assert.equal(await grant.isChecked(), false)
+    await ana.button('Connect Slack').waitFor()
+    await people.fill(BEN)
+    await ana.act(ana.button('Ask for the review'))
     const card = ana.card(1)
     await card.getByText('Waiting for 1 of 1 person').waitFor()
     const slackBlock = card.getByLabel('Slack notification for version 1')
@@ -271,13 +274,33 @@ export async function checkSlackNotify(browser) {
     const { aFakeDb } = await vite.ssrLoadModule('/server/test/shareDb.ts')
     const { shareRecords } = await vite.ssrLoadModule('/server/src/shareRecords.ts')
     const { slackWorkspaces } = await vite.ssrLoadModule('/server/src/slackWorkspaces.ts')
-    const db = aFakeDb()
-    const workspaces = slackWorkspaces(db, { appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
-    const service = await startService(vite, FIRST, { RECORDS: shareRecords(db, undefined, workspaces), SLACK_NOTIFY: true, SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
-    await connectAndNotify(browser, vite.resolvedUrls.local[0], service, slack)
-    await phoneWalk(browser, vite.resolvedUrls.local[0], service, slack)
-    await revokedDisconnectWalk(browser, vite.resolvedUrls.local[0], service)
-    await followNotice(browser, vite.resolvedUrls.local[0], service, slack)
+    const createPilot = () => {
+      const db = aFakeDb()
+      const workspaces = slackWorkspaces(db, { appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
+      return startService(vite, FIRST, { RECORDS: shareRecords(db, undefined, workspaces), SLACK_NOTIFY: true, SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
+    }
+    const service = await createPilot()
+    const mobile = await join(browser, vite.resolvedUrls.local[0], service, 'ana', true)
+    try {
+      await mobile.open()
+      await mobile.act(mobile.button('Ask for a review of version 1'))
+      await mobile.dialog.getByLabel('Who should review version 1?').fill('eve@other.example')
+      const button = mobile.button('Grant access and request review')
+      await button.waitFor()
+      assert.ok(await button.isDisabled())
+      await mobile.dialog.getByRole('checkbox', { name: /Grant access outside/ }).check()
+      await mobile.fits('external reviewer consent')
+      await mobile.act(button)
+      await mobile.card(1).getByText('Waiting for 1 of 1 person').waitFor()
+      assert.equal(slack.posts.length, 0)
+    } finally {
+      await mobile.context.close()
+    }
+    const pilot = await createPilot()
+    await connectAndNotify(browser, vite.resolvedUrls.local[0], pilot, slack)
+    await phoneWalk(browser, vite.resolvedUrls.local[0], pilot, slack)
+    await revokedDisconnectWalk(browser, vite.resolvedUrls.local[0], pilot)
+    await followNotice(browser, vite.resolvedUrls.local[0], pilot, slack)
   } finally {
     await vite.close()
     if (before.review === undefined) delete process.env.VITE_VERSION_REVIEW

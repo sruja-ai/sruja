@@ -47,7 +47,7 @@ export function readReview(value: unknown): ReviewRequest | 'reviewers' | 'feedb
   if (note === null) return 'feedback-message'
   const { reviewers } = value
   if (reviewers.length === 0 || reviewers.length > REVIEWER_LIMIT * 2 || !reviewers.every((one) => typeof one === 'string')) return 'reviewers'
-  return { action, linkMadeAt, version, reviewers: reviewers as string[], ...(note === '' ? {} : { note }) }
+  return { action, linkMadeAt, version, ...(typeof value.grantRevision === 'string' ? { grantRevision: value.grantRevision } : {}), reviewers: reviewers as string[], ...(note === '' ? {} : { note }) }
 }
 
 /**

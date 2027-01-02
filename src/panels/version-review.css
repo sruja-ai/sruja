@@ -87,3 +87,43 @@
     align-content: center;
   }
 }
+
+.review-grant {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--ink-500);
+  border-radius: var(--radius-m);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.review-grant > span {
+  display: grid;
+  gap: var(--space-4);
+}
+.review-grant input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--accent-strong);
+}
+.version-review__summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-8);
+  align-items: center;
+}
+.version-review__summary .button {
+  justify-self: end;
+  grid-column: 2;
+}
+.version-review__form .text-area {
+  min-height: var(--space-44);
+}
+.version-review__form .version-review-slack {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-12);
+}
