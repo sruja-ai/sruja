@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
 import { resumeIfLanded } from './smoke-landing.mjs'
+import { reviewBlocks } from '../server/src/slackCard.ts'
 import { slackProvider } from '../server/src/slackProvider.ts'
 import { block, bundle, DOMAIN, drawing, fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
 
@@ -153,6 +154,7 @@ async function connectAndNotify(browser, url, service, slack) {
     await slackBlock.getByText(`Told ${BEN} in Slack. They decide in Sruja; nothing else was sent.`).waitFor()
     assert.deepEqual(slack.posts, [{
       channel: 'UBEN1', text: `Please review version 1 in Sruja: ${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`,
+      blocks: reviewBlocks(1, `${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`),
       unfurl_links: false, unfurl_media: false,
     }])
     await slackBlock.getByText('Told in Slack').waitFor()

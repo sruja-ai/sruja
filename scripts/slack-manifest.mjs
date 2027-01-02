@@ -19,6 +19,9 @@ if (!origin || !URL.canParse(origin) || !origin.startsWith('https://') || new UR
     },
     settings: {
       org_deploy_enabled: false, socket_mode_enabled: false, token_rotation_enabled: false,
+      ...(process.argv.includes('--actions') ? {
+        interactivity: { is_enabled: true, request_url: origin + '/slack/interactions' },
+      } : {}),
       ...(process.argv.includes('--events') ? {
         event_subscriptions: { request_url: origin + '/slack/events', bot_events: ['app_uninstalled', 'tokens_revoked'] },
       } : {}),

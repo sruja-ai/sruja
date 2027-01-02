@@ -4,8 +4,7 @@ import type { SlackWorkspaces } from './slackWorkspaces.ts'
 const encoder = new TextEncoder()
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
-/** Only signed Slack events can clear a workspace. Verify the raw body before parsing or returning a challenge. */
-export function slackEvents(workspaces: SlackWorkspaces, signingSecret: string) {
+export function signedSlackBody(signingSecret: string) {
   if (!signingSecret.trim()) throw new Error('Missing Slack signing secret')
   const key = crypto.subtle.importKey('raw', encoder.encode(signingSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
   return async (request: Request, now: number) => {
@@ -20,8 +19,19 @@ export function slackEvents(workspaces: SlackWorkspaces, signingSecret: string) 
     input.set(body.bytes, prefix.length)
     const tag = Uint8Array.from(signature.slice(3).match(/../g)!, pair => parseInt(pair, 16))
     if (!await crypto.subtle.verify('HMAC', await key, tag, input)) return reply(401, null)
+    return { text: new TextDecoder().decode(body.bytes), timestamp: Number(timestamp) }
+  }
+}
+
+/** Only signed Slack events can clear a workspace. Verify the raw body before parsing or returning a challenge. */
+export function slackEvents(workspaces: SlackWorkspaces, signingSecret: string) {
+  const verify = signedSlackBody(signingSecret)
+  return async (request: Request, now: number) => {
+    const body = await verify(request, now)
+    if (body instanceof Response) return body
+    const { timestamp } = body
     let data: unknown
-    try { data = JSON.parse(new TextDecoder().decode(body.bytes)) } catch { return reply(400, null) }
+    try { data = JSON.parse(body.text) } catch { return reply(400, null) }
     if (!record(data)) return reply(400, null)
     if (data.type === 'url_verification' && typeof data.challenge === 'string') return reply(200, null, { challenge: data.challenge })
     const { event, team_id, event_time } = data

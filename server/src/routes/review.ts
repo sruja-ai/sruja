@@ -1,4 +1,4 @@
-import { externalReader, signInIsFresh } from './reader.ts'
+import { externalReader, signInIsFresh, TEAM_SESSION_MS } from './reader.ts'
 import { isPersonalAccount, readToLimit, reply, withinReadBudget, type Allowed, type Who } from '../http.ts'
 import type { ReviewQueue, WaitingReview } from '../../../src/io/linkReview.ts'
 import type { ShareRecord } from '../records.ts'
@@ -49,6 +49,12 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
 
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
+  if (asked?.action === 'slack-actions') {
+    const { who } = access
+    if (!env.SLACK_INTERACTIONS || !env.SLACK_NOTIFY || who.signInProvider !== 'google.com' ||
+      !who.authTime || !signInIsFresh(who, now)) return reply(403, allowed, { error: 'word' })
+    person.slackUntil = Math.min(now + 86400000, who.authTime * 1000 + TEAM_SESSION_MS)
+  }
   if (person.external && (asked?.action === 'request' || asked?.action === 'replace')) return reply(403, allowed, { error: 'word' })
   // Keep errors from the store, including fragments of unreadable review data, out of request logs.
   const result = await env.RECORDS!.review(access.record, person, asked).catch(() => null)
@@ -60,6 +66,9 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     if (result.error === 'review-missing') return reply(409, allowed, { error: 'none' })
     if (result.error === 'review-exists') return reply(409, allowed, { error: 'review-exists' })
     return reply(400, allowed, result)
+  }
+  if ('reviews' in result && (!env.SLACK_INTERACTIONS || !env.SLACK_NOTIFY || !env.REVIEW_WRITES)) {
+    for (const review of result.reviews) delete review.slackActions
   }
   if (!asked && 'reviews' in result && new URL(request.url).searchParams.get('view') === 'assignments') {
     if (!result.canRequest) return reply(403, allowed, { error: 'word' })

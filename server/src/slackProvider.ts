@@ -25,7 +25,8 @@ export type SlackProvider = {
   authorizeUrl(redirectUri: string, state: string): string
   install(code: string, redirectUri: string): Promise<SlackInstall | SlackInstallRefused>
   lookupByEmail(token: string, email: string): Promise<SlackLookup>
-  postDirect(token: string, userId: string, text: string): Promise<SlackSend>
+  postDirect(token: string, userId: string, text: string, blocks?: unknown[]): Promise<SlackSend>
+  openModal?(token: string, trigger: string, view: object): Promise<boolean>
 }
 
 export type SlackProviderSettings = { clientId: string; clientSecret: string; appId?: string }
@@ -111,11 +112,18 @@ export function slackProvider(settings: SlackProviderSettings, post: Post = (url
       const answer = sorted(await ask(post, `${API}users.lookupByEmail?${new URLSearchParams({ email })}`, { method: 'GET', headers: bearer(token) }, timeoutMs), false)
       return answer.ok ? { ok: true, user: answer.body.user } : { ok: false, reason: answer.reason === 'uncertain' ? 'failed' : answer.reason, ...(answer.error === undefined ? {} : { error: answer.error }) }
     },
-    async postDirect(token, userId, text) {
+    async openModal(token, trigger, view) {
+      const answer = await ask(post, API + 'views.open', {
+        method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ trigger_id: trigger, view }),
+      }, Math.min(timeoutMs, 2000))
+      return sorted(answer, true).ok
+    },
+    async postDirect(token, userId, text, blocks) {
       // A user's id as the channel opens a direct message with that user; previews are off, so the link stays a link.
       const answer = sorted(await ask(post, `${API}chat.postMessage`, {
         method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify({ channel: userId, text, unfurl_links: false, unfurl_media: false }),
+        body: JSON.stringify({ channel: userId, text, blocks, unfurl_links: false, unfurl_media: false }),
       }, timeoutMs), true)
       return answer.ok ? { ok: true, ts: typeof answer.body.ts === 'string' ? answer.body.ts : '' }
         : { ok: false, reason: answer.reason === 'unmapped' ? 'failed' : answer.reason, ...(answer.error === undefined ? {} : { error: answer.error }) }

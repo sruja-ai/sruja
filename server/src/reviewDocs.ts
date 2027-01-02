@@ -17,7 +17,7 @@ type Fields = Record<string, unknown>
  * sent. `claimId` names that claim alone and `slackId` the installation it was made under, so a result that comes back late settles
  * or revokes nothing but its own.
  */
-export type SlackNoticeRecord = { claimId: string; slackId: string; teamId: string; generation: number; state: 'pending' | 'sent' | 'failed' | 'uncertain' | 'revoked'; at: string; by: string; ts?: string }
+export type SlackNoticeRecord = { recipient?: string; claimId: string; slackId: string; teamId: string; generation: number; state: 'pending' | 'sent' | 'failed' | 'uncertain' | 'revoked'; at: string; by: string; ts?: string }
 
 /**
  * A review of one version, as its document keeps it: who asked, who was asked, and every decision since. Account ids stay
@@ -27,6 +27,8 @@ export type StoredReview = {
   version: number
   /** Of the version's diagram as it was published. A decision that finds other content under the same number is refused. */
   fingerprint: string
+  slackGrants?: Record<string, { uid: string; until: number; revision: string; nonce: string }>
+  comments?: { by: string; at: string; text: string; viewId: string }[]
   asked: { uid: string; by: string; at: string }
   publishedBy: string
   /** The account that published the version. Missing where the version was published before accounts were kept beside it. */
@@ -141,9 +143,16 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
       decision: decision ? visible(decision) : null,
     }
   })
+  const self = reviewerFor(review, person)
+  const notice = activeTeam && self && self.email === person.email.toLowerCase() && !self.uid
+    ? noticeEntryFor(review, activeTeam, self.email, generationOf(review, self.email)) : undefined
+  const grant = notice && review.slackGrants?.[notice.claimId]
   const mine = review.decisions.findLast((one) => one.uid === person.uid)
   return {
     version: review.version,
+    ...(notice?.recipient && notice.state === 'sent' && notice.slackId === link.slack?.id && link.access?.revision
+      ? { slackActions: !!grant && grant.uid === person.uid && grant.until > now.getTime() && grant.revision === link.access.revision } : {}),
+    ...(review.comments?.length ? { comments: review.comments.map(({ by, at, text }) => ({ by, at, text })) } : {}),
     inHistory: kept.has(review.version),
     askedBy: review.asked.by,
     askedAt: review.asked.at,

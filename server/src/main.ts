@@ -19,6 +19,7 @@ import { firestoreLimiter } from './firestoreLimiter.ts'
 import { firestoreShareDb } from './firestoreShareDb.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import { chatPoster } from './notify.ts'
+import { slackInteractions } from './slackInteractions.ts'
 import { slackPilot } from './slackPilot.ts'
 import { slackProvider } from './slackProvider.ts'
 import { googleMailer } from './mailer.ts'
@@ -130,6 +131,9 @@ const env: Omit<Env, 'clientAddress'> = {
   // Turn on only after the Slack app exists with its three scopes and its redirect URL. See the README.
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true' && !!pilot && !!SLACK && process.env.REVIEW_WRITES === 'true',
   SLACK_EVENTS: pilot?.events,
+  SLACK_INTERACTIONS: process.env.SLACK_ACTIONS === 'true' && pilot && SLACK && session
+    ? slackInteractions(db, pilot.workspaces, SLACK, process.env.SLACK_SIGNING_SECRET!, session.verifyTeamsRecipientAddress)
+    : undefined,
   SLACK,
   SLACK_CALLBACK_ORIGIN: process.env.SLACK_CALLBACK_ORIGIN ?? '',
   // Off by default and unprovisioned until maintainer approves Entra app, Azure Bot, and secret storage. See docs/teams-review-notifications.md.

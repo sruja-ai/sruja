@@ -10,6 +10,7 @@ export type ReviewOutcome = 'approve' | 'changes'
  * made under the same id. A decision always names the version it is about: it can never land on a newer one.
  */
 export type ReviewRequest =
+  | { action: 'slack-actions'; linkMadeAt: string; version: number; enable: boolean }
   | { action: 'request'; linkMadeAt: string; version: number; reviewers: string[]; grantRevision?: string; note?: string }
   | { action: ReviewOutcome; linkMadeAt: string; version: number; reason: string }
   /** Puts the address `by` in the place of `reviewer`, who has not decided yet. */
@@ -38,6 +39,8 @@ export type ReviewerNotice = { state: 'sent' | 'sending' | 'uncertain'; at: stri
 
 /** One version a publisher asked to have reviewed, and how its review stands. */
 export type ReviewView = {
+  slackActions?: boolean
+  comments?: { by: string; at: string; text: string }[]
   version: number
   /** Whether the version can still be opened. One that left the history keeps its decisions and loses its diagram. */
   inHistory: boolean
