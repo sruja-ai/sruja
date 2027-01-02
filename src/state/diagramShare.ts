@@ -93,7 +93,7 @@ async function askToSignIn(ask: SignInAsk): Promise<void> {
  * Opens what a shared link holds. The open diagram stays usable while the link loads, and text still in a field would be
  * lost when another diagram replaces it, so once `isHeard` returns true the link is not opened, and a toast says so.
  */
-async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: string; key: null; version?: number; linkMadeAt?: string }, clear: (diagramIds: readonly string[]) => void, isHeard: () => boolean): Promise<void> {
+async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: string; key: null; version?: number; linkMadeAt?: string; orbit?: true }, clear: (diagramIds: readonly string[]) => void, isHeard: () => boolean): Promise<void> {
   // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.
   if (link.key === null) {
     // A build without identity has no sign-in to give the link: say so, with no action that cannot work.
@@ -173,6 +173,12 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
     }
     ctx.tellOpened(title, opened, prepared)
     clear(diagramIdsIn(prepared))
+    if (link.orbit && requestedVersion !== undefined && current()) {
+      const viewer = await import('../panels/ReviewOrbit.tsx').catch(() => null)
+      if (current() && !isHeard() && !viewer?.showOrbit(result.model, requestedVersion, current)) {
+        useUi.getState().toast('error', 'The 3D overview is unavailable. The pinned diagram is open.')
+      }
+    }
     return
   }
   const fetched = await fetchShare(link.id)

@@ -945,7 +945,10 @@ sent without that press. Sruja sends no email and never posts the card to a chan
 The card links to the exact version with `#s=<id>&v=<version>&m=<linkMadeAt>`. By default it excludes diagram data, notes and addresses.
 With the [preview pilot](../docs/sharing-deploy.md#private-slack-diagram-previews) enabled, a sender may add
 `"preview": true` to one notify request. The service renders a PNG from the retained version in the claim.
-The preview uses the native light SVG exporter and bundled font for the entry diagram. It shows
+With both `"preview": true` and `"animated": true`, the same gate and file scope allow a
+short GIF instead. It shows an illustrative projection of entry blocks and connections and
+links to an interactive read-only overview. The GIF omits group names and edge captions.
+The static preview uses the native light SVG exporter and bundled font for the entry diagram. It shows
 block and group names, icons, outlines, positions, routes and connection labels, including labels derived
 from interactions and protocols. An opens marker shows when a block links to another diagram.
 The exporter may shorten text. Canvas notes, property summaries,

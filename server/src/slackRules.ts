@@ -64,7 +64,7 @@ export type SlackInstallation = {
 export type SlackPending = { state: string; by: string; at: string; redirect: string; expectedTeamId?: string; finishId?: string }
 
 /** What a sender asks: that one reviewer of one version be told. The address is the one the review names, never a Slack id. */
-export type SlackNoticeRequest = { action: 'notify'; linkMadeAt: string; version: number; reviewer: string; preview?: true }
+export type SlackNoticeRequest = { action: 'notify'; linkMadeAt: string; version: number; reviewer: string; preview?: true; animated?: true }
 
 /** What the owner sends to finish a connect: Slack's code and the state the owner's own connect started. */
 export type SlackFinishRequest = { action: 'finish'; code: string; state: string }
@@ -120,7 +120,7 @@ export function readSlackNotice(value: unknown): SlackNoticeRequest | 'reviewers
   const { linkMadeAt, version, reviewer } = value
   if (typeof linkMadeAt !== 'string' || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return 'word'
   if (typeof reviewer !== 'string' || reviewer.trim() === '' || reviewer.length > 254) return 'reviewers'
-  return { action: 'notify', linkMadeAt, version, reviewer: emailOf(reviewer), ...(value.preview === true ? { preview: true } : {}) }
+  return { action: 'notify', linkMadeAt, version, reviewer: emailOf(reviewer), ...(value.preview === true ? { preview: true, ...(value.animated === true ? { animated: true as const } : {}) } : {}) }
 }
 
 /**

@@ -57,13 +57,13 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     if (mounted.current) setNotice({ tone, text })
   }
 
-  const notify = async (reviewer: string, preview: boolean) => {
+  const notify = async (reviewer: string, preview: boolean, animated: boolean) => {
     // `aria-disabled` and not `disabled`, so the focus stays while an answer is waited for: a press still arrives, here and in connect and
     // disconnect below, and is turned away.
     if (busy !== null) return
     setBusy(reviewer)
     setNotice(null)
-    const reply = await withToken((token) => notifyReviewerInSlack(share, { linkMadeAt, version, reviewer, ...(preview ? { preview: true } : {}) }, token))
+    const reply = await withToken((token) => notifyReviewerInSlack(share, { linkMadeAt, version, reviewer, ...(preview ? { preview: true, ...(animated ? { animated: true as const } : {}) } : {}) }, token))
     if (!mounted.current) return
     setBusy(null)
     if (reply === null) return say('warning', SIGNED_OUT)
@@ -149,7 +149,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
                     ? <span className="discussion__place">{slackNotifiedWords(one.notified)}</span>
                     : (
                       <SlackSend key={JSON.stringify([share, linkMadeAt, version, one.by])} reviewer={one.by} channels="Slack"
-                        previews={state.connection.connected && !!state.connection.previews} busy={busy} send={preview => void notify(one.by, preview)} />
+                        previews={state.connection.connected && !!state.connection.previews} busy={busy} send={(preview, animated) => void notify(one.by, preview, animated)} />
                     )}
               </li>
             ))}

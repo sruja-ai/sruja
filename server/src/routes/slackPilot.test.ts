@@ -581,7 +581,7 @@ async function previewPilot(previews = true) {
   const version = { linkMadeAt: made, version: 1 }
   const reviewer = 'ben@example.org'
   expect((await call('ana', first, { ...version, action: 'request', reviewers: [reviewer] }, '/review')).status).toBe(201)
-  const notify = (preview: unknown = true) => call('ana', first, { ...version, action: 'notify', reviewer, preview, diagram: 'draft' })
+  const notify = (preview: unknown = true, animated?: unknown) => call('ana', first, { ...version, action: 'notify', reviewer, preview, animated, diagram: 'draft' })
   const upload = vi.fn(async (_token: string, _png: Uint8Array): Promise<string | undefined> => 'FPRIVATE')
   provider.uploadPrivate = upload
   return { ...setup, notify, upload }
@@ -637,4 +637,21 @@ it('refuses a retained version whose content no longer matches the assignment', 
   expect((await notify()).status).toBe(409)
   expect(upload).not.toHaveBeenCalled()
   expect(provider.postDirect).not.toHaveBeenCalled()
+})
+
+it('adds one private GIF and the pinned 3D link only with explicit animation consent', async () => {
+  const { notify, upload, provider } = await previewPilot()
+  expect((await notify(true, true)).body).toEqual({ state: 'sent', preview: true })
+  expect(Buffer.from(upload.mock.calls[0]![1]).toString('ascii', 0, 6)).toBe('GIF89a')
+  const blocks = JSON.stringify(vi.mocked(provider.postDirect).mock.calls)
+  expect(blocks).toContain('&amp;v=1&amp;m=')
+  expect(blocks).toContain('&amp;view=orbit|Explore in 3D')
+  expect((await notify(true, true)).body.duplicate).toBe(true)
+  expect(provider.postDirect).toHaveBeenCalledTimes(1)
+  for (const [preview, animated] of [[false, true], [true, 'true']]) {
+    const next = await previewPilot()
+    await next.notify(preview, animated)
+    expect(next.upload).toHaveBeenCalledTimes(preview ? 1 : 0)
+    expect(JSON.stringify(vi.mocked(next.provider.postDirect).mock.calls)).not.toContain('view=orbit')
+  }
 })

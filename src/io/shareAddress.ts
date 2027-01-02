@@ -54,7 +54,7 @@ export function isLinkMadeAt(value: string): boolean {
 }
 
 /** What a page's address names after its #: sealed (`key` set) or team (`key` null, with optional exact `version` and `linkMadeAt` pair). */
-export type OpenedLink = SharedLink | { id: string; key: null; version?: number; linkMadeAt?: string }
+export type OpenedLink = SharedLink | { id: string; key: null; version?: number; linkMadeAt?: string; orbit?: true }
 
 /** The share a page's address names after its #, or null where it names none, one that is not whole, or a malformed version pin. */
 export function sharedLinkIn(hash: string): OpenedLink | null {
@@ -70,7 +70,7 @@ export function sharedLinkIn(hash: string): OpenedLink | null {
     if (versions.length !== 1 || madeAts.length !== 1) return null
     if (!/^[1-9]\d*$/.test(versions[0]!) || !isLinkMadeAt(madeAts[0]!)) return null
     const version = Number(versions[0])
-    return Number.isSafeInteger(version) && version >= 1 ? { id, key: null, version, linkMadeAt: madeAts[0]! } : null
+    return Number.isSafeInteger(version) && version >= 1 ? { id, key: null, version, linkMadeAt: madeAts[0]!, ...(asked.get('view') === 'orbit' ? { orbit: true as const } : {}) } : null
   }
   // Encrypted anonymous links have no version history; refuse a mixed link instead of ignoring `v` or `m`.
   if (versions.length > 0 || madeAts.length > 0) return null

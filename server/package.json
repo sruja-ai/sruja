@@ -22,6 +22,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "dejavu-fonts-ttf": "^2.37.3",
     "firebase-admin": "^14.7.0",
+    "gifenc": "1.0.3",
     "google-auth-library": "^11.4.1",
     "nodemailer": "^11.4.1"
   },

@@ -1,0 +1,30 @@
+.review-orbit {
+  background: var(--panel);
+  color: var(--ink-900);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  width: min(960px, 94vw);
+  max-height: 94dvh;
+  padding: 0;
+  margin: auto;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.review-orbit::backdrop { background: color-mix(in srgb, var(--ink-900) 60%, transparent); }
+.review-orbit :is(header, footer, label) { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); }
+.review-orbit :is(header, footer, p) { padding: var(--space-12) var(--space-16); margin: 0; }
+.review-orbit header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.review-orbit footer { border-top: 1px solid var(--line); }
+.review-orbit :is(button, select) {
+  color: inherit;
+  background: var(--panel-quiet);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: var(--space-10) var(--space-14);
+  max-width: 100%;
+  cursor: pointer;
+}
+.review-orbit input { accent-color: var(--accent); }
+.review-orbit p { font-size: 14px; color: var(--ink-700); }
+.orbit-stage { overflow: auto; max-height: 58dvh; }
+.orbit-stage img { display: block; max-width: none; }

@@ -288,7 +288,7 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   if (claimed.previewJson && upload) {
     try {
       const { uploadPreview } = await import('../slackPreview.ts')
-      file = await uploadPreview(claimed.previewJson, png => upload(claimed.token, png, current))
+      file = await uploadPreview(claimed.previewJson, image => upload(claimed.token, image, current), asked.animated)
     } catch {
       // A renderer or file outage cannot have sent a DM. Keep the link available.
     }
@@ -297,7 +297,7 @@ export async function teamSlack(request: Request, env: Env, name: string, record
       return reply(409, allowed, { error: 'slack-withdrawn' })
     }
   }
-  const post = () => provider.postDirect(claimed.token, recipient.id, reviewNoticeMessage(asked.version, url), reviewBlocks(asked.version, url, target, file))
+  const post = () => provider.postDirect(claimed.token, recipient.id, reviewNoticeMessage(asked.version, url), reviewBlocks(asked.version, url, target, file, asked.animated))
     .catch(() => ({ ok: false as const, reason: 'uncertain' as const }))
   let sent = await post()
   // Only a definitive block rejection is safe to retry. A timeout may have delivered the card.

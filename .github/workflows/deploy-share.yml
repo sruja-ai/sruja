@@ -24,6 +24,8 @@ on:
       - 'src/canvas/rout*.ts'
       - 'src/model/**/*.ts'
       - 'src/io/exportSvg*.ts'
+      - 'src/io/illustrate/art.ts'
+      - 'src/io/reviewOrbit.ts'
       - 'src/io/drawn*.ts'
       - 'src/packs/**/*.ts'
       - 'src/rules/**/*.ts'
