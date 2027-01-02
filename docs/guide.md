@@ -4,7 +4,7 @@ What the app can do, how sharing works and how to set up Google Drive. New here?
 
 ## Getting started
 
-The [README](../README.md#getting-started) walks through a first review. These steps show the shortest path from an empty canvas to a useful finding.
+The [first review guide](first-review.md) walks through a first review. These steps show the shortest path from an empty canvas to a useful finding.
 
 1. **Start with a sample or your system.** On an empty canvas, choose **Orders example** or **Import existing system**. To browse other examples, open **Sruja — Library → Examples**. To draw from scratch, choose **Add a block**.
 2. **Draw the flow.** Add a block from the canvas catalogue or start typing on the canvas. Drag from a block’s connection dot to another block, or press `Shift+L` and choose both blocks with the keyboard. Click a block or connection to edit its properties.
@@ -17,17 +17,17 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 
 ### Draw and edit
 
-- **Add a block:** Use **Add a block** on the canvas. Search by name, drag a result onto the canvas, or open **Browse categories** for starters, recent blocks and suggestions.
+- **Add a block:** Use **Add a block** on the canvas. Search by name, drag a result onto the canvas, or open **Browse categories** for starters, recent blocks and suggestions. **Likely next** offers connected blocks with a reason; **Start from a piece** or a starter on an empty canvas gives you a starting design.
 - **Connect blocks:** Drag from the source block’s dot to the destination. With nothing selected, `Shift+L` lets you choose both ends with the keyboard.
 - **Change a block’s type:** Select it, then choose **Properties → Change type**. Review which settings will be removed and the listed connections before **Apply type**. Position, notes and connections stay; Undo restores the type and settings.
 - **Describe a connection:** Select it and choose under **What it does** whether it calls, sends, takes, reads, writes, streams, uses, depends on or implements. The sentence under **Joins** explains the arrow and appears on the line unless you label it. **Protocol** describes how it is carried. Dashed means the sender does not wait; dotted means **Unspecified**. Dependencies and implementations have no timeout or protocol because nothing travels on them. Narrow gaps wrap the label or place it over the blocks.
 - **Set retry and timeout behavior:** Select a connection and set **Retries** to the number of extra attempts, and **Timeout** to how long a call waits. Mark a call safe to repeat only when repeating it cannot cause a second effect. See [the retry walkthrough](retry-walkthrough.md).
 - **Draw common system parts:** Use **Add a block → Browse categories** for people, scheduled work and file stores. **Likely next** suggests connected blocks and explains each suggestion.
 - **Rename or annotate:** Select a block to rename it or add a note. Drag its lower-right corner to resize it.
-- **Select and arrange:** Shift-click blocks to select several. Choose **Align left** or **Align top** from the right-click menu, or **Group** to put them together. Move blocks into or out of a group from the selection toolbar. Set a group’s title to explain what it represents.
+- **Select and arrange:** Shift-click blocks or press `Shift+B` and drag a box. `Ctrl/Cmd+A` selects everything. Choose **Align left** or **Align top** from the right-click menu, or spread/order/lock/copy from the selection bar. Choose **Group** to group blocks; drag a block into or out of a group. Select a group and press `Ctrl/Cmd+G` or choose **Ungroup** to remove the group while keeping its contents. Set its Kind to Region, Zone, Project, Network, Team or Group.
 - **Show layers:** Use **More** for stage bands, layer highlighting and the mini-map. **Layers** offers one-click layers from an enabled pack when the diagram does not have them yet.
 - **Inspect connections:** Select a block and use its connection indicators to see what it connects to. Use **More → Find overlaps** to locate blocks drawn over one another.
-- **Move around the canvas:** Drag the background to pan and use the zoom controls. **Fit all** brings the full diagram into view.
+- **Move around the canvas:** Drag the background to pan. Use the zoom controls, or choose **Fit all** to bring the full diagram into view.
 - **Undo or delete:** Undo and redo with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` (or `Ctrl/Cmd+Y`). Select an item and press Delete or Backspace to remove it.
 
 ### Review and decide
@@ -41,6 +41,8 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 - **Assess maturity:** Open **Changes → Architecture maturity** and inspect evidence for each area. Designed means an example is drawn. Later stages are self-reported; Sruja does not verify citations or approve a version. See [Architecture maturity](#architecture-maturity).
 - **Plan a target:** In **Changes → Current vs target**, choose a saved diagram. Use **Swap roles** if the open drawing is your target. See [Current vs target](#current-vs-target).
 - **Mark a diagram checked:** In the inspector with nothing selected, choose **Mark as checked** to record who checked it and when.
+- **Find diagram tools:** Choose **All changes** in Overview or **Changes** on the canvas. **Plan and assess** contains target plans, code checks and maturity; **Compare and apply** contains proposals, design comparisons and deployed files; **History** opens diagram versions. For paired drawings, use **Current vs target → Plan history**.
+- **Check a drawing against code:** For a personal drawing, open **Changes → Check against code**, select up to ten items and copy the reviewed prompt to a coding agent with the intended repository revision. Paste its JSON reply to inspect citations. Agent findings do not confirm diagram facts. For team diagrams, use an [approved MCP connection](remote-mcp.md).
 - **Find the next risk:** Open **Overview**. **Review now** opens the highest-priority open question; **All questions** opens the full system review. Counts and tools under **Open diagram** cover only the current drawing.
 
 ### Find and organize diagrams
@@ -55,6 +57,8 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 - **Move a busy area into its own diagram:** Select the blocks, then choose the last selection-toolbar button or **Move to a new diagram…** from the right-click menu. A group replaces them, connections to the rest stay intact, and scenarios still light the group.
 - **Navigate the system map:** Open **Show diagrams** and choose **Map**. Browse the system as a tree, filter by owner or find diagrams unchecked for 90+ days in amber. `Ctrl/Cmd+K` searches blocks across diagrams; browser Back/Forward (`Alt+←/→`) or `Shift+U` moves between levels. Rest on a marker to peek beneath, or right-click a block and choose **Copy link to here**.
 - **Open documentation or source:** Choose **Help → Documentation** for this guide or **Source on GitHub** for the repository. Each opens a new tab.
+- **Switch views and panels:** Use **Diagram**, **Review**, **Flows** and **Changes** for the canvas, questions, scenarios and comparisons. **Show diagrams** opens the diagram tree; **Review panel** opens the inspector. **More** contains layer bands and mini-map controls.
+- **Change the theme:** Under **More → Theme**, choose computer, light, dark or projector.
 
 ### Save, import and share
 
@@ -73,6 +77,7 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 - **Compare designs:** Choose **More → Compare designs**, select another diagram, then **Show on the diagram**. Duplicate the diagram in the Library before trying changes. Diagrams above or inside the open one are excluded because they are another level of the same design. Solid outlines are unique to this design, dashed outlines differ, and unchanged items dim.
 - **Compare deployed files:** Choose **More → Compare with what is deployed…**, or use the **Deployed file** tab in **Import existing system** on an empty canvas (or **From deployed file** in **Describe a system**). Select a `docker-compose.yml`, Kubernetes manifest or `terraform show -json` file. Sruja reads it in the browser; nothing changes until you accept a difference. A dependency or address such as `CART_ADDR: cart:7070` creates an unspecified connection; select it to describe the interaction. Only a service name is taken from a setting, never its value. Secret, ConfigMap and env-file values are not read. Differences such as 3 instances versus 1 get an action to take that value. **Add all missing** only adds; accept renames and removals one at a time.
 - **Get a weekly summary:** In a browser with Web Locks, choose **Library → Needs attention** and check **Show a weekly summary in this browser**. After seven days, the next Library visit shows local systems needing attention, once per reason per system. Systems with team links are excluded. The browser stores only the next due time; uncheck to stop.
+- **Choose packs:** Open **Packs** from diagram settings or the block catalogue to add block types and review questions for a domain.
 
 ### Present and share a walkthrough
 
@@ -80,6 +85,7 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 - **Start a talk from a link:** Add `&present=1` to an example or shared link before its `#`. It starts paused at the first step and does not fill the screen until the viewer chooses the button. Play starts the talk.
 - **Record a flow:** Open **Flows → Record a scenario**, then click canvas blocks in the order they act. Hold Shift when a step happens at the same time as the previous one. Each click adds an editable step and line.
 - **Show a failure:** Select a step and choose **What if something goes wrong from here?** Record the new steps, or start with **The call times out** or **The block it reaches is down**. The new scenario repeats the original steps up to that point.
+- **Try a challenge:** Open **Library → Examples → Challenges**, change the diagram until every goal says Done, then read why it matters.
 - **Present:** Choose the canvas play button or press `Ctrl/Cmd+Enter`. Click or → advances, ← returns, the marks jump to a step and Esc exits. **Play** or Space advances automatically; **Pause**, a hidden tab or manual navigation stops playback. F toggles camera follow. A switches between the focused step and whole architecture. Presentation hides messages and question counts, then restores the prior view and unread state.
 - **Visit a nested diagram during a talk:** In **Flows**, a step with a marker can choose **Go into “…”**. The talk zooms in and returns on the next step, up to three levels deep. While recording, click a marker to record inside and use **Back up** to return. During playback, use Next, Back or the marker for the diagram you came from.
 
