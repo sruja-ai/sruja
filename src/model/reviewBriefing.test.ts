@@ -59,7 +59,7 @@ describe('the review briefing', () => {
   it('reads only well-shaped requirements that name something here, once each', () => {
     const model = bare({
       nodes: [node('svc1', 'Orders API')],
-      requirements: 'not a list',
+      requirements: 'not a list' as unknown as Model['requirements'],
     })
     expect(reviewBriefingOf(model).requirements).toEqual([])
 
