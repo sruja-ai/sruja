@@ -340,7 +340,8 @@ Each send needs a fresh selection. Google Chat never receives the PNG.
 The service [requests a single-use upload URL](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/),
 posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
-Missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
+Each process allows two previews in flight. Check memory under the production container limit before enabling.
+A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
 **Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `node scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.

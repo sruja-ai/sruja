@@ -67,3 +67,17 @@ export function previewPng(json: string) {
   if (!svg) return
   return new Resvg(svg, { background: '#f8fafc', font: { loadSystemFonts: false, fontFiles: [font] } }).render().asPng()
 }
+
+// Keep pixel buffers bounded across concurrent Cloud Run requests. A busy
+// instance can still deliver a link immediately, without queuing private data.
+let active = 0
+export async function uploadPreview(json: string, upload: (png: Uint8Array) => Promise<string | undefined>) {
+  if (active >= 2) return
+  active++
+  try {
+    const png = previewPng(json)
+    if (png) return await upload(png)
+  } finally {
+    active--
+  }
+}

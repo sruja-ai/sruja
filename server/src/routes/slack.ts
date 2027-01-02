@@ -284,11 +284,11 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   const url = reviewNoticeLink(appOf(env), name, asked.version, claimed.linkMadeAt)
   const target = env.SLACK_INTERACTIONS && workspaces && env.REVIEW_WRITES ? [name, asked.version, claimed.claimId].join('.') : undefined
   let file: string | undefined
-  if (claimed.previewJson && provider.uploadPrivate) {
+  const upload = provider.uploadPrivate
+  if (claimed.previewJson && upload) {
     try {
-      const { previewPng } = await import('../slackPreview.ts')
-      const png = previewPng(claimed.previewJson)
-      if (png) file = await provider.uploadPrivate(claimed.token, png, current)
+      const { uploadPreview } = await import('../slackPreview.ts')
+      file = await uploadPreview(claimed.previewJson, png => upload(claimed.token, png, current))
     } catch {
       // A renderer or file outage cannot have sent a DM. Keep the link available.
     }

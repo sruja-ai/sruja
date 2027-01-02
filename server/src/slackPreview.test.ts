@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { previewPng, previewSvg } from './slackPreview.ts'
+import { previewPng, previewSvg, uploadPreview } from './slackPreview.ts'
 
 const model = {
   version: 1,
@@ -43,4 +43,14 @@ it('places children relative to all enclosing groups and declines broken hierarc
   expect(render([db, web])).toBeUndefined()
   expect(render([{ ...zone, parent: 'c' }, cluster, db, web])).toBeUndefined()
   expect(render([web, { ...db, parent: 'web' }])).toBeUndefined()
+})
+
+it('bounds simultaneous renders and uploads and releases capacity after an error', async () => {
+  const json = JSON.stringify(model)
+  const offline = async () => { throw new Error('offline') }
+  const busy = Array.from({ length: 2 }, () => uploadPreview(json, offline))
+  const upload = async () => 'FNEW'
+  expect(await uploadPreview(json, upload)).toBeUndefined()
+  expect((await Promise.allSettled(busy)).map(one => one.status)).toEqual(['rejected', 'rejected'])
+  expect(await uploadPreview(json, upload)).toBe('FNEW')
 })
