@@ -30,6 +30,7 @@ import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { ConcernsSection } from './ConcernsSection.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
+import { RequirementExcerptsSection } from './RequirementExcerptsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { LinkedSystemSection } from './LinkedSystemSection.tsx'
 import { DesignQuestions } from './RetryReview.tsx'
@@ -169,6 +170,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       <AppearsIn blockId={id} diagramId={openId} />
       <ConcernsSection key={JSON.stringify([openId, id])} block={id} />
       <DecisionsSection target={id} />
+      <RequirementExcerptsSection target={id} />
       {/* The page of the provider's own documentation that names this service, for a check of what the block says (spec 13). */}
       {entry?.docs !== undefined && !group && (
         <a className="form__docs" href={entry.docs} target="_blank" rel="noopener noreferrer">
