@@ -45,6 +45,7 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'concepts/glossary',
+    previousTitleId: 'concepts',
     group: 'Get started',
     navLabel: 'Concepts & glossary',
     title: 'Concepts and glossary',
@@ -55,9 +56,10 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'design/editor',
+    previousTitleId: 'user-guide',
     group: 'Design',
     navLabel: 'Editor guide',
-    title: 'User guide',
+    title: 'Editor guide',
     description:
       'Every task in the Sruja editor with steps and keyboard shortcuts, imports, sharing, scenarios, policies and local projects.',
     source: 'docs/guide.md',
@@ -66,7 +68,7 @@ export const DOCS_PAGES = [
   {
     slug: 'design/proposals',
     group: 'Design',
-    navLabel: 'Architecture proposals',
+    navLabel: 'Draft from code',
     title: 'Draft an architecture proposal',
     description:
       'Use Codex or Claude Code with local MCP context to inspect permitted source files and draft reviewable architecture proposals.',
@@ -75,6 +77,7 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'review/policies',
+    previousTitleId: 'policies',
     group: 'Review and verify',
     navLabel: 'Design policies',
     title: 'Design policies',
@@ -85,9 +88,10 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'review/core-pack-questions',
+    previousTitleId: 'what-the-core-pack-asks',
     group: 'Review and verify',
-    navLabel: 'Core pack questions',
-    title: 'What the core pack asks',
+    navLabel: 'Built-in checks',
+    title: 'Built-in review questions',
     description:
       'Complete reference of every question in the built-in core rule pack, its strength and when it fires.',
     source: 'docs/core-pack-questions.md',
@@ -96,7 +100,7 @@ export const DOCS_PAGES = [
   {
     slug: 'agents/overview',
     group: 'Coding agents',
-    navLabel: 'Overview',
+    navLabel: 'Connect an agent',
     title: 'Connect coding agents to Sruja',
     description:
       'Connect Claude Code, Codex, Gemini CLI or another MCP client to review Sruja diagrams locally or over hosted MCP.',
@@ -126,7 +130,7 @@ export const DOCS_PAGES = [
   {
     slug: 'automation/retry-walkthrough',
     group: 'Automation',
-    navLabel: 'Retry walkthrough',
+    navLabel: 'Test retries in CI',
     title: 'Find and fix a retry problem before merging',
     description:
       'Worked example tracing a stacked retry problem from the Sruja editor to a failing CI gate, recovery check and MCP review.',
@@ -145,8 +149,12 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'reference/cli',
+    previousSections: {
+      'maintainer-setup-for-npm': 'public-npm-installation',
+      'not-in-this-slice': 'current-limits',
+    },
     group: 'Reference',
-    navLabel: 'CLI and MCP',
+    navLabel: 'CLI and MCP commands',
     title: 'Headless review: CLI and MCP reference',
     description:
       'Reference for sruja check, questions, diff, architecture-check, freshness and the stdio MCP server, including exit codes and limits.',

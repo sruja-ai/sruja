@@ -71,6 +71,8 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
   expect(rendered.html).toContain('href="/docs/reference/cli/#mcp-server"')
   expect(rendered.html).toContain('class="docs-anchor"')
   expect(rendered.html).toContain('class="docs-table-wrap"')
+  expect(rendered.html).toContain('<th role="columnheader" scope="col">Value</th>')
+  expect(rendered.html).toContain('<span class="docs-cell-label" aria-hidden="true">Value</span>')
   expect(rendered.html).toContain('<blockquote>')
   expect(rendered.html).toContain('<ul><li>One<ul><li>Nested</li></ul></li>')
   expect(rendered.html).toContain('<hr />')
@@ -79,6 +81,31 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
   expect(stripInlineMarkdown('**Bold** `code` review_open _italic_ [link](https://example.com)')).toBe(
     'Bold code review_open italic link',
   )
+})
+
+it('keeps long sections searchable and provides mobile navigation to the same headings', async () => {
+  const root = await buildTempHome({
+    async mutateRepo(dir) {
+      const page = join(dir, 'docs/guide.md')
+      await writeFile(page, `
+## Check late content
+
+${'word '.repeat(350)}final-search-term
+`, { flag: 'a' })
+    },
+  })
+  try {
+    const index = JSON.parse(await readFile(join(root, 'dist-home/docs/search-index.json'), 'utf8'))
+    const entry = index.find((item) => item.url === '/docs/design/editor/#check-late-content')
+    expect(entry.text).toContain('final-search-term')
+    expect(entry.snippet.length).toBeLessThanOrEqual(201)
+    expect(index.some((item) => item.url === '/docs/#start-points' && item.text.includes('Start from code'))).toBe(true)
+    const guide = await readFile(join(root, 'dist-home/docs/design/editor/index.html'), 'utf8')
+    expect(guide).toContain('<details class="docs-jump">')
+    expect(guide.split('href="#check-late-content"')).toHaveLength(4) // Desktop, mobile and the heading itself.
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 it('rewrites internal docs, repo blobs, repo directories and external links deterministically', () => {
@@ -134,6 +161,17 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     expect(firstReview).toContain('data-code-wrap')
     expect(firstReview).toContain('project_context')
     expect(firstReview).toContain('draw_diagram')
+    for (const [path, bookmark] of [
+      ['concepts/glossary', 'concepts'],
+      ['design/editor', 'user-guide'],
+      ['reference/cli', 'maintainer-setup-for-npm'],
+      ['reference/cli', 'not-in-this-slice'],
+      ['review/policies', 'policies'],
+      ['review/core-pack-questions', 'what-the-core-pack-asks'],
+    ]) {
+      const page = await readFile(join(outDir, path, 'index.html'), 'utf8')
+      expect(page).toContain(`id="${bookmark}"`)
+    }
     for (const entry of index) {
       const entryPath = entry.url.split('#')[0].toLowerCase()
       for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
@@ -233,8 +271,12 @@ it('copies only referenced docs/images assets in sparse builds and fails on miss
 
   const defaultRoot = await buildTempHome()
   try {
-    const entries = await readdir(join(defaultRoot, 'dist-home/docs'))
-    expect(entries).not.toContain('assets')
+    const entries = await readdir(join(defaultRoot, 'dist-home/docs/assets'))
+    expect(entries.sort()).toEqual(['editor-connect.png', 'review-question.png'])
+    const guide = await readFile(join(defaultRoot, 'dist-home/docs/design/editor/index.html'), 'utf8')
+    expect(guide).toContain('src="/docs/assets/editor-connect.png"')
+    const review = await readFile(join(defaultRoot, 'dist-home/docs/getting-started/first-review/index.html'), 'utf8')
+    expect(review).toContain('src="/docs/assets/review-question.png"')
   } finally {
     await rm(defaultRoot, { recursive: true, force: true })
   }
@@ -250,7 +292,7 @@ it('copies only referenced docs/images assets in sparse builds and fails on miss
     const dist = join(withImageRoot, 'dist-home')
     expect(checkDocsBuild(dist)).toEqual([])
     const assets = await readdir(join(dist, 'docs/assets'))
-    expect(assets).toEqual(['checkout-review.svg'])
+    expect(assets.sort()).toEqual(['checkout-review.svg', 'editor-connect.png', 'review-question.png'])
     const html = await readFile(join(dist, 'docs/automation/retry-walkthrough/index.html'), 'utf8')
     expect(html).toContain('<img src="/docs/assets/checkout-review.svg" alt="Checkout review" loading="lazy" />')
   } finally {

@@ -11,6 +11,9 @@ function setDrawerOpen(open, restoreFocus = false) {
   if (!sidebar || !menuBtn || !backdrop) return
   sidebar.classList.toggle('is-open', open)
   backdrop.hidden = !open
+  for (const element of document.querySelectorAll('.docs-toolbar, .docs-main, .docs-toc, body > footer, .skip')) {
+    element.inert = open
+  }
   menuBtn.setAttribute('aria-expanded', String(open))
   if (open) {
     sidebarClose?.focus()
@@ -18,6 +21,13 @@ function setDrawerOpen(open, restoreFocus = false) {
     menuBtn.focus()
   }
 }
+
+window.matchMedia('(max-width: 960px)').addEventListener('change', (event) => {
+  if (!event.matches && sidebar?.classList.contains('is-open')) setDrawerOpen(false)
+})
+sidebar?.addEventListener('click', (event) => {
+  if (event.target.closest('a') && sidebar.classList.contains('is-open')) setDrawerOpen(false, true)
+})
 
 menuBtn?.addEventListener('click', () => {
   const isOpen = menuBtn.getAttribute('aria-expanded') === 'true'
@@ -95,7 +105,6 @@ if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
 }
 
 // Accessible keyboard search dialog backed by /docs/search-index.json.
-const searchTrigger = document.getElementById('docs-search-trigger')
 const searchDialog = document.getElementById('docs-search-dialog')
 const searchInput = document.getElementById('docs-search-input')
 const searchClose = document.getElementById('docs-search-close')
@@ -292,9 +301,17 @@ async function openSearch() {
   renderSearchResults(searchInput.value)
 }
 
-searchTrigger?.addEventListener('click', () => {
-  void openSearch()
+const jump = document.querySelector('.docs-jump')
+jump?.addEventListener('click', (event) => {
+  if (event.target.closest('a')) jump.open = false
 })
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && jump?.open) {
+    jump.open = false
+    jump.querySelector('summary').focus()
+  }
+})
+
 for (const opener of document.querySelectorAll('[data-open-search]')) {
   opener.addEventListener('click', () => {
     void openSearch()

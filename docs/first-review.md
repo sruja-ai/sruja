@@ -4,12 +4,25 @@ See how two retry settings can allow nine calls to Payments. Set one retry count
 
 ## Try a risk in the browser
 
-1. [Open the checkout review](https://app.sruja.ai/?example=checkout-incident&review=1). On a phone, choose **Resume diagram** from the example’s Overview, then **Review**.
-2. Follow **What happens when retries stack on retries?** to **Orders → Payments**. Checkout allows three attempts: the original call plus two retries. Orders also allows three. **3 × 3 = 9** possible calls to Payments for one checkout.
-3. Open **Why this question** (announced as **Show Why this question** when closed). Choose **Open the properties of Orders → Payments**, set **Retries** to `0`, then choose **Back to review**. The stacked-retry question should clear; Checkout can still call Orders up to three times; Orders then calls Payments once, for up to three calls to Payments.
-4. Choose **More → Download**. Reopen the JSON with **Library → Open a file…** and check that the saved retry count is `0`. The original example remains available for comparison.
+[Open the checkout review](https://app.sruja.ai/?example=checkout-incident&review=1). On a phone, choose **Resume diagram** from the example’s Overview, then **Review**.
 
-This is a what-if in your browser, not evidence about a running system. It shows that removing retries from Orders reduces the possible calls from nine to three; Checkout’s retries still remain.
+### Find the retry question
+
+In **Review**, find **What happens when retries stack on retries?** on the **Orders → Payments** connection. Expand **Why this question**.
+
+![The Orders to Payments review card shows a blocking finding. Open Why this question to see the calculation and the link to connection properties.](images/review-question.png)
+
+Checkout tries Orders up to three times, including two retries. Each time, Orders can try Payments three times. That makes **3 × 3 = 9** possible calls to Payments for one checkout.
+
+### Try a change and keep a copy
+
+1. Choose **Open the properties of Orders → Payments**. Set **Retries** to `0`.
+2. Choose **Back to review**. The stacked-retry question should disappear. Checkout can still try Orders three times, but each attempt now calls Payments only once. The new maximum is **three calls**.
+3. Choose **More → Download**. Reopen the JSON with **Library → Open a file…** and check that **Retries** is still `0`.
+
+These numbers describe the diagram’s worst case. You still need production evidence to know how many calls actually happen.
+
+### Use your own diagram
 
 To review your own drawing, open it, choose a connection in the flow, and open **Review**. Follow a question to the blocks and connection it names. Change a property only when you have evidence; leave an unknown retry count blank. The [retry walkthrough](retry-walkthrough.md) shows the same question with CLI comparisons.
 

@@ -1,12 +1,15 @@
 # The Sruja plugin for coding agents
 
-The plugin teaches Claude Code, Codex or Gemini CLI how to map a project into Sruja. Ask
-"Map this project in Sruja" and the agent reads the project, writes a diagram
-file into the project's `architecture/` folder, and reviews it with the bundled
-Sruja command-line tool.
+Ask the agent to “Map this project in Sruja”. It reads the project, writes a diagram under `architecture/` and runs the bundled command-line review. Check the proposed changes in your repository before accepting them.
 
-The plugin is not publicly released yet. Build it from a checkout of this
-repository, or use a built copy your team hosts. It needs Node.js 26 or later.
+For a one-off review of an existing diagram, you can [connect an agent over MCP](coding-agents.md) instead.
+
+### Choose an installation
+
+- **Claude Code or Codex**. Use the local marketplace from a Sruja checkout or a build your team hosts.
+- **Gemini CLI**. [Install the extension](#install-in-gemini-cli) from its repository or link a local build.
+
+To build locally, use Node.js 26 or later. Run these commands at the root of the Sruja repository.
 
 ```sh
 npm install
@@ -77,7 +80,7 @@ Check with `codex plugin list`.
 
 ## Install in Gemini CLI
 
-Install the published extension directly:
+Install from the extension repository.
 
 ```sh
 gemini extensions install https://github.com/sruja-ai/sruja-gemini-extension
