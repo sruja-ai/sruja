@@ -21,6 +21,34 @@ export function reviewScene(model: Model) {
   // A group endpoint or self-loop cannot be represented by a straight route.
   if (links.length > 24 || links.some(e => !ids.has(e.from) || !ids.has(e.to) || e.from === e.to)) return
 
+  // A connection that would run under an intermediate block bends around it, so a direct
+  // dependency never reads as a chain of two. Arcs live in world coordinates, which the
+  // orthographic projection maps exactly, and the moving dot follows the same curve.
+  const place = new Map(cells.map(c => [c.node.id, c]))
+  const routes = links.map(edge => {
+    const a = place.get(edge.from)!, b = place.get(edge.to)!
+    const dx = b.x - a.x, dy = b.y - a.y
+    const span = Math.hypot(dx, dy)
+    const nx = -dy / span, ny = dx / span
+    let side = 0, depth = 0, near = Infinity
+    for (const c of cells) {
+      if (c === a || c === b) continue
+      const t = ((c.x - a.x) * dx + (c.y - a.y) * dy) / (span * span)
+      if (t <= 0 || t >= 1) continue
+      const d = (c.x - a.x) * nx + (c.y - a.y) * ny
+      if (Math.abs(d) >= 0.32) continue
+      const s = Math.sign(d) || (ny > 0 ? -1 : 1)
+      const mid = Math.abs(t - 0.5)
+      if (side === 0 || mid < near) { near = mid; side = s }
+      if (Math.sign(d) === side) depth = Math.max(depth, Math.abs(d))
+    }
+    if (!side) return undefined
+    // The quadratic's midpoint sits lift/2 off the chord: the block half-width (0.22), a
+    // margin, and the depth of any same-side block the bend must also pass.
+    const lift = 2 * (0.32 + depth)
+    return { x: (a.x + b.x) / 2 + nx * side * lift, y: (a.y + b.y) / 2 + ny * side * lift }
+  })
+
   function frame(angle: number, phase: number, focus = -1) {
     const c = Math.cos(angle), s = Math.sin(angle)
     const size = Math.min(244, 760 / (Math.abs(c) * (columns - 1) + Math.abs(s) * (rows - 1)),
@@ -37,13 +65,20 @@ export function reviewScene(model: Model) {
         svg += path('M' + line(-5) + 'L' + line(5), 'none', '#192d45', 1)
       }
     }
-    for (const edge of links) {
+    for (const [i, edge] of links.entries()) {
       const a = byId.get(edge.from)!.p, b = byId.get(edge.to)!.p
-      const d = 'M' + a + 'L' + b
+      const bend = routes[i] ? project(routes[i]!.x, routes[i]!.y) : undefined
+      const at = (t: number): [number, number] => {
+        if (!bend) return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
+        const u = 1 - t
+        return [u * u * a[0] + 2 * u * t * bend[0] + t * t * b[0], u * u * a[1] + 2 * u * t * bend[1] + t * t * b[1]]
+      }
+      let d = 'M' + a
+      for (let k = 1; k <= (bend ? 16 : 1); k++) d += 'L' + at(k / (bend ? 16 : 1))
       const still = nothingTravels(edge)
       svg += path(d, 'none', '#183c56', 11) + path(d, 'none', still ? '#8294af' : '#36ccdf', 3)
       if (!still) {
-        const x = a[0] + phase * (b[0] - a[0]), y = a[1] + phase * (b[1] - a[1])
+        const [x, y] = at(phase)
         svg += '<g opacity=".28">' + dot(x, y, 14, '#44eeff') + '</g>' + dot(x, y, 6, '#f3ffff')
       }
     }
