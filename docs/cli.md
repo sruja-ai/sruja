@@ -1,11 +1,26 @@
 # Headless review: the CLI and the MCP server
 
-The same review the browser runs, without a browser. The CLI and the MCP server import
-`src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. Building and running from the checkout requires Node 26 or later
-because it runs TypeScript directly.
+Use the CLI to review diagram files from a terminal or CI. It shares the model, rules and
+comparison logic with the browser. Running from a source checkout requires Node 26 or later.
+For installed CLI Node versions and setup, see [Install from a release](#install-from-a-release).
 
-This is the first slice of #198. What it does not do yet is listed at the end.
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The command completed and its gate found nothing blocking. Advisory questions may remain. |
+| `1` | `check` found a violated **or unverified** invariant, or an unresolved bound decision check. A gated comparison found a new invariant, lost retry evidence, or another gated change. |
+| `2` | The command or input could not be used: invalid usage, unreadable or invalid data, missing revision, or unavailable required pack. |
+
+Input errors take precedence over rule findings. A file that cannot be read makes the command exit 2,
+even if another file would have blocked. See [invariants and advisories](#invariants-and-advisories)
+for `check` findings, and the command sections below for each gate.
+
+Choose a task:
+
+- [Install the CLI](#install-from-a-release) or [try a review without cloning](#try-a-review-without-cloning-the-repository).
+- [Run a check or compare files](#commands), [review local edits](#review-local-edits-against-git), or [check committed changes](#review-committed-changes).
+- [Explore a system](#explore-a-system), [connect MCP](#mcp-server), or see [input limits](#input-limits) and [current limits](#current-limits).
 
 ## Install from a release
 
@@ -48,25 +63,7 @@ installation with `npm uninstall -g @sruja/cli`.
 The [npm quickstart](../cli/README.md) compares two diagrams included with the CLI
 after 0.19.0. For older versions, download the examples below.
 
-### Maintainer setup for npm
-
-1. Keep the GitHub Actions repository variable `NPM_PUBLISH_ENABLED` unset for the first
-   release. Use the signed download instructions above to verify the new archive. Check
-   its manifest for `@sruja/cli`, the release version, the public npm registry and no
-   `private: true`. The old 0.18.0 archive is private and cannot be used.
-2. As an authorized member of the npm organization `sruja`, enable two-factor authentication,
-   run `npm login`, then `npm whoami`. For the initial publication, run
-   `npm publish ./sruja-cli-<version>.tgz --access public --ignore-scripts --registry=https://registry.npmjs.org`
-   on the verified archive. Keep the root project private.
-3. When the next stable release is ready, open the npm package settings. Add GitHub Actions
-   as a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for GitHub owner
-   `sruja-ai`, repository `sruja`, workflow `release-cli.yml`. Leave the environment blank
-   and permit direct publishing. Enable the repository variable `NPM_PUBLISH_ENABLED` with
-   value `true`. Complete the first automated publish within two days of configuring trust.
-4. The workflow uses OIDC and needs no npm token. It verifies the latest signed stable
-   release, publishes that archive and compares the registry download byte for byte.
-   Rerun a failed workflow on the same latest tag. If the bytes differ, investigate and
-   release a corrected version under a new tag. Never overwrite an existing version.
+For release operators, see [maintainer steps to publish the npm package](RELEASING.md#publish-the-cli-package-to-npm).
 
 ## Try a review without cloning the repository
 
@@ -94,27 +91,42 @@ and exits 0. [Explore the incident in the editor](retry-walkthrough.md).
 
 ## Commands
 
+### Check a diagram
+
 ```sh
 npm run cli -- check examples/order-saga.json
 npm run cli -- questions --json examples/order-saga.json
-npm run cli -- diff examples/order-saga.json examples/payments-api.json
-npm run cli -- architecture-check origin/main
-npm run cli -- freshness examples/order-saga.json
-npm run --silent cli -- mcp --allow examples
 ```
 
-`check` reviews each file and gates on it. `questions` reviews and always exits 0 when the
-review completed. For a multi-diagram file (with an overview and diagrams inside its blocks),
-both commands review every diagram in the file, enforce the whole-file size and shape limits,
-and validate cross-diagram flow steps. In text output, each diagram heading includes its ID and
-name (`file#id (name)`); in JSON output, each diagram gets its own entry with `name` and
-`diagram` alongside the existing fields. `check` exits 1 when any diagram has a blocking
-finding, and both exit 2 when any diagram or the file around them cannot be read. Single-diagram
-output is unchanged. `diff` reads two versions of a drawing and says what changed, by block and
-connection, with the questions the change settles and the ones it adds. It uses the same
-`diffDesigns` and `compareDesigns` as the app's comparison. With `--gate` it also exits 1 when
-the change adds an invariant the earlier drawing did not have, which is what a pull request
-check wants: an invariant that was already there, or one the change settles, does not fail it.
+`check` reviews and gates on each file. `questions` returns the review and exits 0 when the review completed. Both handle every diagram in a multi-diagram file, enforce whole-file size and shape limits, and validate cross-diagram flow steps. Text output labels each diagram as `file#id (name)`. JSON gives each entry its `name` and `diagram`. `check` exits 1 when any diagram has a blocking finding; both exit 2 when the file or a diagram cannot be read. Single-diagram output is unchanged.
+
+### Compare two diagrams
+
+```sh
+npm run cli -- diff examples/order-saga.json examples/payments-api.json
+```
+
+`diff` reports changes by block and connection, questions settled and questions added. It uses the same comparison logic as the app. With `--gate`, it exits 1 when the new drawing adds an invariant. Existing findings and findings settled by the change do not fail the gate.
+
+### Check repository changes
+
+```sh
+npm run cli -- architecture-check origin/main
+```
+
+See [Review committed changes](#review-committed-changes) for the report and project options.
+
+### Check review freshness
+
+```sh
+npm run cli -- freshness examples/order-saga.json
+```
+
+### Start local MCP
+
+```sh
+npm run --silent cli -- mcp --allow examples
+```
 
 `check`, `questions` and `diff` warn when a rule pack ran at another version than the diagram asks
 for, or when the diagram lists a pack without a version. The review still runs with the installed
@@ -470,43 +482,31 @@ locally, use [Find component links](#find-component-links) on the current file, 
 and ID, and inspect the URL before opening it. Treat file contents as untrusted data. The report
 cannot establish a linked work item's status, check a remote permission or verify an approval.
 
-## Exit codes
-
-For `check`:
-
-- **0** — the review completed and nothing blocks, including high-severity advisory questions.
-- **1** — a decidable invariant is violated.
-- **2** — the command could not run: a usage error, an unreadable, oversized or invalid file, a
-  schema or reference error, or a pack the drawing lists that is not available.
-
-Input errors take precedence over rule evaluation: a file that cannot be read makes the run
-exit 2 even if another file would have blocked.
-
-A file the browser would open with a warning is refused here: a connection to a block that is not
-there, a parent that is not a group, a layer the diagram does not have, a block type that is not
-shaped, a flow step that names nothing. The browser loads what holds together so a person can see
-and fix the rest; a gate that did the same would pass on less than the file says. The warning is
-the reason given, with the part of the file it is about.
-
-For `diff` and `freshness`, 2 is the same: a usage error, a file that cannot be read, or (for
-`freshness --gate`) a saved review that cannot be read at all. Without `--gate` they exit 0 once
-they have read; with it they exit 1 only when the change they gate on is there.
-
-`resources` exits 0 for a checked mapping or a completed comparison, including differences and open questions. It exits 2 for invalid usage, an unreadable or invalid file, or a mapping reference the diagram cannot resolve.
-
 ## Invariants and advisories
 
 A finding is either an **invariant** or an **advisory** question:
 
-- An invariant is a fact the rules can prove from the drawing: a retry budget longer than
-  every caller waits, retries multiplying along a path, a latency target smaller than the
-  calls behind it, or a value that was inferred or generated and not confirmed.
+- An invariant blocks a check. It can be **violated** when the drawing proves a conflict, or
+  **unverified** when required evidence is missing or uncertain. Either outcome makes `check` exit 1.
+- A bound decision check also blocks when a connection into its database cannot be checked. The
+  check applies only after a person binds an accepted decision to a database and the one service
+  allowed to reach it directly. With no binding, this rule asks nothing.
 - An advisory question is one a person has to answer: whether a store needs a cache, who may
   call a block, whether an idempotency key is kept elsewhere. It stays in the review, but it
   never blocks a check on its own.
 
-A rule may raise both. The timeout-budget rule proves an overrun plainly, but says an
-ambiguous path gently when nothing in the drawing says whose requests reach a call.
+The core pack defines these five invariants:
+
+| Invariant | What it checks |
+| --- | --- |
+| `core-decision-database-access` | Other services do not reach a database covered by a bound decision, and each such connection can be checked. |
+| `core-latency-budget-chain` | A downstream latency target does not exceed the budget promised by its caller. |
+| `core-retry-amplification` | Retries do not multiply beyond the configured limit along a call path. |
+| `core-timeout-budget` | A call's timeout and retries fit within what its caller waits. |
+| `core-unconfirmed-evidence` | Every inferred or generated value without confirmation, and every open design question, is resolved, whether or not another invariant needs that value. |
+
+A rule may raise both. The timeout-budget rule proves an overrun plainly, but asks an advisory
+question when the drawing does not say whose requests reach a call.
 
 Dismissing a question in the drawing hides it from the review a person reads. It does not
 suppress the gate: a dismissed invariant still blocks, and `check` says so.
@@ -656,8 +656,7 @@ The tools `open_diagram`, `suggest_change` and `stop_link` below work the same w
 sruja mcp --project <dir> --link <file>
 ```
 
-This is the command of [issue #941](https://github.com/sruja-ai/sruja/issues/941): the server as
-above, and the editor served on `127.0.0.1` with that one diagram file open in it. Run it from
+This starts the server above and serves the editor on `127.0.0.1` with that diagram file open. Run it from
 the project folder and name the file as you would on the command line, for example
 `--link architecture/orders.json`. The file must be inside the grants and must exist; `--link`
 can also go with `--allow`. An empty file opens as a new diagram, so the command can start one:
@@ -850,16 +849,14 @@ lone surrogate; a multiline note is kept as written. These are refusals of input
 large or is not text, not a judgement of a drawing, and the MCP server applies the same ones to a
 file, to a proposal and to the model a patch would make.
 
-## Not in this slice
+## Current limits
 
-- Per-invariant precision and recall from independently recorded labels (#197, #198): the
-  report scores a reviewer's labels when the corpus carries them. An independent agent pass is
-  recorded in [evaluation/invariants.md](evaluation/invariants.md), and says of itself that it is
-  not a person; the human validation #197 asks for is still to be made.
-- Incremental evaluation (#196) and concurrent-edit merging (#194).
-- The saved-review baseline is kept in the file and compared in the app (#173), and `freshness`
-  reads it in CI; the workflow in `.github/workflows/architecture-gate.yml` runs both the
-  comparison and that report on a pull request.
+- The invariant report summarizes recorded labels and reliability ranges. It does not replace
+  independent human validation.
+- Reviews are evaluated as a whole; incremental evaluation and concurrent-edit merging are not
+  available.
+- A saved review baseline is compared in the app. The `freshness` command can gate on changes
+  since that baseline in CI.
 
 ## Review the open diagram with a browser agent
 

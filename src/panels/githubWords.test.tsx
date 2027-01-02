@@ -30,7 +30,7 @@ describe('while the service has GitHub sign-in off', () => {
     expect(share).toContain('Sign in with Google to make team links.')
     expect(drawShare({ hd: null, personalGoogle: true })).toContain('Choose people by their Google account email.')
     const readers = drawReaders()
-    for (const words of ['Reader’s Google account email', 'Google account emails', 'Use verified Google account addresses.']) expect(readers).toContain(words)
+    for (const words of ['Google account email', 'Google account emails', 'Use verified Google account addresses.']) expect(readers).toContain(words)
     expect(signInForTeamLinksMessage()).toBe('Sign in with Google to make a team link.')
     expect(share + readers).not.toContain('GitHub')
   })

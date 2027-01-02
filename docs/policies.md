@@ -1,33 +1,29 @@
-# Policies
+# Design policies
 
-A policy is a JSON file of design checks. The app reads it as data and uses the same rule engine
-as other packs. Policy results offer design advice.
-
-Open **More → Check against a policy** to choose a policy. Results and set-aside reasons stay in
-the current session.
+A policy adds your team’s questions to **Review**. For example, you could ask who owns each database. A policy is a JSON file. **Its questions are advisory**, even at High severity. They cannot fail `sruja check` or turn off a [built-in invariant](core-pack-questions.md#checks-that-can-fail-ci).
 
 ## Write a policy in the browser
 
-Choose **New policy**, or choose a policy from the diagram, the session or the built-in list
-and select **Change a copy**. A built-in copy gets a new ID. For an update, keep the policy
-and check IDs and change the version. To keep two policies, give the copy a different ID.
+1. Open **More → Check against a policy**. Choose **New policy**, or select an existing policy and choose **Change a copy**.
+2. Enter “Who owns this database?” and explain why the team needs an owner. Set **Applies to** to **Database**.
+3. Open **Conditions → When all conditions are true**. Choose **Owner**, **Is empty** and **Yes**. This checks the `owner` property, which is separate from the Owner in **About**.
+4. Choose **Preview**. Look for the question on databases without that property. Without the condition, every database would match.
 
-For example, to ask who owns a database, write the question and why it matters. Set
-**Applies to** to **Database**. Open **Conditions**, choose **When all conditions are true**,
-then choose **Owner**, **Is empty** and **Yes**. This reads the `owner` property, which is
-separate from the Owner recorded in About. Without a condition, the question applies to
-every matching target. The editor keeps more complex conditions unchanged and labels them.
+The editor preserves more complex conditions and labels them. Under **Turn off advisory questions**, select any pack questions you want to skip.
 
-Under **Turn off advisory questions**, select any pack questions to skip in the review.
-**Preview** shows what the checks ask about the open diagram. **Download** saves a JSON
-file you can import again. **Use in this session** selects the policy in the sheet.
-Only **Add to this diagram’s review** or **Update this diagram** puts it into the diagram,
-where it travels with saved and shared copies.
+### Keep or share your policy
+
+| Goal | Action |
+| --- | --- |
+| Try it temporarily | Choose **Use in this session**. Results and reasons for setting questions aside stay in this session. |
+| Reuse it on another diagram | Choose **Download** and import the JSON file later. |
+| Include it in saved and shared copies | Choose **Add to this diagram’s review** or **Update this diagram**. |
+
+To update a policy, keep its policy and check IDs and change the version. To keep both versions as separate policies, give the copy a different ID. A copy of a built-in policy gets a new ID automatically.
 
 ## The format
 
-A policy is one JSON document, read against schema version 1. A version this app does not know is
-refused with a word about it, so a newer policy never half-loads.
+Use `schemaVersion: 1`. Sruja rejects a policy if it does not recognize the schema version. This example asks about data retention.
 
 ```json
 {
@@ -51,20 +47,17 @@ refused with a word about it, so a newer policy never half-loads.
 }
 ```
 
-- `id`, `name`, `version`, `maintainer` and `description` say what the policy is and who stands
-  behind it. Active results show the policy name, version, and source.
-- Each check has an `id` unique within that policy, a `severity` — `high`, `warn` or `info` —
-  and `appliesTo`: block types, `edge`, `node`
-  or a tag written `#stores-data`.
-- `when` is optional, and is a condition written as data: `prop` with a comparison such as `eq`,
-  `ne`, `isEmpty`, `isSet`, `gt`, `in`, or several combined with `all`, `any` and `not`. A check
-  without `when` asks about every block or connection it applies to.
-- `question` and `why` are required; `suggestion` is optional. All three are read as words, and
-  shown in the sheet beside what they are about, in the names of the drawing.
-- A check may carry a `control`, an object that says where the control comes from, whom it belongs
-  to and what would answer it. See [Where a check comes from](#where-a-check-comes-from).
-- A rule that carries code — an `evaluate` key, as a pack's rule may — is refused, with a word
-  about it. A policy is only data.
+| Field | Purpose |
+| --- | --- |
+| `id`, `name`, `version`, `maintainer`, `description` | Identify the policy and who maintains it. Results show the name, version and source. |
+| Check `id` | Identify one check uniquely within the policy. |
+| `severity` | Set the review priority to `high`, `warn` or `info`. |
+| `appliesTo` | Select block types, `edge`, `node` or a tag such as `#stores-data`. |
+| `when` | Optionally compare a property using `eq`, `ne`, `isEmpty`, `isSet`, `gt` or `in`. Combine conditions with `all`, `any` and `not`. |
+| `question`, `why` | Required text for the reviewer. Add an optional `suggestion` for the next step. |
+| `control` | Optionally [identify the standard, owner and evidence](#where-a-check-comes-from). |
+
+Sruja rejects executable rules with an `evaluate` key. Policies contain data only.
 
 ## Where a check comes from
 
@@ -172,7 +165,9 @@ links of the evidence. A shared copy leaves records out unless you choose **Incl
 - **`about`** is a fingerprint in four parts: the whole check, the type of the target, its properties, and its connections with their
   properties. For a check that asks about the block at the other end, that block's type and properties count too. Connections of that block do not, also when the check asks about them. Moving, resizing, recolouring or renaming a block changes none of them, and neither does a new name or version of the policy.
 
-How a check stands for a target is worked out from the records and never saved. The first that applies counts:
+### Interpret a policy result
+
+Sruja calculates the status for each target from its records. The first matching row wins. Check the decision and its supporting evidence separately.
 
 | Standing | When |
 | --- | --- |
@@ -189,10 +184,7 @@ How a check stands for a target is worked out from the records and never saved. 
 | `proposed only` | Only agents gave evidence. |
 | `no evidence` | There is no evidence. |
 
-The latest decision is the one that no other was surely made after. A date alone does not say in which time zone it was that date, so
-a decision with a date and one with a time around that day can be in either order: then the later in the list counts, and one that
-does not read makes the decision unclear. Give a time with its zone to avoid that. A record that does not read and does not name its policy,
-check and target as text has only its warning, since nobody can tell which decision it is about.
+Include a time and time zone so reviewers can tell which decision came last. If dates overlap, the later record in the list takes precedence. An unreadable record can make the decision unclear. If its policy, check or target cannot be identified, Sruja only shows a warning.
 
 Current evidence was given by a person, is in date, and is about the check and target as they are now. With a decision, the
 standing of the evidence is still worked out beside it. A question put aside and a missing value never count as a decision.

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { buildDocs, htmlToPlainText } from '../docs-site/build.mjs'
-import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_GROUPS, DOCS_PAGES, pageUrlPath } from '../docs-site/manifest.mjs'
+import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_GROUPS, DOCS_PAGES, REPO_RAW_BASE, SITE_ORIGIN, pageUrlPath } from '../docs-site/manifest.mjs'
 import { renderMarkdown, resolveDocLink, slugifyHeading, stripInlineMarkdown } from '../docs-site/markdown.mjs'
 import { checkDocsBuild } from './check-docs-links.mjs'
 
@@ -71,6 +71,8 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
   expect(rendered.html).toContain('href="/docs/reference/cli/#mcp-server"')
   expect(rendered.html).toContain('class="docs-anchor"')
   expect(rendered.html).toContain('class="docs-table-wrap"')
+  expect(rendered.html).toContain('<th role="columnheader" scope="col">Value</th>')
+  expect(rendered.html).toContain('<span class="docs-cell-label" aria-hidden="true">Value</span>')
   expect(rendered.html).toContain('<blockquote>')
   expect(rendered.html).toContain('<ul><li>One<ul><li>Nested</li></ul></li>')
   expect(rendered.html).toContain('<hr />')
@@ -79,6 +81,31 @@ it('renders Markdown safely with anchored headings, deduplicated IDs, tables and
   expect(stripInlineMarkdown('**Bold** `code` review_open _italic_ [link](https://example.com)')).toBe(
     'Bold code review_open italic link',
   )
+})
+
+it('keeps long sections searchable and provides mobile navigation to the same headings', async () => {
+  const root = await buildTempHome({
+    async mutateRepo(dir) {
+      const page = join(dir, 'docs/guide.md')
+      await writeFile(page, `
+## Check late content
+
+${'word '.repeat(350)}final-search-term
+`, { flag: 'a' })
+    },
+  })
+  try {
+    const index = JSON.parse(await readFile(join(root, 'dist-home/docs/search-index.json'), 'utf8'))
+    const entry = index.find((item) => item.url === '/docs/design/editor/#check-late-content')
+    expect(entry.text).toContain('final-search-term')
+    expect(entry.snippet.length).toBeLessThanOrEqual(201)
+    expect(index.some((item) => item.url === '/docs/#start-points' && item.text.includes('Start from code'))).toBe(true)
+    const guide = await readFile(join(root, 'dist-home/docs/design/editor/index.html'), 'utf8')
+    expect(guide).toContain('<details class="docs-jump">')
+    expect(guide.split('href="#check-late-content"')).toHaveLength(4) // Desktop, mobile and the heading itself.
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 it('rewrites internal docs, repo blobs, repo directories and external links deterministically', () => {
@@ -113,12 +140,14 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     const paths = await buildDocs({ outDir, standalone: true })
     expect(paths.length).toBe(DOCS_PAGES.length)
     expect(paths).toContain('docs/')
+    expect(paths).toContain('docs/getting-started/first-review/')
+    expect(DOCS_PAGES[1]).toMatchObject({ slug: 'getting-started/first-review', source: 'docs/first-review.md' })
     expect(paths).toContain('docs/concepts/glossary/')
     expect(paths).toContain('docs/design/proposals/')
     expect(paths).toContain('docs/agents/remote-mcp/')
     expect(paths).toContain('docs/automation/retry-walkthrough/')
+    expect(paths).toContain('docs/reference/review/')
     expect(paths).toContain('docs/reference/cli/')
-    expect(paths).not.toContain('docs/getting-started/first-review/')
     for (const group of DOCS_GROUPS) {
       expect(DOCS_PAGES.some((page) => page.group === group)).toBe(true)
     }
@@ -126,6 +155,23 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     expect(await readFile(join(root, 'dist/home.css'), 'utf8')).toContain('--indigo')
     const index = JSON.parse(await readFile(join(outDir, 'search-index.json'), 'utf8'))
     expect(index.length).toBeGreaterThan(DOCS_PAGES.length)
+    expect(index.some((entry) => entry.url.startsWith('/docs/getting-started/first-review/')
+      && entry.text.includes('project_context'))).toBe(true)
+    const firstReview = await readFile(join(outDir, 'getting-started/first-review/index.html'), 'utf8')
+    expect(firstReview).toContain('data-code-wrap')
+    expect(firstReview).toContain('project_context')
+    expect(firstReview).toContain('draw_diagram')
+    for (const [path, bookmark] of [
+      ['concepts/glossary', 'concepts'],
+      ['design/editor', 'user-guide'],
+      ['reference/cli', 'maintainer-setup-for-npm'],
+      ['reference/cli', 'not-in-this-slice'],
+      ['review/policies', 'policies'],
+      ['review/core-pack-questions', 'what-the-core-pack-asks'],
+    ]) {
+      const page = await readFile(join(outDir, path, 'index.html'), 'utf8')
+      expect(page).toContain(`id="${bookmark}"`)
+    }
     for (const entry of index) {
       const entryPath = entry.url.split('#')[0].toLowerCase()
       for (const excluded of CONTRIBUTOR_EXCLUDED_PATTERNS) {
@@ -138,6 +184,30 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
         expect(leaked).toBe(false)
       }
     }
+    const documentIndex = JSON.parse(await readFile(join(outDir, 'document-index.json'), 'utf8'))
+    expect(documentIndex.schemaVersion).toBe(1)
+    expect(documentIndex.documents).toHaveLength(DOCS_PAGES.length)
+    const reference = documentIndex.documents.find((entry) => entry.canonicalUrl === `${SITE_ORIGIN}/docs/reference/review/`)
+    expect(reference).toEqual({
+      title: 'Review reference for engineers and coding agents',
+      group: 'Reference',
+      canonicalUrl: `${SITE_ORIGIN}/docs/reference/review/`,
+      markdownSource: {
+        path: 'docs/review-reference.md',
+        url: `${REPO_RAW_BASE}docs/review-reference.md`,
+      },
+    })
+    expect(documentIndex.documents.find((entry) => entry.canonicalUrl === `${SITE_ORIGIN}/docs/`).markdownSource).toBeNull()
+    const referenceHtml = await readFile(join(outDir, 'reference/review/index.html'), 'utf8')
+    expect(referenceHtml).toContain(`href="${REPO_RAW_BASE}docs/review-reference.md"`)
+    expect(referenceHtml).toContain('View Markdown source')
+    for (const page of DOCS_PAGES.filter((entry) => entry.format === 'markdown')) {
+      const htmlPath = join(outDir, page.slug, 'index.html')
+      const html = await readFile(htmlPath, 'utf8')
+      expect(html).toContain(`href="${REPO_RAW_BASE}${page.source}"`)
+    }
+    const landingHtml = await readFile(join(outDir, 'index.html'), 'utf8')
+    expect(landingHtml).not.toContain(`${REPO_RAW_BASE}site/docs/index.html`)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -194,11 +264,19 @@ it('extracts plain text without regex tag filtering or double entity unescaping'
 it('copies only referenced docs/images assets in sparse builds and fails on missing images', async () => {
   const workflow = await readFile(source('.github/workflows/ci.yml'), 'utf8')
   expect(workflow).toContain('/docs/images/\n')
+  for (const page of DOCS_PAGES.filter((entry) => entry.format === 'markdown')) {
+    expect(workflow).toContain(`/${page.source}\n`)
+  }
+  expect(workflow).toContain('/docs/remote-mcp.md\n            /docs/review-reference.md\n')
 
   const defaultRoot = await buildTempHome()
   try {
-    const entries = await readdir(join(defaultRoot, 'dist-home/docs'))
-    expect(entries).not.toContain('assets')
+    const entries = await readdir(join(defaultRoot, 'dist-home/docs/assets'))
+    expect(entries.sort()).toEqual(['editor-connect.png', 'review-question.png'])
+    const guide = await readFile(join(defaultRoot, 'dist-home/docs/design/editor/index.html'), 'utf8')
+    expect(guide).toContain('src="/docs/assets/editor-connect.png"')
+    const review = await readFile(join(defaultRoot, 'dist-home/docs/getting-started/first-review/index.html'), 'utf8')
+    expect(review).toContain('src="/docs/assets/review-question.png"')
   } finally {
     await rm(defaultRoot, { recursive: true, force: true })
   }
@@ -214,7 +292,7 @@ it('copies only referenced docs/images assets in sparse builds and fails on miss
     const dist = join(withImageRoot, 'dist-home')
     expect(checkDocsBuild(dist)).toEqual([])
     const assets = await readdir(join(dist, 'docs/assets'))
-    expect(assets).toEqual(['checkout-review.svg'])
+    expect(assets.sort()).toEqual(['checkout-review.svg', 'editor-connect.png', 'review-question.png'])
     const html = await readFile(join(dist, 'docs/automation/retry-walkthrough/index.html'), 'utf8')
     expect(html).toContain('<img src="/docs/assets/checkout-review.svg" alt="Checkout review" loading="lazy" />')
   } finally {
@@ -253,6 +331,10 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
       expect(landing).toContain(anchor)
     }
     expect(landing).toContain('data-open-search')
+    expect((landing.match(/class="docs-start-card"/g) ?? []).length).toBe(4)
+    expect(landing).toContain('href="/docs/getting-started/first-review/"')
+    expect(landing).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
+    expect(landing).toContain('href="/docs/design/editor/#browse-a-local-project"')
 
     const target = join(dist, 'docs/concepts/glossary/index.html')
     const original = await readFile(target, 'utf8')
@@ -298,6 +380,20 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
     expect(checkDocsBuild(dist).join('\n')).toContain('https://sruja.ai/docs/concepts/glossary/')
     await writeFile(sitemapPath, originalSitemap)
 
+    const documentIndexPath = join(dist, 'docs/document-index.json')
+    const originalDocumentIndex = await readFile(documentIndexPath, 'utf8')
+    const documentIndex = JSON.parse(originalDocumentIndex)
+    const unsafeDocument = documentIndex.documents.find((entry) => entry.canonicalUrl === 'https://sruja.ai/docs/reference/review/')
+    unsafeDocument.markdownSource = {
+      path: 'AGENTS.md',
+      url: 'https://raw.githubusercontent.com/sruja-ai/sruja/main/AGENTS.md',
+    }
+    await writeFile(documentIndexPath, JSON.stringify(documentIndex))
+    const documentIndexErrors = checkDocsBuild(dist).join('\n')
+    expect(documentIndexErrors).toContain('Markdown source does not match manifest')
+    expect(documentIndexErrors).toContain('contributor material leaked from "AGENTS.md"')
+    await writeFile(documentIndexPath, originalDocumentIndex)
+
     await mkdir(join(dist, 'abcd1234efgh5678'))
     expect(checkDocsBuild(dist).join('\n')).toContain('collides with the 16-char showcase pattern')
   } finally {
@@ -314,6 +410,7 @@ it('reports missing build directory, sitemap, docs folder and invalid search ind
     const errors = checkDocsBuild(empty).join('\n')
     expect(errors).toContain('Missing sitemap.xml')
     expect(errors).toContain('Missing docs/ directory')
+    expect(errors).toContain('Missing docs/document-index.json')
 
     await mkdir(join(empty, 'docs'), { recursive: true })
     await writeFile(join(empty, 'docs/search-index.json'), '{bad json')

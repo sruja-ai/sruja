@@ -12,6 +12,7 @@ import { DiscussionResolve } from './DiscussionResolve.tsx'
 import { openWords, placeOf } from './discussionWords.ts'
 
 type Props = {
+  canComment?: boolean
   share: string
   thread: FeedbackThread
   onAnswer: () => void
@@ -26,7 +27,7 @@ type Props = {
 }
 
 /** One thread of the discussion of a team link: what it is about, what was said, and who last resolved or reopened it. */
-export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace, openingId, onLateReplyClosed, itemRef }: Props) {
+export function DiscussionThread({ canComment = true, share, thread, onAnswer, onMoved, onOpenPlace, openingId, onLateReplyClosed, itemRef }: Props) {
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState('')
   const packs = useDiagram((state) => state.packs)
@@ -42,9 +43,9 @@ export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace
             {isOpening ? `Opening version ${thread.version}…` : openWords(thread)}
           </button>
         )}
-        {thread.canResolve && <DiscussionResolve share={share} thread={thread} onAnswer={onAnswer} onMoved={onMoved} />}
+        {canComment && thread.canResolve && <DiscussionResolve share={share} thread={thread} onAnswer={onAnswer} onMoved={onMoved} />}
       </div>
-      <ThreadFollowUp thread={thread} writable busy={saving} send={async request => {
+      <ThreadFollowUp thread={thread} writable={canComment} busy={saving} send={async request => {
         if (saving) return
         setSaving(true)
         setProblem('')
@@ -77,8 +78,8 @@ export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace
           {thread.resolved ? 'Resolved' : 'Reopened'} by {thread.changed.by}, <CommentTime at={thread.changed.at} />
         </p>
       )}
-      {thread.resolved && hasDraft && <p className="share__note is-warning" role="status">This thread has been resolved. You can still send your reply.</p>}
-      {(!thread.resolved || hasDraft) && <DiscussionReply share={share} thread={thread} onClosed={(wasSent) => thread.resolved && onLateReplyClosed(wasSent)} />}
+      {canComment && thread.resolved && hasDraft && <p className="share__note is-warning" role="status">This thread has been resolved. You can still send your reply.</p>}
+      {canComment && (!thread.resolved || hasDraft) && <DiscussionReply share={share} thread={thread} onClosed={(wasSent) => thread.resolved && onLateReplyClosed(wasSent)} />}
     </li>
   )
 }

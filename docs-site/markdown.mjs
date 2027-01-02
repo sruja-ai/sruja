@@ -239,12 +239,17 @@ export function renderMarkdown(markdown, sourceFile, context = {}) {
         rows.push(splitTableRow(lines[i]))
         i++
       }
-      const thead = `<thead><tr>${headers.map((h) => `<th scope="col">${renderInline(h, sourceFile, context, images)}</th>`).join('')}</tr></thead>`
+      const thead = `<thead role="rowgroup"><tr role="row">${headers.map((h) => `<th role="columnheader" scope="col">${renderInline(h, sourceFile, context, images)}</th>`).join('')}</tr></thead>`
       const tbodyRows = rows.map((row) => {
-        const cells = headers.map((_h, idx) => `<td>${renderInline(row[idx] ?? '', sourceFile, context, images)}</td>`).join('')
-        return `<tr>${cells}</tr>`
+        const cells = headers.map((h, idx) => {
+          const value = renderInline(row[idx] ?? '', sourceFile, context, images)
+          const label = escapeHtml(stripInlineMarkdown(h))
+          return `<td role="cell"><span class="docs-cell-label" aria-hidden="true">${label}</span>${value}</td>`
+        }).join('')
+        return `<tr role="row">${cells}</tr>`
       })
-      blocks.push(`<div class="docs-table-wrap"><table>${thead}<tbody>${tbodyRows.join('')}</tbody></table></div>`)
+      // Preserve the accessible table structure when a compact layout stacks cells.
+      blocks.push(`<div class="docs-table-wrap"><table role="table">${thead}<tbody role="rowgroup">${tbodyRows.join('')}</tbody></table></div>`)
       currentSection.text.push(headers.map(stripInlineMarkdown).join(' '))
       for (const row of rows) currentSection.text.push(row.map(stripInlineMarkdown).join(' '))
       continue

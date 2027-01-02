@@ -129,8 +129,9 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
       {needsSignIn && <SignInButtons then={refresh} />}
       <p className="visually-hidden" role="status">{moved}</p>
       {feedback && threadId !== undefined && !asked && <p className="share__note" role="status">The thread you chose is no longer in this discussion.</p>}
-      {feedback && origin && <DiscussionAsk key={`ask ${owner}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}
-      {feedback && <Threads key={owner} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={words ? 'No matching threads.' : shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback?.canComment === false && <p className="share__note">You can view this discussion. Ask the owner for Commenter access to post.</p>}
+      {feedback && feedback.canComment !== false && origin && <DiscussionAsk key={`ask ${owner}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}
+      {feedback && <Threads canComment={feedback.canComment !== false} key={owner} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={words ? 'No matching threads.' : shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }

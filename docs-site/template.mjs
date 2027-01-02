@@ -12,6 +12,7 @@ import {
   DOCS_RESOURCES,
   REPO_BLOB_BASE,
   SITE_ORIGIN,
+  markdownSourceFor,
   pageUrlPath,
 } from './manifest.mjs'
 import { escapeHtml } from './markdown.mjs'
@@ -82,11 +83,17 @@ ${resourceItems}
   return groupSections.join('\n')
 }
 
-function renderToc(headings) {
+function renderToc(headings, compact = false) {
   if (!headings || headings.length < 2) return ''
   const items = headings
     .map((h) => `          <li class="docs-toc__l${h.level}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`)
     .join('\n')
+  if (compact) {
+    return `<details class="docs-jump">
+          <summary>On this page</summary>
+          <nav aria-label="Page sections"><ul>${items}</ul></nav>
+        </details>`
+  }
   return `      <aside class="docs-toc" aria-label="On this page">
         <p class="docs-toc__title">On this page</p>
         <ul>
@@ -131,11 +138,17 @@ function renderSearchDialog() {
 export function renderDocsPage({ page, contentHtml, headings }) {
   const path = pageUrlPath(page.slug)
   const canonicalUrl = `${SITE_ORIGIN}${path}`
+  // Keep existing bookmarks working when a guide gets a clearer title.
+  const previousTitle = page.previousTitleId ? ` id="${escapeHtml(page.previousTitleId)}"` : ''
   const fullTitle = `${page.title} | Sruja`
   const safeTitle = escapeHtml(fullTitle)
   const safeDesc = escapeHtml(page.description)
   const safeCanonical = escapeHtml(canonicalUrl)
   const editUrl = `${REPO_BLOB_BASE}${page.source}`
+  const markdownSource = markdownSourceFor(page)
+  const markdownLink = markdownSource
+    ? `<a href="${escapeHtml(markdownSource.url)}" rel="noopener noreferrer">View Markdown source</a>`
+    : ''
   const isLanding = page.slug === ''
   const breadcrumb = isLanding
     ? `<span>Docs</span>`
@@ -170,29 +183,20 @@ export function renderDocsPage({ page, contentHtml, headings }) {
   </head>
   <body class="docs-body">
     <a class="skip" href="#main">Skip to content</a>
-    <header class="bar docs-topbar">
-      <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
-      <nav aria-label="Main">
-        <a class="bar__link" href="/features/">Features</a>
-        <a class="bar__link" href="/examples/">Examples</a>
-        <a class="bar__link" href="/system-design-review-checklist/">Checklist</a>
-        <a class="bar__link" href="/docs/" aria-current="page">Docs</a>
-        <a class="button button--small" href="${APP_ORIGIN}/">Open Sruja</a>
-      </nav>
-    </header>
-
-    <div class="docs-toolbar">
+    <header class="docs-toolbar">
+      <a class="docs-brand" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="96" height="36" /></a>
+      <a class="docs-home" href="/docs/">Docs</a>
       <button type="button" class="docs-menu-btn" id="docs-menu-btn" aria-expanded="false" aria-controls="docs-sidebar">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <span>Docs menu</span>
+        <span>Menu</span>
       </button>
-      <nav class="docs-breadcrumb" aria-label="Breadcrumb">${breadcrumb}</nav>
-      <button type="button" class="docs-search-trigger" id="docs-search-trigger" aria-haspopup="dialog" aria-controls="docs-search-dialog" aria-label="Search docs">
+      <button type="button" class="docs-search-trigger" id="docs-search-trigger" data-open-search aria-haspopup="dialog" aria-controls="docs-search-dialog" aria-label="Search docs">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <span class="docs-search-trigger__label">Search docs…</span>
+        <span class="docs-search-trigger__label">Search documentation</span>
         <kbd class="docs-search-trigger__kbd">/</kbd>
       </button>
-    </div>
+      <a class="button button--small" href="${APP_ORIGIN}/">Open Sruja</a>
+    </header>
 
     <div class="docs-backdrop" id="docs-backdrop" hidden></div>
 
@@ -205,18 +209,17 @@ export function renderDocsPage({ page, contentHtml, headings }) {
         <nav class="docs-nav" aria-label="Docs navigation">
 ${renderSidebarNav(page.slug)}
         </nav>
-        <div class="docs-sidebar__foot">
-          <a class="button button--small docs-sidebar__cta" href="${APP_ORIGIN}/">Open the editor</a>
-          <a class="docs-sidebar__meta" href="/examples/">Browse examples</a>
-        </div>
       </aside>
 
       <main id="main" tabindex="-1" class="docs-main">
-        <article class="${isLanding ? 'docs-article docs-landing' : 'docs-article'}">
+        ${isLanding ? '' : `<nav class="docs-breadcrumb" aria-label="Breadcrumb">${breadcrumb}</nav>`}
+        ${renderToc(headings, true)}
+        <article${previousTitle} class="${isLanding ? 'docs-article docs-landing' : 'docs-article'}">
 ${contentHtml}
         </article>
         <footer class="docs-article__foot">
           <a href="${escapeHtml(editUrl)}" rel="noopener noreferrer">Edit this page on GitHub</a>
+          ${markdownLink}
           <span>Source: <code>${escapeHtml(page.source)}</code></span>
         </footer>
 ${renderPager(page.slug)}
@@ -230,6 +233,7 @@ ${renderSearchDialog()}
     <footer>
       <p>Sruja means creation. Open source under MIT or Apache 2.0.</p>
       <nav aria-label="Footer">
+        <a href="/features/">Features</a>
         <a href="/whats-new/">What’s new</a>
         <a href="/examples/">Examples</a>
         <a href="https://github.com/sruja-ai/sruja">GitHub</a>

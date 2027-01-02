@@ -1,5 +1,5 @@
 import { endOwnedShare, endTeamShare } from '../io/ownedShares.ts'
-import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Link2 } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
@@ -7,6 +7,7 @@ import { copyText } from '../io/systemClipboard.ts'
 import { forgetShareOfShare } from '../io/shareRecords.ts'
 import { forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import './link-settings.css'
 import { Dialog } from './Dialog.tsx'
 import { lazyPart } from './lazyPart.ts'
 import type { ReactNode } from 'react'
@@ -182,6 +183,8 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
   const [stoppingFor, setStoppingFor] = useState<string | null>(null)
   const stopKey = isTeam ? signIn : row.id
   const stopping = stopKey !== null && stoppingFor === stopKey
+  const stopButton = useRef<HTMLButtonElement>(null)
+  const focusKeep = useCallback((button: HTMLButtonElement | null) => { button?.focus() }, [])
   const [ending, setEnding] = useState(false)
   const [copied, setCopied] = useState<'idle' | 'copied' | 'refused'>('idle')
   // The asks of the channels, counted: the newest ask is the one whose answer lands, so a slow load
@@ -293,61 +296,72 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
 
   return (
     <Dialog title="Link settings" onClose={onClose}>
-      <div className="share">
-        {/* A team link opens by its id, so it can be copied from here. An anonymous one opens by its
-           key, which only the browser that made it has: a link without the key is a link nobody can
-           open, so none is shown or copied from a row. */}
-        {url !== null && (
-          <label className="field">
-            <span className="field__label">The link</span>
-            {/* Selected as a whole on focus, so the usual keys copy it where the browser will not be asked to. */}
-            <input id="settings-link" className="text-input share__link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
-          </label>
-        )}
-        <p className="share__note">{worksUntil(until)}</p>
-        {info !== null && isTeam && info.version !== undefined && (
-          <p className="share__note">Version {info.version} is what your team opens.</p>
-        )}
-
+      <div className="share link-settings">
+        <div className="link-settings__info">
+          {(!isTeam || owner || info) && <strong>{info?.title || row.title}</strong>}
+          <p className="share__note">
+            {worksUntil(until)} {info?.version !== undefined && <>Version {info.version} is what your team opens.</>}
+          </p>
+        </div>
+        {!isTeam && <p className="share__note">Anyone with the original link can open the diagram while the link is active. You’ll need the original link to share it again.</p>}
         {controls}
-
         {owner && (
-          <>
-            <label className="field">
-              <span className="field__label">Title</span>
-              <input id="settings-title" className="text-input" maxLength={200} value={prefs.title ?? (record?.title || info?.title || row.title)} onChange={(event) => updatePrefs({ title: event.target.value })} />
-            </label>
-            <label className="field">
-              <span className="field__label">How long the link works</span>
-              <select id="settings-days" className="text-input" value={prefs.days ?? ''} onChange={(event) => updatePrefs({ days: event.target.value ? Number(event.target.value) as 30 | 90 | 365 : undefined })}>
-                <option value="">Keep current lifetime</option>
-                <option value={30}>30 days</option>
-                <option value={90}>90 days</option>
-                <option value={365}>365 days</option>
-              </select>
-            </label>
-            <p className="share__note">A change to the title or the lifetime takes effect on the next publish.</p>
-            {!access?.access?.owned?.personalTeam && hooks !== null && (
-              <HooksBlock
-                paused={access?.access?.owned?.audience === 'named'}
-                hooks={hooks}
-                onUrl={(url) => setChannels((current) => current ? { ...current, hooks: { ...current.hooks, url } } : current)}
-                onAdd={() => hooks && askHooks((say) => addChannel({ id: row.id, hooks }, say))}
-                onTest={(n) => hooks && askHooks((say) => testChannel({ id: row.id, n, hooks }, say))}
-                onRemove={(n) => hooks && askHooks((say) => removeChannel({ id: row.id, n, hooks }, say))}
-              />
-            )}
-          </>
+          <details className="link-settings__more">
+            <summary>Publishing settings</summary>
+            <div className="share">
+              <label className="field">
+                <span className="field__label">Title</span>
+                <input id="settings-title" className="text-input" maxLength={200} value={prefs.title ?? (record?.title || info?.title || row.title)} onChange={(event) => updatePrefs({ title: event.target.value })} />
+              </label>
+              <label className="field">
+                <span className="field__label">How long the link works</span>
+                <select id="settings-days" className="text-input" value={prefs.days ?? ''} onChange={(event) => updatePrefs({ days: event.target.value ? Number(event.target.value) as 30 | 90 | 365 : undefined })}>
+                  <option value="">Keep current lifetime</option>
+                  <option value={30}>30 days</option>
+                  <option value={90}>90 days</option>
+                  <option value={365}>365 days</option>
+                </select>
+              </label>
+              <p className="share__note">A change to the title or the lifetime takes effect on the next publish.</p>
+              {!access?.access?.owned?.personalTeam && hooks !== null && (
+                <HooksBlock
+                  paused={access?.access?.owned?.audience === 'named'}
+                  hooks={hooks}
+                  onUrl={(url) => setChannels((current) => current ? { ...current, hooks: { ...current.hooks, url } } : current)}
+                  onAdd={() => hooks && askHooks((say) => addChannel({ id: row.id, hooks }, say))}
+                  onTest={(n) => hooks && askHooks((say) => testChannel({ id: row.id, n, hooks }, say))}
+                  onRemove={(n) => hooks && askHooks((say) => removeChannel({ id: row.id, n, hooks }, say))}
+                />
+              )}
+            </div>
+          </details>
         )}
 
         {owner && !access?.access?.owned?.personalTeam && <DirectoryListingControl key={`directory:${signIn}`} id={row.id} onAccessLost={onAccessLost} />}
 
+        {(!isTeam || owner) && (
+          <button ref={stopButton} type="button" className="button button--quiet link-settings__stop" aria-disabled={stopping} onClick={() => setStoppingFor(stopKey)}>
+            Stop sharing
+          </button>
+        )}
+      </div>
+      <div className="link-settings__footer">
         {!access?.denied && (trouble ?? shownDetails?.trouble) && (
           <p className="share__note is-warning" role="status">
             {trouble ?? shownDetails?.trouble}
           </p>
         )}
 
+        {/* Anonymous links require a key that the Library does not have. */}
+        {url !== null && copied === 'refused' && (
+          <input id="settings-link" aria-label="The link" className="text-input share__link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
+        )}
+        {copied !== 'idle' && (
+          <span className={copied === 'refused' ? 'share__note is-warning' : 'visually-hidden'} role="status">
+            {copied === 'copied' && 'The link is on the clipboard. Paste it anywhere.'}
+            {copied === 'refused' && 'The browser would not let the link be copied. Select it in the box and copy it yourself.'}
+          </span>
+        )}
         <div className="dialog__actions">
           {stopping && (!isTeam || owner) ? (
             <>
@@ -356,7 +370,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
                   ? 'Stop this team link? Teammates and watchers will no longer be able to open it.'
                   : 'Stop this link? Anyone who has it will no longer be able to open the diagram.'}
               </p>
-              <button type="button" className="button" onClick={() => setStoppingFor(null)}>
+              <button type="button" className="button" ref={focusKeep} onClick={() => { stopButton.current?.focus(); setStoppingFor(null) }}>
                 Keep it
               </button>
               <span className="dialog__spacer" />
@@ -368,23 +382,14 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
             <>
               {url !== null && (
                 <button type="button" className="button" onClick={() => void copy()}>
-                  {copied === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {copied === 'copied' ? <Check size={14} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
                   {copied === 'copied' ? 'Copied' : 'Copy link'}
                 </button>
               )}
-              <span className="dialog__spacer" />
-              {(!isTeam || owner) && (
-                <button type="button" className="button" onClick={() => setStoppingFor(stopKey)}>Stop sharing</button>
-              )}
+              <button type="button" className="button button--primary" onClick={onClose}>Done</button>
             </>
           )}
         </div>
-        {copied !== 'idle' && (
-          <span className={copied === 'refused' ? 'share__note is-warning' : 'share__note'} role="status">
-            {copied === 'copied' && 'The link is on the clipboard. Paste it anywhere.'}
-            {copied === 'refused' && 'The browser would not let the link be copied. Select it in the box and copy it yourself.'}
-          </span>
-        )}
       </div>
     </Dialog>
   )
