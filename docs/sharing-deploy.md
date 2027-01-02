@@ -287,7 +287,15 @@ credentials, changing settings or deploying. Use a development workspace control
    on the service. Both origins must be HTTPS without trailing slashes. Set `SLACK_PILOT_WORKSPACES`
    to verified pairs like `example.org=T0123456789`. Use the Google Workspace domain and the Slack
    team ID from `app.slack.com/client/T…/…`. Separate pairs with commas, one domain per team and
-   one team per domain. Never infer membership from the Slack subdomain. Restrict Firestore to
+   one team per domain. Never infer membership from the Slack subdomain.
+   For **self-service V1** (owner-only OAuth per link, same-domain assigned reviewers, link-only DMs,
+   no `"Use workspace"` discovery, no `SLACK_PREVIEWS`, and no `SLACK_ACTIONS`), leave
+   `SLACK_PILOT_WORKSPACES` unset and explicitly set `SLACK_ALL_WORKSPACES=true`. If
+   `SLACK_PILOT_WORKSPACES` is present (even empty or invalid), the service fails closed and never
+   falls through to self-service. Self-service stores versioned shared app/team credentials (`version: 2`,
+   no `domain` in AAD); legacy pilot rows encrypted with a `domain` require explicit reconnect after
+   switching (and a live legacy v1 row blocks self-service reconnect for up to 30 days until it expires,
+   is uninstalled, or is deleted). Confirm Slack token equality on re-authorization in a sandbox before widening. Restrict Firestore to
    the service, enable TTL on `slackWorkspaces.expiresAt` and verify the policy is active.
    The [connector site](#give-the-connector-its-own-address) forwards `/slack/callback` and `/slack/events` to the share service.
    Use this public HTTPS origin for

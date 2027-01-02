@@ -25,7 +25,7 @@ export type SlackFinishHandoff = { link: string; code: string; state: string }
  * What came of finishing a connect in the window Slack sent back. The words are chosen where they are read. With nobody signed in
  * the hand-off stays, so that signing in as the owner can finish it.
  */
-export type SlackFinishOutcome = { kind: 'connected'; workspace: string } | { kind: 'refused'; reason: Refusal; status?: number } | { kind: 'signed-out'; handoff: SlackFinishHandoff }
+export type SlackFinishOutcome = { kind: 'connected'; workspace: string; workspaceId?: string } | { kind: 'refused'; reason: Refusal; status?: number } | { kind: 'signed-out'; handoff: SlackFinishHandoff }
 
 const isTime = (value: unknown): value is string => isText(value) && Number.isFinite(Date.parse(value))
 
@@ -44,8 +44,9 @@ function readNotice(body: unknown): SlackNotice | null {
   return body.duplicate === true ? { state: body.state, duplicate: true } : { state: body.state, ...(typeof body.preview === 'boolean' ? { preview: body.preview } : {}) }
 }
 
-function readConnected(body: unknown): { workspace: string } | null {
-  return isRecord(body) && body.connected === true && isRecord(body.workspace) && typeof body.workspace.name === 'string' ? { workspace: body.workspace.name } : null
+function readConnected(body: unknown): { workspace: string; workspaceId?: string } | null {
+  if (!isRecord(body) || body.connected !== true || !isRecord(body.workspace) || typeof body.workspace.name !== 'string') return null
+  return isText(body.workspace.id) ? { workspace: body.workspace.name, workspaceId: body.workspace.id } : { workspace: body.workspace.name }
 }
 
 /** Only a page of Slack's own is opened for a connect: the service is trusted to say which, not to send the browser anywhere. */
@@ -73,7 +74,7 @@ export function fetchSlackConnection(id: string, token: string): Promise<Reply<S
   return askSlack(`${sharePath(id)}/slack`, { headers: { Authorization: `Bearer ${token}` } }, readConnection, WAIT_ASK)
 }
 
-export function attachSlackWorkspace(id: string, token: string): Promise<Reply<{ workspace: string }>> {
+export function attachSlackWorkspace(id: string, token: string): Promise<Reply<{ workspace: string; workspaceId?: string }>> {
   return askSlack(sharePath(id) + '/slack', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'use-workspace' }) }, readConnected, WAIT_READ)
 }
 
@@ -87,16 +88,16 @@ export function startSlackConnect(id: string, token: string): Promise<Reply<{ ur
  * only for the owner whose connect it was: the workspace is not connected unless this account owns the link and Slack's approver holds
  * this account's address.
  */
-export async function finishSlackConnect(link: string, code: string, state: string, token: string): Promise<Reply<{ workspace: string }>> {
+export async function finishSlackConnect(link: string, code: string, state: string, token: string): Promise<Reply<{ workspace: string; workspaceId?: string }>> {
   const reply = await askSlack(`${sharePath(link)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish', code, state }) }, readConnected, WAIT_READ)
   if (reply.ok) signalSlackConnection(link)
   return reply
 }
 
 /** What the service's answer to a finished connect came to, without its words. `handoff` is what to try again once the owner is signed in. */
-export function slackFinishOutcome(reply: Awaited<ReturnType<typeof withToken<{ workspace: string }>>>, handoff: SlackFinishHandoff): SlackFinishOutcome {
+export function slackFinishOutcome(reply: Awaited<ReturnType<typeof withToken<{ workspace: string; workspaceId?: string }>>>, handoff: SlackFinishHandoff): SlackFinishOutcome {
   if (reply === null) return { kind: 'signed-out', handoff }
-  return reply.ok ? { kind: 'connected', workspace: reply.value.workspace } : { kind: 'refused', reason: reply.reason, ...(reply.status === undefined ? {} : { status: reply.status }) }
+  return reply.ok ? { kind: 'connected', workspace: reply.value.workspace, ...(reply.value.workspaceId ? { workspaceId: reply.value.workspaceId } : {}) } : { kind: 'refused', reason: reply.reason, ...(reply.status === undefined ? {} : { status: reply.status }) }
 }
 
 /** Forgets the workspace the owner connected. Notices already sent stand; no more can be sent. */

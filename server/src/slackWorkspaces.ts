@@ -9,8 +9,24 @@ const encode = (value: Uint8Array) => btoa(String.fromCharCode(...value))
 const text = new TextEncoder()
 const lifetime = 30 * 86400_000
 type Grant = { id: string; teamId: string; teamName: string; previews: boolean; token: string }
-type Settings = { appId: string; pairs: string; key: string; previews?: boolean }
+type Settings = { appId: string; pairs?: string; selfService?: boolean; key: string; previews?: boolean }
 export type SlackWorkspaces = ReturnType<typeof slackWorkspaces>
+
+const SLACK_TEAM_ID = /^T[A-Z0-9]{2,63}$/
+const hasSameScopes = (a: string[], b: string[]) => a.length === b.length && b.every(scope => a.includes(scope))
+
+/** Constant-time equality for opaque Slack tokens without Node-only imports. */
+async function sameToken(a: string, b: string) {
+  const [da, db] = await Promise.all([
+    crypto.subtle.digest('SHA-256', text.encode(a)),
+    crypto.subtle.digest('SHA-256', text.encode(b)),
+  ])
+  const ba = new Uint8Array(da)
+  const bb = new Uint8Array(db)
+  let diff = a.length ^ b.length
+  for (let i = 0; i < ba.length; i++) diff |= ba[i]! ^ bb[i]!
+  return diff === 0
+}
 
 /** The operator invites verified Workspace domains. Neither the browser nor an email suffix chooses the Slack team. */
 function invited(pairs: string) {
@@ -24,29 +40,58 @@ function invited(pairs: string) {
 }
 
 export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Date = () => new Date()) {
-  const scopes = slackScopes(settings.previews)
-  const teams = invited(settings.pairs)
+  if (settings.pairs !== undefined && settings.selfService === true) throw new Error('Cannot combine Slack pilot allowlist with self-service mode')
+  const selfService = settings.pairs === undefined && settings.selfService === true
+  if (!selfService && settings.pairs === undefined) throw new Error('Invalid Slack workspace mapping')
+  const scopes = slackScopes(selfService ? false : settings.previews)
+  const teams = selfService ? null : invited(settings.pairs ?? '')
   const app = settings.appId
   if (!/^A[A-Z0-9]{2,63}$/.test(app) || !/^[A-Za-z0-9+/]{43}=$/.test(settings.key)) throw new Error('Invalid Slack app or token key')
   const key = crypto.subtle.importKey('raw', bytes(settings.key), 'AES-GCM', false, ['encrypt', 'decrypt'])
-  const teamFor = (link: LinkIdentity) => link.mode === 'team' && !link.personalTeam && link.teamDomain ? teams.get(link.teamDomain) : undefined
+  const teamFor = (link: LinkIdentity) =>
+    teams && link.mode === 'team' && !link.personalTeam && link.teamDomain ? teams.get(link.teamDomain) : undefined
   const doc = (team: string) => db.collection('slackWorkspaces').doc(app + '-' + team)
-  const context = (domain: string, team: string, id: string, until: number) =>
+  const legacyContext = (domain: string, team: string, id: string, until: number) =>
     text.encode(JSON.stringify([app, domain, team, id, until]))
+  const sharedContext = (team: string, id: string, until: number) =>
+    text.encode(JSON.stringify([2, app, team, id, until]))
 
-  /** Validate the binding and lifetime on both the claim and the final transaction before delivery. */
-  async function read(link: LinkIdentity, now: Date, tx?: ShareTransaction): Promise<Grant | null> {
-    const teamId = teamFor(link)
-    if (!teamId || !link.teamDomain) return null
-    const ref = doc(teamId)
-    const data = (await (tx ? tx.get(ref) : ref.get())).data?.()
-    if (!data || data.domain !== link.teamDomain || data.teamId !== teamId || data.app !== app) return null
+  async function decryptRow(data: Record<string, unknown>, teamId: string, domain: string | undefined, now: Date): Promise<Grant | null> {
+    if (data.app !== app || data.teamId !== teamId) return null
     const { id, teamName, iv, ciphertext, until } = data
     if (typeof id !== 'string' || typeof teamName !== 'string' || typeof iv !== 'string' || typeof ciphertext !== 'string' ||
       typeof until !== 'number' || !Number.isSafeInteger(until) || until <= now.getTime()) return null
-    const additionalData = context(link.teamDomain, teamId, id, until)
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv), additionalData }, await key, bytes(ciphertext))
-    return { id, teamId, teamName, previews: data.previews === true, token: new TextDecoder().decode(plain) }
+    let additionalData: Uint8Array<ArrayBuffer>
+    if (selfService) {
+      // Self-service reads only v2 shared app/team credentials; legacy domain-bound rows require explicit reconnect.
+      if (data.version !== 2) return null
+      additionalData = sharedContext(teamId, id, until)
+    } else {
+      if (data.version !== undefined || !domain || data.domain !== domain) return null
+      additionalData = legacyContext(domain, teamId, id, until)
+    }
+    try {
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv), additionalData }, await key, bytes(ciphertext))
+      return { id, teamId, teamName, previews: !selfService && data.previews === true, token: new TextDecoder().decode(plain) }
+    } catch {
+      return null
+    }
+  }
+
+  /** Validate the binding and lifetime on both the claim and the final transaction before delivery. */
+  async function read(link: LinkIdentity & { slack?: SlackInstallation | null }, now: Date, tx?: ShareTransaction): Promise<Grant | null> {
+    if (link.mode !== 'team' || link.personalTeam || !link.teamDomain) return null
+    const teamId = selfService
+      ? (link.slack && !link.slack.revoked && link.slack.grantId && SLACK_TEAM_ID.test(link.slack.teamId) ? link.slack.teamId : undefined)
+      : teamFor(link)
+    if (!teamId) return null
+    const ref = doc(teamId)
+    const data = (await (tx ? tx.get(ref) : ref.get())).data?.()
+    if (!data) return null
+    const grant = await decryptRow(data, teamId, link.teamDomain, now)
+    if (!grant) return null
+    if (selfService && link.slack?.grantId !== grant.id) return null
+    return grant
   }
 
   function binding(grant: Grant, by: string, now: Date): SlackInstallation {
@@ -54,25 +99,39 @@ export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Da
       scopes: slackScopes(grant.previews), by, at: now.toISOString() }
   }
 
-  /** Install and bind the first link atomically. Concurrent OAuth finishes cannot replace a live grant. */
+  /** Install and bind the link atomically. Live grants are never silently replaced with a different token or scope set. */
   async function install(tx: ShareTransaction, link: LinkIdentity, bot: SlackInstall, now: Date, started: string) {
-    if (!link.teamDomain || teamFor(link) !== bot.teamId || !scopes.every(scope => bot.scopes.includes(scope)) ||
-      bot.scopes.length !== scopes.length) return null
+    if (link.mode !== 'team' || link.personalTeam || !link.teamDomain || !SLACK_TEAM_ID.test(bot.teamId) || !hasSameScopes(bot.scopes, scopes)) return null
+    if (!selfService && teamFor(link) !== bot.teamId) return null
+    const startedSec = Math.floor(Date.parse(started) / 1000)
     const existing = (await tx.get(doc(bot.teamId))).data?.()
-    if (existing && ((typeof existing.until === 'number' && existing.until > now.getTime()) ||
-      (typeof existing.revokedAt === 'number' && existing.revokedAt >= Math.floor(Date.parse(started) / 1000)))) return null
+    // Fail closed on same-second revocation/start ambiguity as well as revocations after start.
+    if (existing && typeof existing.revokedAt === 'number' && existing.revokedAt >= startedSec) return null
+    if (existing && typeof existing.until === 'number' && existing.until > now.getTime()) {
+      if (!selfService) return null
+      // In self-service mode, reuse the existing grantId and original expiry only when token and scopes match exactly.
+      const existingScopes = Array.isArray(existing.scopes) && existing.scopes.every(s => typeof s === 'string') ? existing.scopes as string[] : null
+      if (!existingScopes || !hasSameScopes(existingScopes, scopes)) return null
+      const live = await decryptRow(existing, bot.teamId, undefined, now)
+      if (!live || !await sameToken(live.token, bot.token)) return null
+      return binding({ ...bot, id: live.id, previews: false }, link.ownerUid, now)
+    }
     const id = crypto.randomUUID()
     const until = now.getTime() + lifetime
     const iv = crypto.getRandomValues(new Uint8Array(12))
-    const additionalData = context(link.teamDomain, bot.teamId, id, until)
+    const additionalData = selfService ? sharedContext(bot.teamId, id, until) : legacyContext(link.teamDomain, bot.teamId, id, until)
     const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, await key, text.encode(bot.token))
-    await tx.set(doc(bot.teamId), { app, id, domain: link.teamDomain, teamId: bot.teamId, teamName: bot.teamName,
-      previews: !!settings.previews, ciphertext: encode(new Uint8Array(encrypted)), iv: encode(iv), installedAt: now.getTime(), until, expiresAt: new Date(until) })
-    return binding({ ...bot, id, previews: !!settings.previews }, link.ownerUid, now)
+    await tx.set(doc(bot.teamId), selfService
+      ? { version: 2, app, id, teamId: bot.teamId, teamName: bot.teamName, previews: false, scopes: [...scopes],
+          ciphertext: encode(new Uint8Array(encrypted)), iv: encode(iv), installedAt: now.getTime(), until, expiresAt: new Date(until) }
+      : { app, id, domain: link.teamDomain, teamId: bot.teamId, teamName: bot.teamName,
+          previews: !!settings.previews, ciphertext: encode(new Uint8Array(encrypted)), iv: encode(iv), installedAt: now.getTime(), until, expiresAt: new Date(until) })
+    return binding({ ...bot, id, previews: !selfService && !!settings.previews }, link.ownerUid, now)
   }
 
   /** The caller verified this owner's membership using this exact grant before starting the transaction. */
   async function attach(link: ShareRecord, grant: Grant, state: string) {
+    if (selfService) return false
     return db.runTransaction(async tx => {
       const ref = db.collection('shares').doc(link.id)
       const row = (await tx.get(ref)).data?.()
@@ -86,9 +145,10 @@ export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Da
     })
   }
 
-  /** A delayed event for a previous installation cannot remove a newer one. */
+  /** A delayed event for a previous installation cannot remove a newer one; same-second ties fail closed. */
   async function remove(team: string, reason: { grantId: string } | { eventTime: number }) {
-    if (![...teams.values()].includes(team)) return
+    if (!SLACK_TEAM_ID.test(team)) return
+    if (teams && ![...teams.values()].includes(team)) return
     await db.runTransaction(async tx => {
       const ref = doc(team)
       const row = (await tx.get(ref)).data?.()
@@ -96,9 +156,9 @@ export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Da
       const revokedAt = 'eventTime' in reason ? reason.eventTime : Math.floor(clock().getTime() / 1000)
       if (row && ((typeof row.installedAt === 'number' && Math.floor(row.installedAt / 1000) > revokedAt) ||
         (typeof row.revokedAt === 'number' && row.revokedAt >= revokedAt))) return
-      // Remove the credential, retaining only a cutoff for callbacks already in flight.
+      // Remove the credential, retaining only a cutoff for callbacks already in flight (even when no row existed yet).
       await tx.set(ref, { revokedAt, expiresAt: new Date(clock().getTime() + SLACK_CONNECT_FOR) })
     })
   }
-  return { app, scopes, teamFor, install, read, attach, remove }
+  return { app, scopes, selfService, teamFor, install, read, attach, remove }
 }

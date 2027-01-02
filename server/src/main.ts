@@ -142,7 +142,7 @@ const env: Omit<Env, 'clientAddress'> = {
       chatWorkspaces, process.env.APP_ORIGIN ?? 'https://app.sruja.ai') : undefined,
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true' && !!pilot && !!SLACK && process.env.REVIEW_WRITES === 'true',
   SLACK_EVENTS: pilot?.events,
-  SLACK_INTERACTIONS: process.env.SLACK_ACTIONS === 'true' && pilot && SLACK && session
+  SLACK_INTERACTIONS: process.env.SLACK_ACTIONS === 'true' && pilot && !pilot.workspaces.selfService && SLACK && session
     ? slackInteractions(db, pilot.workspaces, SLACK, process.env.SLACK_SIGNING_SECRET!, session.verifyTeamsRecipientAddress)
     : undefined,
   SLACK,

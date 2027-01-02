@@ -8,6 +8,7 @@ import { slackRecipientOf, slackInstalledBy } from '../slackRules.ts'
 /** Only an authenticated link owner can opt into a workspace already installed by a colleague. */
 export async function attachWorkspace(workspaces: SlackWorkspaces, records: ShareStore, provider: SlackProvider,
   link: ShareRecord, email: string, allowed: Allowed, now: number) {
+  if (workspaces.selfService) return reply(403, allowed, { error: 'word' })
   const grant = await workspaces.read(link, new Date(now))
   if (!grant || (link.slack?.grantId === grant.id && !link.slack.revoked && slackInstalledBy(link.slack, link.ownerUid))) {
     return reply(409, allowed, { error: 'slack-withdrawn' })

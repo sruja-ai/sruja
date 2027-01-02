@@ -68,7 +68,7 @@ async function startAndCallback() {
 async function connect() {
   const handoff = await startAndCallback()
   const finished = await finishSlackConnect(handoff.link, handoff.code, handoff.state, 'ana')
-  expect(finished).toEqual({ ok: true, value: { workspace: 'Acme' } })
+  expect(finished).toEqual({ ok: true, value: { workspace: 'Acme', workspaceId: 'T-ACME' } })
 }
 
 it('signals only a successful connection and sends no credentials to the original tab', async () => {
