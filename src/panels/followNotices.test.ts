@@ -164,6 +164,13 @@ it('keeps the list when the service does not answer, and drops it when the sign-
   expect(waiting()).toEqual([])
 })
 
+it('stamps the list with the moment it was heard, so the ages in it are said by one clock', async () => {
+  await ask('ben')
+  stop = followNotices()
+  await settled(['question 1'])
+  expect(useNotices.getState().shownAt).toBe(now)
+})
+
 it('marks a thread read once it was shown, here and on the service', async () => {
   await ask('ben')
   stop = followNotices()

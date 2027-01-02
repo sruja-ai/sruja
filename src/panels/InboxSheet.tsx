@@ -26,6 +26,7 @@ export function InboxSheet() {
   const notices = useNotices((state) => state.notices)
   const read = useNotices((state) => state.read)
   const refusal = useNotices((state) => state.refusal)
+  const shownAt = useNotices((state) => state.shownAt)
   const reviews = useInboxReviews()
   const entries = collaborationInbox(reviews.heard?.waiting ?? [], notices, read)
   const reviewsMissing = reviews.refusal !== null && reviews.refusal !== 'team'
@@ -34,7 +35,7 @@ export function InboxSheet() {
     <Dialog title="Inbox" onClose={() => useUi.getState().setInbox(false)}>
       {entries.length > 0 && (
         <ul className="inbox__list">
-          {entries.map((entry) => <li key={entry.key}><InboxRow entry={entry} opening={openingKey !== null} onOpen={openEntry} setOpening={setOpeningKey} /></li>)}
+          {entries.map((entry) => <li key={entry.key}><InboxRow entry={entry} now={shownAt} opening={openingKey !== null} onOpen={openEntry} setOpening={setOpeningKey} /></li>)}
         </ul>
       )}
       {entries.length === 0 && reviews.status === 'loading' && <p className="inbox__state" role="status">Looking…</p>}
@@ -65,7 +66,7 @@ function openEntry(entry: InboxEntry, setOpening: (key: string | null) => void):
   void openInboxReview(entry.review).finally(() => setOpening(null))
 }
 
-function InboxRow({ entry, opening, onOpen, setOpening }: { entry: InboxEntry; opening: boolean; onOpen: (entry: InboxEntry, setOpening: (key: string | null) => void) => void; setOpening: (key: string | null) => void }) {
+function InboxRow({ entry, now, opening, onOpen, setOpening }: { entry: InboxEntry; now: number; opening: boolean; onOpen: (entry: InboxEntry, setOpening: (key: string | null) => void) => void; setOpening: (key: string | null) => void }) {
   if (entry.kind === 'review') {
     const one = entry.review
     return (
@@ -98,7 +99,7 @@ function InboxRow({ entry, opening, onOpen, setOpening }: { entry: InboxEntry; o
       {entry.unread && <span className="inbox__unread" role="img" aria-label="Unread" />}
       <span className="inbox__kind">{one.kind === 'reply' ? 'Reply' : 'Question'}</span>
       <span className="inbox__what"><strong>{one.title}</strong> · {one.words}</span>
-      <span className="inbox__place">{one.by} {one.kind === 'reply' ? 'replied' : 'asked a question'} · <CommentTime at={one.at} /></span>
+      <span className="inbox__place">{one.by} {one.kind === 'reply' ? 'replied' : 'asked a question'} · <CommentTime at={one.at} relative now={now} /></span>
       {entry.actionable && <span className="inbox__tag">Waiting for your answer</span>}
     </button>
   )
