@@ -144,6 +144,9 @@ jobs:
       # the ratchet's whole point.
       - if: env.FULL == 'true' || env.DOCS_ONLY == 'true'
         run: npm run lines
+      - if: env.FULL == 'true'
+        name: Build and check the public docs site
+        run: npm run build:home && npm run check:docs
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
       # Rebuild the site from main with current deployment settings even on a queue hit.
       - if: env.DOCS_ONLY != 'true'
@@ -475,6 +478,19 @@ jobs:
         if: steps.retry.outputs.stale != 'true'
         with:
           sparse-checkout: |
+            /docs-site/
+            /docs/images/
+            /docs/agent-plugin.md
+            /docs/architecture-proposals.md
+            /docs/cli.md
+            /docs/coding-agents.md
+            /docs/concepts.md
+            /docs/core-pack-questions.md
+            /docs/diagram-file.md
+            /docs/guide.md
+            /docs/policies.md
+            /docs/remote-mcp.md
+            /docs/retry-walkthrough.md
             /firebase.json
             /public/
             /scripts/build-home.mjs

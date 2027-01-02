@@ -209,6 +209,7 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
   limit is the right-most `X-Forwarded-For` entry, which Google's front end appends.
 - **Addresses of the older kind written in the newer one are counted together** by the limit, as
   `::ffff:203.0.113.7` is. Where it was, it would limit more and not less.
+- **Optional Slack review actions.** A signed Slack interaction can act only for the recipient of a confirmed DM. The reviewer enables that assignment in Sruja for at most 24 hours, capped by the Google sign-in window. The service stores the Slack user ID with the notification and a permission tied to the reviewer UID, assignment, access revision and a random nonce. A new opt-in invalidates older forms. Each submission checks the linked account, session revocation time and current full workspace member by address, then checks access, installation, assignment, permission, pending status and version content in the write transaction. Slack processes the form text. The review stores up to five comments per reviewer and 50 per version with Slack view IDs for duplicate detection. Readers see the author, time and comment. Disabling the feature stops new actions while retaining the review.
 - **Private Slack review notifications.** Each invited Google Workspace domain maps to one Slack team.
   The service stores one AES-GCM encrypted token per workspace, with a 30-day cutoff. It checks
   ownership and full membership before binding a link to an installation. Only metadata and an

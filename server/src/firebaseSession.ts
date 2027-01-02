@@ -16,7 +16,7 @@ function profileName(token: DecodedIdToken) {
 }
 
 /** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. Without `githubSignIn`, a GitHub sign-in is nobody. With `githubClientId`, only tokens of that OAuth app count, and a GitHub sign-in can join a Google user. */
-export function sessionDeps(googleClientId: string, githubSignIn = false, githubClientId = ''): SessionDeps & { verifyTeamsRecipientAddress(uid: string, email: string): Promise<boolean> } {
+export function sessionDeps(googleClientId: string, githubSignIn = false, githubClientId = ''): SessionDeps & { verifyTeamsRecipientAddress(uid: string, email: string, authTime?: number): Promise<boolean> } {
   // Checking an ID token needs only the client id. No client secret is used or stored here.
   const client = new OAuth2Client(googleClientId)
   if (getApps().length === 0) initializeApp()
@@ -41,8 +41,13 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
   }
 
   return {
-    async verifyTeamsRecipientAddress(uid, email) {
+    async verifyTeamsRecipientAddress(uid, email, authTime) {
       const user = await auth.getUser(uid)
+      // Slack delegates writes from a specific Google sign-in. Refuse revoked or unverifiable sessions.
+      if (authTime !== undefined) {
+        const validAfter = Date.parse(user.tokensValidAfterTime ?? '')
+        if (!Number.isFinite(validAfter) || !Number.isFinite(authTime) || authTime * 1000 < validAfter) return false
+      }
       const { googleEmail, hd, hdSub, personalGoogleSub } = user.customClaims ?? {}
       // The same address a sign-in is known by: the one confirmed for the Google account linked now. A session from before
       // addresses were kept has only the one Firebase holds.

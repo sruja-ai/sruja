@@ -17,7 +17,7 @@ export function withReader<T>(db: ShareDb, clock: () => Date, id: string, link: 
   return db.runTransaction(async (tx) => {
     const doc = db.collection('shares').doc(id)
     const data = mode === 'summary'
-      ? (await tx.getAll(doc, { fieldMask: [...SUMMARY_FIELDS, 'version', 'teams', 'ownershipEpoch'] }))[0]!.data()
+      ? (await tx.getAll(doc, { fieldMask: [...SUMMARY_FIELDS, 'version', 'slack', 'teams', 'ownershipEpoch'] }))[0]!.data()
       : (await tx.get(doc)).data?.()
     const now = clock()
     if (!data || !isSameLink(data, link) || !isLive(data, now)) return false
