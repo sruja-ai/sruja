@@ -52,7 +52,7 @@
 
 @media (width < 720px) and (orientation: portrait) {
   .present:has(.present__flow) {
-    padding-inline: var(--space-12);
+    padding-inline: var(--space-6);
   }
 }
 
