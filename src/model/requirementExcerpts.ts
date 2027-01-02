@@ -16,6 +16,8 @@ const clean = (text: unknown): string | undefined => {
   return trimmed === '' ? undefined : trimmed
 }
 
+const KNOWN_ENTRY_KEYS = ['id', 'text', 'targets', 'sourceUrl', 'sourceLabel', 'copiedAt']
+
 /** Normalizes excerpts as they come from a file: the well-shaped ones only, every drop or rewrite said in `warnings`, `undefined` when none are left. */
 export function cleanRequirementExcerpts(raw: unknown, warnings: string[] = []): RequirementExcerpt[] | undefined {
   if (raw === undefined) return undefined
@@ -24,20 +26,22 @@ export function cleanRequirementExcerpts(raw: unknown, warnings: string[] = []):
     return undefined
   }
   const out: RequirementExcerpt[] = []
+  const problems: string[] = []
   for (const one of raw) {
     if (!one || typeof one !== 'object' || Array.isArray(one)) {
-      warnings.push('requirements: an entry that is not a record is left out')
+      problems.push('an entry that is not a record')
       continue
     }
     const source = one as Record<string, unknown>
     const id = clean(source.id)
     const text = clean(source.text)
     if (!id || !text) {
-      warnings.push('requirements: an entry without an id or a text is left out')
+      problems.push('an entry without an id or a text')
       continue
     }
-    if (clean(source.sourceUrl) === undefined) warnings.push(`requirements "${id}": says no source it was copied from`)
-    if (clean(source.copiedAt) === undefined) warnings.push(`requirements "${id}": says no revision or date it was copied at`)
+    for (const key of Object.keys(source)) {
+      if (!KNOWN_ENTRY_KEYS.includes(key)) problems.push(`the field "${key}" of the entry "${id}"`)
+    }
     if (!Array.isArray(source.targets)) warnings.push(`requirements "${id}": targets is not a list, so it is read as naming no block`)
     const targets = Array.isArray(source.targets)
       ? source.targets.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
@@ -51,14 +55,18 @@ export function cleanRequirementExcerpts(raw: unknown, warnings: string[] = []):
     if (copiedAt !== undefined) excerpt.copiedAt = copiedAt
     out.push(excerpt)
   }
+  // What a problem cost depends on whether a readable entry remains: with one, the rest is left out on the
+  // next save; with none, the list is kept exactly as written and shown nowhere. Nothing here says whether a
+  // source or revision is missing — that is shown where the excerpt is read, and no question depends on it,
+  // so it must not refuse a file.
+  const fate = out.length > 0 ? 'so it is left out' : 'so the list is kept as it was written and shown nowhere'
+  for (const problem of problems) warnings.push(`requirements: ${problem}, ${fate}`)
   return out.length === 0 ? undefined : out
 }
 
-/** The excerpts that name one target, in file order. Stored models are not guaranteed to have been read through the cleaner, so anything unreadable is skipped, never a reason to fail. */
+/** The well-shaped excerpts that name one target, in file order. Stored models are not guaranteed to have been read through the cleaner, so it runs here too: anything unreadable is shown nowhere, never a reason to fail. */
 export function excerptsAbout(model: Pick<Model, 'requirements'>, target: string): RequirementExcerpt[] {
-  const list = model.requirements
-  if (!Array.isArray(list)) return []
-  return list.filter((one) => Array.isArray(one?.targets) && one.targets.includes(target))
+  return cleanRequirementExcerpts(model.requirements)?.filter((one) => one.targets.includes(target)) ?? []
 }
 
 /** The model without any excerpts, for a copy that leaves this browser: pasted requirement text can be private even when its address is stripped. */

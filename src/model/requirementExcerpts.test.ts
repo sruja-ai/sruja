@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { parseModel } from './validate.ts'
 import { cleanRequirementExcerpts, excerptsAbout, withoutRequirementExcerpts } from './requirementExcerpts.ts'
 import { sharedModel } from './sharedModel.ts'
+import { core } from '../packs/core/manifest.ts'
 import type { RequirementExcerpt } from './types.ts'
 
 /*
  * Spike for issue #1551: the excerpt list is the well-shaped entries only, a shared copy leaves it
  * out entirely, and nothing here is a commitment to ship. These pins keep the throwaway honest while
  * the three-arm test runs: nothing is rewritten or dropped without a warning, stored data that never
- * went through the cleaner cannot crash the inspector, and no share copy carries an excerpt or its
- * source address.
+ * went through the cleaner cannot crash the inspector or reach it unread, and no share copy carries
+ * an excerpt or its source address.
  */
 
 const excerpt = (over: Partial<RequirementExcerpt> = {}): RequirementExcerpt => ({
@@ -22,22 +24,28 @@ const excerpt = (over: Partial<RequirementExcerpt> = {}): RequirementExcerpt => 
 })
 
 describe('requirement excerpts (spike #1551)', () => {
-  it('keeps the well-shaped ones and says every drop or rewrite', () => {
+  it('keeps the well-shaped ones and says every drop, rewrite and unknown field', () => {
     expect(cleanRequirementExcerpts(undefined)).toBeUndefined()
     expect(cleanRequirementExcerpts([])).toBeUndefined()
     const warnings: string[] = []
-    const cleaned = cleanRequirementExcerpts([excerpt(), { id: 'r2', text: 'No targets yet.', targets: 'svc1' }, { text: 'no id' }, 'nope', excerpt({ id: 'r3', sourceUrl: undefined, copiedAt: undefined })], warnings)
-    expect(cleaned).toEqual([excerpt(), { id: 'r2', text: 'No targets yet.', targets: [] }, { id: 'r3', text: 'Audit every state change.', targets: ['svc1'], sourceLabel: 'Requirements v1.2' }])
+    const cleaned = cleanRequirementExcerpts([excerpt(), { id: 'r2', text: 'No targets yet.', targets: 'svc1' }, { text: 'no id' }, 'nope', { ...excerpt({ id: 'r3' }), section: '5.3' }], warnings)
+    expect(cleaned).toEqual([excerpt(), { id: 'r2', text: 'No targets yet.', targets: [] }, excerpt({ id: 'r3' })])
     expect(warnings.some((one) => one.includes('requirements "r2"') && one.includes('targets'))).toBe(true)
-    expect(warnings.some((one) => one.includes('without an id'))).toBe(true)
-    expect(warnings.some((one) => one.includes('not a record'))).toBe(true)
-    expect(warnings.filter((one) => one.includes('requirements "r3"')).length).toBe(2)
+    expect(warnings.some((one) => one.includes('the field "section" of the entry "r3"'))).toBe(true)
+    expect(warnings.some((one) => one.includes('without an id or a text, so it is left out'))).toBe(true)
+    expect(warnings.some((one) => one.includes('not a record, so it is left out'))).toBe(true)
   })
 
-  it('says when the whole list is not a list, so the file can keep it as written', () => {
+  it('says when nothing readable remains, where the list is kept as written instead of left out', () => {
     const warnings: string[] = []
     expect(cleanRequirementExcerpts('not-a-list', warnings)).toBeUndefined()
     expect(warnings.some((one) => one.includes('kept exactly as it was written'))).toBe(true)
+    const allUnreadable: string[] = []
+    expect(cleanRequirementExcerpts([{ text: 'no id' }], allUnreadable)).toBeUndefined()
+    expect(allUnreadable.some((one) => one.includes('the list is kept as it was written and shown nowhere'))).toBe(true)
+    const mixed: string[] = []
+    expect(cleanRequirementExcerpts([excerpt(), { text: 'no id' }], mixed)?.length).toBe(1)
+    expect(mixed.some((one) => one.includes('without an id or a text, so it is left out'))).toBe(true)
   })
 
   it('answers with the excerpts a target carries, skipping entries stored dirty', () => {
@@ -59,5 +67,27 @@ describe('requirement excerpts (spike #1551)', () => {
     }
     expect(withoutRequirementExcerpts(model).requirements).toBeUndefined()
     expect(withoutRequirementExcerpts({ version: 1 as const, nodes: [], edges: [], layout: {}, dismissed: [], packs: [] })).toEqual({ version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [] })
+  })
+
+  it('reaches the section only through the reader: an unreadable list is kept raw and shown nowhere', async () => {
+    const drawing = {
+      version: 1,
+      nodes: [{ id: 'svc1', type: 'service', name: 'Orders API', props: {} }],
+      edges: [],
+      layout: { svc1: { x: 0, y: 0, w: 200, h: 64 } },
+      dismissed: [],
+      packs: [],
+    }
+    const unreadable = await parseModel({ ...drawing, requirements: 'not-a-list' }, [core])
+    expect(unreadable.ok).toBe(true)
+    if (!unreadable.ok) return
+    expect(unreadable.warnings.some((one) => one.includes('requirements'))).toBe(true)
+    expect(unreadable.model.requirements).toEqual('not-a-list')
+    expect(excerptsAbout(unreadable.model, 'svc1')).toEqual([])
+    const noId = await parseModel({ ...drawing, requirements: [{ text: 'Audit every state change.', targets: ['svc1'] }] }, [core])
+    expect(noId.ok).toBe(true)
+    if (!noId.ok) return
+    expect(noId.warnings.some((one) => one.includes('without an id or a text'))).toBe(true)
+    expect(excerptsAbout(noId.model, 'svc1')).toEqual([])
   })
 })

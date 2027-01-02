@@ -35,7 +35,9 @@ function ExcerptRow({ excerpt }: { excerpt: RequirementExcerpt }) {
   return (
     <li className="decisions__one">
       <p className="decisions__statement">{excerpt.text}</p>
-      {(excerpt.sourceLabel !== undefined || href !== null) && (
+      {excerpt.sourceUrl === undefined && excerpt.sourceLabel === undefined ? (
+        <p className="decisions__words">Source not recorded.</p>
+      ) : (
         <p className="decisions__words">
           From{' '}
           {href !== null ? (
@@ -46,7 +48,8 @@ function ExcerptRow({ excerpt }: { excerpt: RequirementExcerpt }) {
           ) : (
             excerpt.sourceLabel ?? 'the source document'
           )}
-          {excerpt.copiedAt !== undefined && <> · copied {excerpt.copiedAt}</>}
+          {' · '}
+          {excerpt.copiedAt !== undefined ? <>copied {excerpt.copiedAt}</> : 'revision not recorded'}
         </p>
       )}
     </li>
