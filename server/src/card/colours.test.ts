@@ -6,15 +6,9 @@ import { GROUP_KINDS } from '../../../src/model/groups.ts'
 import { manifest as aws } from '../../../src/packs/aws/manifest.ts'
 import { core } from '../../../src/packs/core/manifest.ts'
 import { blockColour, CARD_COLOURS, GROUP_COLOURS, TOKEN_OF } from './colours.ts'
+import { lightTokens } from './fixtures.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
-
-/** The light theme's tokens by name, read from tokens.css as its first theme block declares them. */
-export function lightTokens(): Record<string, string> {
-  const css = readFileSync(resolve(ROOT, 'src/styles/tokens.css'), 'utf8')
-  const light = css.slice(0, css.indexOf('[data-theme=\'dark\']'))
-  return Object.fromEntries([...light.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map(([, name, value]) => [name!, value!.toLowerCase()]))
-}
 
 it('draws with the light theme, each colour the value of the token it names', () => {
   const tokens = lightTokens()
