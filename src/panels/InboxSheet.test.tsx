@@ -1,17 +1,21 @@
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { WaitingReview } from '../io/linkReview.ts'
 import type { Notice } from '../io/linkNotices.ts'
 import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import type { HistoryEntry } from './discussionHistory.ts'
 
 const refresh = vi.hoisted(() => vi.fn())
 const reviews = vi.hoisted(() => ({ state: null as unknown }))
 const openInboxReview = vi.hoisted(() => vi.fn(async () => {}))
 const refreshNotices = vi.hoisted(() => vi.fn())
 const closeDialog = vi.hoisted(() => ({ onClose: null as null | (() => void) }))
+const readHistory = vi.hoisted(() => vi.fn((): HistoryEntry[] => []))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
@@ -25,6 +29,7 @@ vi.mock('./useLinkReview.ts', () => {
 })
 vi.mock('./versionReviewOpen.ts', () => ({ openInboxReview }))
 vi.mock('./followNotices.ts', () => ({ refreshNotices }))
+vi.mock('./discussionHistory.ts', () => ({ recordReadThreads: vi.fn(), readHistory }))
 
 import { InboxSheet } from './InboxSheet.tsx'
 
@@ -53,6 +58,8 @@ beforeEach(() => {
   refresh.mockReset()
   openInboxReview.mockReset()
   refreshNotices.mockReset()
+  readHistory.mockReset()
+  readHistory.mockReturnValue([])
   useNotices.getState().clear()
   useUi.setState({ inbox: true, discussion: false, discussionThread: null })
   vi.spyOn(Date, 'now').mockImplementation(() => NOW)
@@ -164,6 +171,59 @@ it('closes when the dialog says so, the way Escape does', () => {
   expect(closeDialog.onClose).not.toBeNull()
   closeDialog.onClose?.()
   expect(useUi.getState().inbox).toBe(false)
+})
+
+it('lists what was recently read under the waiting rows, and reopens that thread', () => {
+  hear('ready', [])
+  readHistory.mockReturnValue([{ link: LINK, thread: 'read1', title: 'Payments', words: 'Ledger', at: OLD, messages: 2 }])
+  const drawn = panel.draw()
+  expect(words(drawn)).toContain('Recently read')
+  expect(words(drawn)).toContain('Payments · Ledger')
+  expect(drawn).not.toContain('aria-label="Unread"')
+  panel.button(/Payments · Ledger/).onClick()
+  expect(useUi.getState()).toMatchObject({ inbox: false, discussion: true, discussionThread: { share: LINK, title: 'Payments', thread: 'read1' } })
+})
+
+it('says nothing about recently read where there is none', () => {
+  hear('ready', [])
+  readHistory.mockReturnValue([])
+  expect(panel.draw()).not.toContain('Recently read')
+})
+
+it('leaves out of recently read a thread that waits again', () => {
+  useNotices.getState().show([noticeRow('t1', LATE, { title: 'Payments', words: 'Ledger' })])
+  hear('ready', [])
+  readHistory.mockReturnValue([{ link: LINK, thread: 't1', title: 'Payments', words: 'Ledger', at: OLD, messages: 2 }])
+  const drawn = panel.draw()
+  expect((drawn.match(/waiting-discussions__row/g) ?? []).length).toBe(1)
+  expect(drawn).not.toContain('Recently read')
+})
+
+it("shows another account nothing of the first account's history, with the real store", async () => {
+  const real = await vi.importActual<typeof import('./discussionHistory.ts')>('./discussionHistory.ts')
+  const kept = new Map<string, string>()
+  const original = firebaseAuth()
+  let who: SignedIn | null = { uid: 'ana', hd: 'acme.example', email: 'ana@acme.example' }
+  vi.stubGlobal('sessionStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) })
+  firebaseAuthIs({ available: true, current: () => who, idToken: async () => who?.uid ?? null, signInWithGithub: async () => null, signInWithGoogle: async () => null, signOut: async () => {}, whenChanged: () => () => {} })
+  readHistory.mockImplementation(real.readHistory)
+  try {
+    hear('ready', [])
+    real.recordReadThreads([{ link: LINK, thread: 'read1', title: 'Payments', words: 'Ledger', at: OLD, messages: 2 }])
+    expect(words(panel.draw())).toContain('Payments · Ledger')
+    who = { uid: 'ben', hd: 'acme.example', email: 'ben@acme.example' }
+    const asBen = panel.draw()
+    expect(asBen).not.toContain('Recently read')
+    expect(asBen).not.toContain('Payments')
+    expect(asBen).toContain('Nothing waits for you.')
+    who = null
+    expect(panel.draw()).not.toContain('Recently read')
+    who = { uid: 'ana', hd: 'acme.example', email: 'ana@acme.example' }
+    expect(words(panel.draw())).toContain('Payments · Ledger')
+  } finally {
+    firebaseAuthIs(original)
+    vi.unstubAllGlobals()
+  }
 })
 
 it('says there is nothing only after both queues answered', () => {

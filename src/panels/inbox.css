@@ -48,6 +48,12 @@
   color: var(--ink-700);
 }
 
+.inbox__recent {
+  margin-top: var(--space-16);
+  display: grid;
+  gap: var(--space-6);
+}
+
 .inbox__state.is-warning {
   display: grid;
   gap: var(--space-6);

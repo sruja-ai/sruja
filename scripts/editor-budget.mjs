@@ -18,12 +18,13 @@ function deferredAsset(name, extension) {
 const packs = deferredAsset('packs', 'js')
 const catalog = deferredAsset('exampleCatalog', 'js')
 // Firebase app and auth load together with confirmSignIn. Check this named chunk even when
-// the SDK filenames change. The review and discussion chunks exist only in some builds.
+// the SDK filenames change. The review and discussion chunks exist only in some builds. Marking
+// what was read, the history it keeps and the drafts it names the account by come with the discussion sheet.
 const accountFiles = [
   deferredAsset('confirmSignIn', 'js'),
   deferredAsset('MyLinks', 'js'),
   deferredAsset('WorkspaceDirectory', 'js'),
-  ...assets.filter(file => /^(WaitingReviews|WaitingDiscussions)-/.test(file)),
+  ...assets.filter(file => /^(WaitingReviews|WaitingDiscussions|discussionDrafts|discussionHistory|markThreadsRead)-/.test(file)),
 ]
 const deferred = [
   ...accountFiles,

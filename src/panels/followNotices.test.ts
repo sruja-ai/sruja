@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { FeedbackRequest, FeedbackThread } from '../io/linkFeedback.ts'
@@ -10,7 +10,12 @@ import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
 import { promiseGate } from '../testing/promiseGate.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
-import { followNotices, markThreadsRead, refreshNotices } from './followNotices.ts'
+import { followNotices, refreshNotices } from './followNotices.ts'
+// Marking what was shown lives next door, loaded only by the discussion sheet; its tests stay with the service and sign-in setup they share.
+import { markThreadsRead } from './markThreadsRead.ts'
+
+const recordReadThreads = vi.hoisted(() => vi.fn())
+vi.mock('./discussionHistory.ts', () => ({ recordReadThreads, readHistory: () => [] }))
 
 const LINK = 'abcdefghijklmnop'
 const DOMAIN = 'acme.example'
@@ -259,4 +264,29 @@ it('asks again at once when the inbox retries, and nothing when nobody is signed
   refreshNotices()
   await quiet()
   expect(asks).toEqual(['/me/notices', '/me/notices'])
+})
+
+describe('the history of what was read', () => {
+  it('records the threads a successful read consumed, with ids and no message text', async () => {
+    await ask('ben')
+    stop = followNotices()
+    await settled(['question 1'])
+    recordReadThreads.mockClear()
+    await markThreadsRead(await threads())
+    expect(recordReadThreads).toHaveBeenCalledExactlyOnceWith([
+      { link: LINK, thread: expect.any(String), title: 'Orders', words: 'Whole link', at: expect.any(String), messages: 1 },
+    ])
+    for (const call of recordReadThreads.mock.calls) expect(JSON.stringify(call)).not.toContain('Why?')
+  })
+
+  it('records nothing where the read did not go through', async () => {
+    await ask('ben')
+    stop = followNotices()
+    await settled(['question 1'])
+    const shown = await threads()
+    recordReadThreads.mockClear()
+    shareFetchIs(async () => { throw new TypeError('offline') })
+    await markThreadsRead(shown)
+    expect(recordReadThreads).not.toHaveBeenCalled()
+  })
 })
