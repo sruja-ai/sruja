@@ -52,17 +52,26 @@ function targetNameOf(model: Model, target: string): string | null {
   return `${from} → ${to}`
 }
 
-/** Dismissal notes are kept by question key (`pack:rule:severity:why:suggestion`); a dismissed finding is `rule:target`. The rule is what joins them. */
+/**
+ * Dismissal notes are kept by question key (`pack:rule:severity:why:suggestion`); a dismissed finding is `rule:target`.
+ * Only the rule joins them, so where one rule's questions carry different reasons the file does not say which block each
+ * belongs to: none is shown rather than the wrong one, and the row says no reason is shown here.
+ */
 function putAsideOf(model: Model): BriefingPutAside[] {
   const stored = model.dismissalNotes
   const notes = stored !== null && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}
-  const noteByRule = new Map<string, string>()
+  const reasonsByRule = new Map<string, Set<string>>()
   for (const [key, value] of Object.entries(notes)) {
     if (typeof value !== 'string' || value.trim() === '') continue
     const parts = key.split(':')
     const ruleId = parts.length >= 3 ? parts[1] : undefined
-    if (ruleId !== undefined && !noteByRule.has(ruleId)) noteByRule.set(ruleId, value.trim())
+    if (ruleId === undefined) continue
+    const reasons = reasonsByRule.get(ruleId) ?? new Set<string>()
+    reasons.add(value.trim())
+    reasonsByRule.set(ruleId, reasons)
   }
+  const noteByRule = new Map<string, string>()
+  for (const [ruleId, reasons] of reasonsByRule) if (reasons.size === 1) noteByRule.set(ruleId, [...reasons][0]!)
   const dismissed = Array.isArray(model.dismissed) ? model.dismissed.filter((one): one is string => typeof one === 'string') : []
   return dismissed.map((key) => {
     const ruleId = key.includes(':') ? key.slice(0, key.indexOf(':')) : key

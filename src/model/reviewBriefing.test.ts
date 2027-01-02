@@ -56,6 +56,18 @@ describe('the review briefing', () => {
     ])
   })
 
+  it('keeps no reason where one rule carries two different ones, since the file does not say which block each belongs to', () => {
+    const model = bare({
+      nodes: [node('db1', 'Orders DB'), node('db2', 'Reports DB')],
+      dismissed: ['core-db-no-backup:db1', 'core-db-no-backup:db2'],
+      dismissalNotes: {
+        'core:core-db-no-backup:high:No backup:Add one': 'Accepted risk: the vendor keeps daily snapshots.',
+        'core:core-db-no-backup:high:No backup at night:Add a nightly one': 'Accepted risk: rebuilt from the warehouse nightly.',
+      },
+    })
+    expect(reviewBriefingOf(model).putAside.map((one) => one.note)).toEqual([undefined, undefined])
+  })
+
   it('reads only well-shaped requirements that name something here, once each', () => {
     const model = bare({
       nodes: [node('svc1', 'Orders API')],
