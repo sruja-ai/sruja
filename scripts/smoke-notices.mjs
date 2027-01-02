@@ -102,6 +102,17 @@ async function questionAndReply(browser, url, service) {
     await ben.page.locator('.react-flow__node.selected').filter({ hasText: 'Ledger' }).waitFor()
     assert.equal(await ben.library.count(), 0, 'The Library covered the version that was opened')
 
+    // A message written at length stays inside its row on a phone: clamped to a few lines, never overflowing.
+    await say('ana', { action: 'reply', id, text: 'The retry timer fires twice within the same minute and the queue accepts both jobs, so the ledger books the payment twice for one order, which is exactly the doubling that the support ticket from last week described in detail and the reviewer asked us to check again before Friday with the numbers from the ledger.' })
+    await ben.reload()
+    await ben.act(ben.home(/1 discussion waiting for you$/))
+    const longRow = ben.library.getByRole('button', { name: /^ana@acme\.example replied: The retry timer/ })
+    await longRow.waitFor()
+    const overflow = await longRow.evaluate((row) => row.scrollWidth - row.clientWidth)
+    assert(overflow <= 0, `A long preview overflowed its row on a phone by ${overflow}px`)
+    const rowHeight = (await longRow.boundingBox())?.height ?? 0
+    assert(rowHeight <= 100, `A clamped preview still made the row ${rowHeight}px tall`)
+
     // Someone who lost access is shown nothing, not even a number.
     await say('ana', { action: 'reply', id, text: 'And the platform team.' })
     await service.access('remove-reader')

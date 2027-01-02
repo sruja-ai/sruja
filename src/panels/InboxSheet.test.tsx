@@ -32,6 +32,7 @@ const AT = (day: number, hour: number) => `2026-12-${String(day).padStart(2, '0'
 const NEWEST = AT(21, 8)
 const LATE = AT(20, 15)
 const OLD = AT(19, 9)
+const NOW = Date.parse(LATE) + 5 * 60_000
 const LINK = 'abcdefghijklmnop'
 
 const panel = panelTest(() => renderToStaticMarkup(<InboxSheet />))
@@ -44,7 +45,7 @@ const noticeRow = (thread: string, at: string, more: Partial<Notice> = {}): Noti
   link: LINK, title: 'Orders', thread, kind: 'question', words: 'Checkout', by: 'ben@acme.example', at, messages: 1, ...more,
 })
 const hear = (status: string, waiting: WaitingReview[] | null, refusal: string | null = null) => {
-  reviews.state = { status, heard: waiting && { waiting, more: false }, refusal }
+  reviews.state = { status, heard: waiting && { waiting, more: false }, refusal, at: NOW }
 }
 
 beforeEach(() => {
@@ -54,12 +55,14 @@ beforeEach(() => {
   refreshNotices.mockReset()
   useNotices.getState().clear()
   useUi.setState({ inbox: true, discussion: false, discussionThread: null })
+  vi.spyOn(Date, 'now').mockImplementation(() => NOW)
 })
 
 afterEach(() => {
   panel.dispose()
   useNotices.getState().clear()
   useUi.setState({ inbox: false, discussion: false, discussionThread: null })
+  vi.restoreAllMocks()
 })
 
 it('merges both queues newest first, marking unseen news apart from questions still owed an answer', () => {
@@ -91,6 +94,16 @@ it('opens the thread of a notice and closes the inbox', () => {
   panel.draw()
   panel.button(/Payments/).onClick()
   expect(useUi.getState()).toMatchObject({ inbox: false, discussion: true, discussionThread: { share: LINK, title: 'Payments', thread: 't1' } })
+})
+
+it('says how long ago on every row of the merged list, with the exact stamp for ears', () => {
+  const one = reviewRow(LINK, 2, LATE)
+  hear('ready', [one])
+  useNotices.getState().show([noticeRow('t1', LATE)])
+  const drawn = panel.draw()
+  expect(words(drawn)).toContain('5m ago')
+  const exact = new Date(LATE).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  expect((drawn.match(new RegExp(`aria-label="${exact}"`, 'g')) ?? []).length).toBe(2)
 })
 
 it('hands the review record to its opener once, which closes the inbox itself', () => {

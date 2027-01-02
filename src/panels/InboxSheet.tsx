@@ -36,7 +36,7 @@ export function InboxSheet() {
     <Dialog title="Inbox" onClose={() => useUi.getState().setInbox(false)}>
       {entries.length > 0 && (
         <ul className="inbox__list">
-          {entries.map((entry) => <li key={entry.key}><InboxRow entry={entry} now={shownAt} opening={openingKey !== null} onOpen={openEntry} setOpening={setOpeningKey} /></li>)}
+          {entries.map((entry) => <li key={entry.key}><InboxRow entry={entry} now={shownAt} reviewAt={reviews.at} opening={openingKey !== null} onOpen={openEntry} setOpening={setOpeningKey} /></li>)}
         </ul>
       )}
       {entries.length === 0 && reviews.status === 'loading' && <p className="inbox__state" role="status">Looking…</p>}
@@ -67,7 +67,7 @@ function openEntry(entry: InboxEntry, setOpening: (key: string | null) => void):
   void openInboxReview(entry.review).finally(() => setOpening(null))
 }
 
-function InboxRow({ entry, now, opening, onOpen, setOpening }: { entry: InboxEntry; now: number; opening: boolean; onOpen: (entry: InboxEntry, setOpening: (key: string | null) => void) => void; setOpening: (key: string | null) => void }) {
+function InboxRow({ entry, now, reviewAt, opening, onOpen, setOpening }: { entry: InboxEntry; now: number; reviewAt?: number; opening: boolean; onOpen: (entry: InboxEntry, setOpening: (key: string | null) => void) => void; setOpening: (key: string | null) => void }) {
   if (entry.kind === 'review') {
     const one = entry.review
     return (
@@ -82,7 +82,7 @@ function InboxRow({ entry, now, opening, onOpen, setOpening }: { entry: InboxEnt
       >
         <span className="inbox__kind">Review</span>
         <span className="inbox__what"><strong>{one.title || one.id}</strong>, version {one.version}</span>
-        <span className="inbox__place">Asked by {one.askedBy} · <CommentTime at={one.askedAt} /></span>
+        <span className="inbox__place">Asked by {one.askedBy} · {!reviewAt ? <CommentTime at={one.askedAt} /> : <CommentTime at={one.askedAt} relative now={reviewAt} />}</span>
         {one.note !== '' && <span className="inbox__note">{one.note}</span>}
       </button>
     )
