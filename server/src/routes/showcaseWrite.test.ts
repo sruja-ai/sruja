@@ -685,9 +685,11 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     }
     const res = await call('/me/showcase', { who: googleUser(AUTHOR_UID) })
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { pages: { id: string; state: string }[] }
+    const body = (await res.json()) as { pages: { id: string; state: string; opens?: number }[] }
     expect(body.pages).toHaveLength(200)
     expect(body.pages[0]).toMatchObject({ id: liveId, state: 'visible' })
+    // Withdrawn entries omit `opens` rather than implying 0 opens when counters exist.
+    expect('opens' in body.pages[1]!).toBe(false)
   })
 
   it('uses sum() aggregation for live pages and skips counter reads for withdrawn pages in GET /me/showcase', async () => {

@@ -235,11 +235,13 @@ describe('public showcase reads', () => {
     expect(html).toContain('订单 API')
     expect(html).toContain('Payments Ledger')
     expect(html).toContain('Pay order')
-    // Zero-JS zoom controls, focusable two-axis scroll region, and expandable outline.
+    // Zero-JS zoom controls inside named radiogroup, focusable two-axis scroll region, and expandable outline.
+    expect(html).toContain('role="radiogroup" aria-label="Diagram zoom"')
     expect(html).toContain('id="zoom-fit"')
     expect(html).toContain('id="zoom-actual"')
     expect(html).toContain('id="zoom-large"')
     expect(html).toContain('View actual size')
+    expect(html).toContain('.view-radio:focus + .zoom-option')
     expect(html).toContain('tabindex="0"')
     expect(html).toContain('<details class="outline">')
     expect(html).toContain('Diagram outline (2 blocks, 1 connection)')
@@ -309,6 +311,23 @@ describe('public showcase reads', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>OLD_DIRECT</text></svg>',
       SHOWCASE_SVG_VERSION - 1,
     )).not.toContain('OLD_DIRECT')
+    expect(SHOWCASE_SVG_VERSION).toBe(3)
+  })
+
+  it('isolates Arabic RTL block names and labels in the diagram outline with <bdi> and dir="ltr"', async () => {
+    const { db, call } = makeWorld()
+    const diagram = copyOf({
+      title: 'RTL Flow',
+      nodes: [
+        node('n1', 'service', 'الطلبات', 0, 0, 160, 80),
+        node('n2', 'service', 'المدفوعات', 260, 0, 160, 80),
+      ],
+      edges: [{ id: 'e1', from: 'n1', to: 'n2', label: 'دفع', props: { interaction: 'sends' } }],
+    })
+    await seedPage(db, PAGE_ID, { title: 'RTL Flow', diagram })
+    const html = await (await call(`/${PAGE_ID}`)).text()
+    expect(html).toContain('<strong dir="ltr"><bdi>الطلبات</bdi> &rarr; <bdi>المدفوعات</bdi></strong>')
+    expect(html).toContain('“<bdi>دفع</bdi>”')
   })
 
   it('keeps the inline diagram when card.png used a fallback, and omits Open a copy when payload is invalid', async () => {

@@ -56,18 +56,20 @@ export function extractSvgSize(svg: string): { width: number; height: number } |
   return { width, height }
 }
 
+const bdi = (text: string): string => `<bdi>${escapeHtml(text)}</bdi>`
+
 /** Builds an expandable, screen-reader friendly HTML outline outside the SVG from a validated `PublicDiagram`. */
 export function renderDiagramOutline(diagram: PublicDiagram): string {
   const nodeById = new Map(diagram.nodes.map((node) => [node.id, node]))
   const layerById = new Map((diagram.layers ?? []).map((layer) => [layer.id, layer]))
 
   const blockItems = diagram.nodes.map((node) => {
-    const context: string[] = [node.type]
+    const contextParts: string[] = [escapeHtml(node.type)]
     const parent = node.parent ? nodeById.get(node.parent) : undefined
-    if (parent) context.push(`inside ${parent.name}`)
+    if (parent) contextParts.push(`inside ${bdi(parent.name)}`)
     const layer = node.layer ? layerById.get(node.layer) : undefined
-    if (layer) context.push(`layer: ${layer.name}`)
-    return `<li><strong>${escapeHtml(node.name)}</strong> <span class="outline-meta">(${escapeHtml(context.join(', '))})</span></li>`
+    if (layer) contextParts.push(`layer: ${bdi(layer.name)}`)
+    return `<li><strong>${bdi(node.name)}</strong> <span class="outline-meta">(${contextParts.join(', ')})</span></li>`
   })
 
   const edgeItems = diagram.edges.map((edge) => {
@@ -75,8 +77,9 @@ export function renderDiagramOutline(diagram: PublicDiagram): string {
     const toName = nodeById.get(edge.to)?.name ?? edge.to
     const timing = callOf(edge)
     const meaning = describeConnection(edge, fromName, toName)
-    const labelPart = edge.label && edge.label.trim() !== '' ? ` · “${escapeHtml(edge.label.trim())}”` : ''
-    return `<li><strong>${escapeHtml(fromName)} &rarr; ${escapeHtml(toName)}</strong>${labelPart} <span class="outline-meta">(${escapeHtml(meaning)}; ${escapeHtml(timing)})</span></li>`
+    const labelPart = edge.label && edge.label.trim() !== '' ? ` · “${bdi(edge.label.trim())}”` : ''
+    // Wrap each endpoint and label in <bdi> so RTL names preserve source → target visual order.
+    return `<li><strong dir="ltr">${bdi(fromName)} &rarr; ${bdi(toName)}</strong>${labelPart} <span class="outline-meta">(<bdi>${escapeHtml(meaning)}</bdi>; ${escapeHtml(timing)})</span></li>`
   })
 
   const summary = `Diagram outline (${pluralize(diagram.nodes.length, 'block')}, ${pluralize(diagram.edges.length, 'connection')})`

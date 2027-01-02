@@ -37,12 +37,12 @@ function resolveClipPrefix(explicit?: string): string {
 export function publicDiagramSvg(diagram: PublicDiagram, options: { author: string; frame: boolean; clipPrefix?: string; filterText?: boolean; edgeLabels?: boolean }): string {
   const filterText = options.filterText ?? options.frame
   if (!options.frame) {
-    const bounds = drawingBounds(diagram, true)
+    const edgeLabels = options.edgeLabels ?? true
+    const bounds = drawingBounds(diagram, true, { filterText, edgeLabels })
     const width = bounds.w + 2 * ALONE_ROOM
     const height = bounds.h + 2 * ALONE_ROOM
     const alone: Placing = { at: (x, y) => [x, y], by: (length) => length, scale: 1 }
     const clipPrefix = resolveClipPrefix(options.clipPrefix)
-    const edgeLabels = options.edgeLabels ?? true
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${number(width)}" height="${number(height)}" viewBox="${number(bounds.x - ALONE_ROOM)} ${number(bounds.y - ALONE_ROOM)} ${number(width)} ${number(height)}"><g font-family="${FONT_FAMILY}">${clipsSvg(diagram, alone, clipPrefix)}${drawingSvg(diagram, alone, clipPrefix, { filterText, edgeLabels })}</g></svg>`
   }
   const bounds = drawingBounds(diagram, false)

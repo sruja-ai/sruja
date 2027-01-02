@@ -92,6 +92,50 @@ it('expands inline viewBox to include meaningful nearby waypoints while ignoring
   expect(extremeView[3]).toBeLessThan(2000)
 })
 
+it('wraps long inline edge labels inside viewBox, paints labels after blocks, and keeps tight arrowheads clear', () => {
+  // (a) 80-char label on stacked 100x60 blocks stays completely inside viewBox.
+  const stacked = copyOf({
+    nodes: [node('n1', 'service', 'A', 0, 0, 100, 60), node('n2', 'service', 'B', 0, 200, 100, 60)],
+    edges: [edge('e1', 'n1', 'n2', { label: 'Sends the confirmed order to the fulfilment warehouse queue for picking stock' })],
+  })
+  const stackedSvg = publicDiagramSvg(stacked, { author: '', frame: false })
+  const [vx, vy, vw, vh] = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(stackedSvg)!.slice(1).map(Number) as [number, number, number, number]
+  const bg = /<rect class="edge-label-bg" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(stackedSvg)!.slice(1).map(Number) as [number, number, number, number]
+  expect(bg[0]).toBeGreaterThanOrEqual(vx)
+  expect(bg[1]).toBeGreaterThanOrEqual(vy)
+  expect(bg[0] + bg[2]).toBeLessThanOrEqual(vx + vw)
+  expect(bg[1] + bg[3]).toBeLessThanOrEqual(vy + vh)
+  const wrappedText = [...stackedSvg.matchAll(/<tspan[^>]*>([^<]+)<\/tspan>/g)].map((m) => m[1]).join(' ')
+  expect(wrappedText).toContain('picking stock')
+
+  // (b) "Pay order" on a 200 px grid paints AFTER blocks and above the line so blocks never cover it.
+  const grid = copyOf({
+    nodes: [
+      node('n1', 'service', 'Orders', 0, 0, 160, 80),
+      node('n2', 'service', 'Payments', 200, 0, 160, 80),
+      node('n3', 'queue', 'Events', 400, 0, 160, 80),
+    ],
+    edges: [
+      edge('e1', 'n1', 'n2', { label: 'Pay order' }),
+      edge('e2', 'n2', 'n3', { props: { interaction: 'sends' } }),
+    ],
+  })
+  const gridSvg = publicDiagramSvg(grid, { author: '', frame: false })
+  const lastBlockIndex = gridSvg.lastIndexOf('class="block"')
+  const firstLabelIndex = gridSvg.indexOf('class="edge-label-bg"')
+  expect(firstLabelIndex).toBeGreaterThan(lastBlockIndex)
+
+  // (c) Unlabelled interaction: 'sends' on a tight 40 px gap offsets its pill clear of the connector & arrowhead at y=40.
+  const bgs = [...gridSvg.matchAll(/<rect class="edge-label-bg" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) =>
+    m.slice(1).map(Number) as [number, number, number, number],
+  )
+  expect(bgs).toHaveLength(2)
+  for (const [, by, , bh] of bgs) {
+    // Connector runs at y=40 (arrowhead spans y=37..43); label box sits strictly above y=37.
+    expect(by + bh).toBeLessThan(37)
+  }
+})
+
 it('writes markup as text', () => {
   const svg = publicDiagramSvg(copyOf({ title: '<b>&"Quoted"</b>' }), { author: '<script>x</script>', frame: true })
   expect(svg).not.toContain('<b>')

@@ -125,7 +125,7 @@ export const SHOWCASE_OPEN_SHARDS = 16
 /** Upper bound on pre-rendered SVG stored alongside payload text (keeps doc comfortably below Firestore's 1 MiB cap). */
 export const SHOWCASE_STORED_SVG_MAX_BYTES = 550 * 1024
 /** Bumped whenever inline SVG rendering changes so stale stored SVGs re-render from the authoritative validated JSON payload. */
-export const SHOWCASE_SVG_VERSION = 2
+export const SHOWCASE_SVG_VERSION = 3
 
 export const SHOWCASE_COLLECTIONS = {
   pages: 'showcasePages',

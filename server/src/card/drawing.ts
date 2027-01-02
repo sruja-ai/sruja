@@ -1,6 +1,6 @@
 import { BAND_NAME, bandLabels } from '../../../src/canvas/bandLabels.ts'
 import type { PublicDiagram, PublicEdge, PublicNode } from '../../../src/io/publicDiagramFormat.ts'
-import { callOf, wordsOf } from '../../../src/model/connections.ts'
+import { callOf } from '../../../src/model/connections.ts'
 import { boundsOf, groupKind, rectOf } from '../../../src/model/groups.ts'
 import type { Rect } from '../../../src/model/groups.ts'
 import { bandsOf } from '../../../src/model/layers.ts'
@@ -9,6 +9,7 @@ import type { Model, ModelNode } from '../../../src/model/types.ts'
 import { isKindOf } from '../../../src/packs/resolve.ts'
 import type { PackManifest } from '../../../src/packs/types.ts'
 import { blockColour, CARD_COLOURS, GROUP_COLOURS } from './colours.ts'
+import { edgePolyline, layoutEdgeLabels, renderEdgeLabelsSvg } from './edgeLabels.ts'
 import { CARD_MEASURE, drawableText, inlineText } from './fonts.ts'
 import { cardPacks } from './packs.ts'
 
@@ -65,8 +66,8 @@ export type DrawingOptions = {
 
 const textFilterOf = (options?: DrawingOptions) => (options?.filterText === false ? inlineText : drawableText)
 
-/** Where the copy's blocks are, with the room a band leaves round them. When `includeRoutes` is true (inline detail view), meaningful nearby waypoints expand the viewBox without letting extreme outliers explode its size. */
-export function drawingBounds(diagram: PublicDiagram, includeRoutes = false): Rect {
+/** Where the copy's blocks are, with the room a band leaves round them. When `includeRoutes` is true (inline detail view), meaningful nearby waypoints and wrapped edge label rects expand the viewBox without letting extreme outliers explode its size. */
+export function drawingBounds(diagram: PublicDiagram, includeRoutes = false, options?: DrawingOptions): Rect {
   const model = modelOf(diagram)
   const all = boundsOf(model.nodes.map((node) => rectOf(model, node.id)))!
   let minX = all.x
@@ -86,6 +87,15 @@ export function drawingBounds(diagram: PublicDiagram, includeRoutes = false): Re
         maxY = Math.max(maxY, point.y)
       }
     }
+    if (options?.edgeLabels === true) {
+      const filter = textFilterOf(options)
+      for (const label of layoutEdgeLabels(diagram, model, filter, 1)) {
+        minX = Math.min(minX, label.rect.x)
+        minY = Math.min(minY, label.rect.y)
+        maxX = Math.max(maxX, label.rect.x + label.rect.w)
+        maxY = Math.max(maxY, label.rect.y + label.rect.h)
+      }
+    }
   }
   return { x: minX - ROOM, y: minY - ROOM, w: maxX - minX + 2 * ROOM, h: maxY - minY + 2 * ROOM }
 }
@@ -93,24 +103,25 @@ export function drawingBounds(diagram: PublicDiagram, includeRoutes = false): Re
 /** The packs a copy lists, which alone say what its blocks are. */
 const packsOf = (diagram: PublicDiagram): PackManifest[] => cardPacks.filter((pack) => diagram.packs.some((ref) => ref.id === pack.id))
 
-export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: Rect, clipPrefix = '', options?: DrawingOptions): { bands: string; connections: string; shapes: string } {
+export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: Rect, clipPrefix = '', options?: DrawingOptions): { bands: string; connections: string; shapes: string; labels: string } {
   const model = modelOf(diagram)
   const packs = packsOf(diagram)
   const filter = textFilterOf(options)
-  const showEdgeLabels = options?.edgeLabels === true
+  const labels = options?.edgeLabels === true ? renderEdgeLabelsSvg(layoutEdgeLabels(diagram, model, filter, placing.scale)) : ''
   return {
     bands: bandsSvg(diagram, model, placing, filter).join(''),
-    connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing, clip, filter, showEdgeLabels)).join(''),
+    connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing, clip)).join(''),
     shapes: [
       ...diagram.nodes.filter((node) => isKindOf(packs, node.type, 'group')).map((node) => groupSvg(node, model, placing, filter)),
       ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing, clipPrefix, filter)),
     ].join(''),
+    labels,
   }
 }
 
 export function drawingSvg(diagram: PublicDiagram, placing: Placing, clipPrefix = '', options?: DrawingOptions): string {
-  const { bands, connections, shapes } = drawingLayers(diagram, placing, undefined, clipPrefix, options)
-  return bands + connections + shapes
+  const { bands, connections, shapes, labels } = drawingLayers(diagram, placing, undefined, clipPrefix, options)
+  return bands + connections + shapes + labels
 }
 
 /* Bands */
@@ -135,26 +146,6 @@ function bandsSvg(diagram: PublicDiagram, model: Model, placing: Placing, filter
 /* Connections */
 
 type Point = [number, number]
-
-const centreOf = ({ x, y, w, h }: Rect): Point => [x + w / 2, y + h / 2]
-
-/** Where a connection leaves or enters a box on a given side, at a share of the way along it. */
-function anchorPoint(box: Rect, anchor: { side: 'top' | 'right' | 'bottom' | 'left'; offset?: number }): Point {
-  const share = anchor.offset ?? 0.5
-  if (anchor.side === 'top') return [box.x + share * box.w, box.y]
-  if (anchor.side === 'bottom') return [box.x + share * box.w, box.y + box.h]
-  if (anchor.side === 'left') return [box.x, box.y + share * box.h]
-  return [box.x + box.w, box.y + share * box.h]
-}
-
-/** Where the line from a box's centre toward a point crosses the box's border. */
-function borderPoint(box: Rect, toward: Point): Point {
-  const centre = centreOf(box)
-  const dx = toward[0] - centre[0]
-  const dy = toward[1] - centre[1]
-  const reach = Math.min(dx === 0 ? Infinity : box.w / 2 / Math.abs(dx), dy === 0 ? Infinity : box.h / 2 / Math.abs(dy))
-  return Number.isFinite(reach) ? [centre[0] + dx * reach, centre[1] + dy * reach] : centre
-}
 
 const DASH_PATTERN = '5 5'
 const DASH_PERIOD = 10
@@ -192,7 +183,6 @@ const samePoint = (one: Point, other: Point) => Math.abs(one[0] - other[0]) < 1e
 
 /** Splits card-space `points` into sub-polylines clipped to `clip`, tracking dash offset in card pixels so visible dashes stay aligned. */
 function clippedPolylines(points: readonly Point[], clip: Rect): { points: Point[]; offset: number }[] {
-  // Small margin keeps stroke caps flush with the SVG clipPath edge without exposing giant segments to resvg.
   const padded: Rect = { x: clip.x - 2, y: clip.y - 2, w: clip.w + 4, h: clip.h + 4 }
   const out: { points: Point[]; offset: number }[] = []
   let distance = 0
@@ -214,56 +204,9 @@ function clippedPolylines(points: readonly Point[], clip: Rect): { points: Point
   return out
 }
 
-function pointAlongPolyline(points: readonly Point[], share: number): Point {
-  const t = clamp(share, 0.1, 0.9)
-  let total = 0
-  const lengths: number[] = []
-  for (let i = 0; i < points.length - 1; i++) {
-    const d = Math.hypot(points[i + 1]![0] - points[i]![0], points[i + 1]![1] - points[i]![1])
-    lengths.push(d)
-    total += d
-  }
-  if (total === 0) return points[0] ?? [0, 0]
-  let target = total * t
-  for (let i = 0; i < lengths.length; i++) {
-    const len = lengths[i]!
-    if (target <= len || i === lengths.length - 1) {
-      const a = points[i]!
-      const b = points[i + 1]!
-      const local = len > 0 ? clamp(target / len, 0, 1) : 0
-      return [a[0] + (b[0] - a[0]) * local, a[1] + (b[1] - a[1]) * local]
-    }
-    target -= len
-  }
-  return points.at(-1)!
-}
-
-function edgeLabelSvg(edge: PublicEdge, points: readonly Point[], filter: (text: string) => string): string {
-  const raw = filter(wordsOf(edge)).trim()
-  if (raw === '') return ''
-  const size = 11
-  const padX = 5
-  const padY = 2
-  const boxH = size + padY * 2 + 2
-  const textW = Math.ceil(CARD_MEASURE(raw, size))
-  const boxW = textW + padX * 2
-  const [px, py] = pointAlongPolyline(points, edge.routing?.labelAt ?? 0.5)
-  const rectX = px - boxW / 2
-  const rectY = py - boxH / 2
-  return (
-    `<rect class="edge-label-bg" x="${number(rectX)}" y="${number(rectY)}" width="${number(boxW)}" height="${number(boxH)}" rx="4" fill="${CARD_COLOURS.panel}" fill-opacity="0.94"/>` +
-    `<text class="edge-label" x="${number(px)}" y="${number(py + size * 0.36)}" text-anchor="middle" font-size="${size}" fill="${CARD_COLOURS.author}">${escapeXml(raw)}</text>`
-  )
-}
-
-function connectionSvg(edge: PublicEdge, model: Model, placing: Placing, clip?: Rect, filter: (text: string) => string = drawableText, showEdgeLabels = false): string {
-  const from = rectOf(model, edge.from)
-  const to = rectOf(model, edge.to)
-  const waypoints = (edge.routing?.waypoints ?? []).map((point) => [point.x, point.y] as Point)
-  const start = edge.routing?.from ? anchorPoint(from, edge.routing.from) : borderPoint(from, waypoints[0] ?? centreOf(to))
-  const end = edge.routing?.to ? anchorPoint(to, edge.routing.to) : borderPoint(to, waypoints.at(-1) ?? centreOf(from))
-  const line: Point[] = [start, ...waypoints, end]
-  const rawLine: Point[] = showEdgeLabels ? line.map((point) => placing.at(point[0], point[1])) : []
+function connectionSvg(edge: PublicEdge, model: Model, placing: Placing, clip?: Rect): string {
+  const line = edgePolyline(edge, model)
+  const end = line.at(-1)!
 
   // The line stops at the base of its arrowhead, whose tip is the last point. The head is sized for the picture, so it is as long however small the drawing.
   let head = ''
@@ -290,8 +233,7 @@ function connectionSvg(edge: PublicEdge, model: Model, placing: Placing, clip?: 
     const dashOffset = asyncEdge && piece.offset > 0.01 ? ` stroke-dashoffset="${number(piece.offset)}"` : ''
     return `<polyline class="connection" points="${piece.points.map((point) => point.map(number).join(',')).join(' ')}" fill="none" stroke="${CARD_COLOURS.link}" stroke-width="1.5"${dash}${dashOffset}/>`
   }).join('')
-  const label = showEdgeLabels ? edgeLabelSvg(edge, rawLine, filter) : ''
-  return `${lines}${head}${label}`
+  return `${lines}${head}`
 }
 
 /* Groups */

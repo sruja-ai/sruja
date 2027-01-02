@@ -134,16 +134,13 @@ h1 {
   user-select: none;
 }
 .zoom-option:hover { background: #f2f4f8; border-color: #98a2b3; }
-#zoom-fit:checked ~ .viewer-bar label[for="zoom-fit"],
-#zoom-actual:checked ~ .viewer-bar label[for="zoom-actual"],
-#zoom-large:checked ~ .viewer-bar label[for="zoom-large"] {
+.view-radio:checked + .zoom-option {
   background: #3d5ad8;
   border-color: #3d5ad8;
   color: #ffffff;
 }
-#zoom-fit:focus-visible ~ .viewer-bar label[for="zoom-fit"],
-#zoom-actual:focus-visible ~ .viewer-bar label[for="zoom-actual"],
-#zoom-large:focus-visible ~ .viewer-bar label[for="zoom-large"] {
+/* Use :focus (not only :focus-visible) so the focus ring stays visible in WebKit after ArrowRight/ArrowLeft. */
+.view-radio:focus + .zoom-option {
   outline: 2px solid #4f6bed;
   outline-offset: 2px;
 }
@@ -167,24 +164,24 @@ h1 {
   height: auto;
   max-height: 75vh;
 }
-#zoom-actual:checked ~ .diagram-stage,
-#zoom-large:checked ~ .diagram-stage {
+.diagram-viewer:has(#zoom-actual:checked) .diagram-stage,
+.diagram-viewer:has(#zoom-large:checked) .diagram-stage {
   overflow: auto;
   max-height: 78vh;
   overscroll-behavior: contain;
 }
-#zoom-actual:checked ~ .diagram-stage .diagram,
-#zoom-large:checked ~ .diagram-stage .diagram {
+.diagram-viewer:has(#zoom-actual:checked) .diagram,
+.diagram-viewer:has(#zoom-large:checked) .diagram {
   width: max-content;
   min-width: 100%;
 }
-#zoom-actual:checked ~ .diagram-stage svg {
+.diagram-viewer:has(#zoom-actual:checked) svg {
   width: auto;
   max-width: none;
   height: auto;
   max-height: none;
 }
-#zoom-large:checked ~ .diagram-stage svg {
+.diagram-viewer:has(#zoom-large:checked) svg {
   width: calc(var(--svg-w, 100%) * 1.5);
   height: calc(var(--svg-h, auto) * 1.5);
   max-width: none;

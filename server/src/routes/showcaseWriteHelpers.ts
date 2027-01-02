@@ -82,7 +82,8 @@ export function pageSummary(page: ShowcasePageRecord): Record<string, unknown> {
     createdAt: page.createdAt,
     updatedAt: page.updatedAt,
     ...(page.withdrawnAt ? { withdrawnAt: page.withdrawnAt } : {}),
-    opens: page.opens,
+    // Withdrawn pages skip counter reads, so omit `opens` rather than implying zero opens.
+    ...(page.state === 'withdrawn' ? {} : { opens: page.opens }),
   }
 }
 

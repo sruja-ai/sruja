@@ -99,13 +99,13 @@ export function renderShowcasePage(
 
   const diagramBlock = hasValidPayload
     ? `<div class="diagram-viewer"${sizeStyle}>
-        <input class="view-radio" type="radio" name="diagram-zoom" id="zoom-fit" checked />
-        <input class="view-radio" type="radio" name="diagram-zoom" id="zoom-actual" />
-        <input class="view-radio" type="radio" name="diagram-zoom" id="zoom-large" />
         <div class="viewer-bar">
-          <div class="zoom-toggle" role="group" aria-label="Diagram zoom">
+          <div class="zoom-toggle" role="radiogroup" aria-label="Diagram zoom">
+            <input class="view-radio" type="radio" name="diagram-zoom" id="zoom-fit" checked />
             <label class="zoom-option" for="zoom-fit">Fit</label>
+            <input class="view-radio" type="radio" name="diagram-zoom" id="zoom-actual" />
             <label class="zoom-option" for="zoom-actual">View actual size</label>
+            <input class="view-radio" type="radio" name="diagram-zoom" id="zoom-large" />
             <label class="zoom-option" for="zoom-large">150%</label>
           </div>
           <span class="viewer-hint">Pinch or scroll at actual size to inspect labels.</span>
