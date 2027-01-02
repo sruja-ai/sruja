@@ -4,7 +4,7 @@ Start a diagram, review the connections and save a copy. For a guided example, [
 
 ## Getting started
 
-1. **Start with a sample or your system.** On an empty canvas, choose **Open an example** or **Import existing system**. To browse other examples, open **Sruja — Library → Examples**. To draw from scratch, choose **Add a block**.
+1. **Choose a starting point.** On an empty canvas, choose **Open an example**, then expand **Examples** in the Library. For your own system, choose **Import existing system** or start with **Add a block**.
 2. **Draw the flow.** Add a block from the canvas catalogue or start typing on the canvas. Drag from a block’s connection dot to another block, or press `Shift+L` and choose both blocks with the keyboard. Click a block or connection to edit its properties.
 3. **Review the questions.** Choose **Review**, open a question, then read **Why this question** before changing a property. The explanation gives the reason, a suggestion and plain meanings of technical terms. Use **Start here** for the first three priority questions, or **All questions** for the full list.
 4. **Keep a copy.** Changes save in this browser. Use **More → Download** for a portable file, or save to Google Drive when it is configured. See [Everything you can do](#everything-you-can-do) for import, sharing and recovery details.
