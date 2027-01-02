@@ -569,6 +569,15 @@ it('leaves the sheet free to try again when the send throws', async () => {
   expect(panel.button('Make a link').disabled).toBe(false)
 })
 
+it('asks a GitHub sign-in the service has not confirmed for the check, like a guest', async () => {
+  checkedService()
+  signedIn = { uid: 'gh', hd: null, email: 'gh@acme.example', provider: 'github', sessionFailed: true }
+  for (const listen of listeners) listen(signedIn)
+  useUi.setState({ sharing: true })
+  await see('share__check')
+  expect(panel.button('Make a link').disabled).toBe(true)
+})
+
 /** Opens Publish on version 1 and publishes after someone else has published version 2. */
 async function publishOntoNewer() {
   keepBaseFor('ana')

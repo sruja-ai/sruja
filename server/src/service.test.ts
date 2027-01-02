@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
 import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
 import { answer, hookHostOk, hookMessage, noticeLink, signInIsFresh, watchingList } from './service.ts'
+import { digest } from './words.ts'
 import type { Env } from './service.ts'
 import type { Hook, LinkIdentity, ShareRecord, TeamVersion, Watcher } from './records.ts'
 
@@ -2039,6 +2040,42 @@ describe('an owned anonymous link with a My links record', () => {
     })
 
     expect((await put({}, { ...env, RECORDS: store as never }, `/s/${id}`)).status).toBe(200)
+    // The word replace keeps the record true: the owner stands, and the digest is the word's.
+    expect(records.get(id)).toMatchObject({ ownerUid: 'user-1', wordDigest: await digest(WORD) })
+  })
+
+  it('keeps the owner when a signed non-owner replaces it by the word', async () => {
+    const id = 'ownedlink0000003'
+    const records = new Map<string, ShareRecord>()
+    const store = {
+      async get(rid: string) {
+        return records.get(rid) ?? null
+      },
+      async put(rid: string, record: Omit<ShareRecord, 'id'>) {
+        records.set(rid, { id: rid, ...record })
+      },
+      async delete(rid: string) {
+        records.delete(rid)
+      },
+      async listFor() {
+        return []
+      },
+    }
+    const recorded: Env = { ...env, RECORDS: store as never }
+    await put({}, recorded, `/s/${id}`)
+    records.set(id, {
+      id,
+      ownerUid: 'user-1',
+      mode: 'link',
+      title: 'Owned',
+      wordDigest: 'x',
+      createdAt: new Date(MADE),
+      updatedAt: new Date(MADE),
+      expiresAt: new Date(MADE + DAY),
+    })
+
+    expect((await put({ headers: { Authorization: 'Bearer firebase' } }, { ...recorded, verifyFirebase: async () => ({ uid: 'user-2', hd: 'example.com', authTime: Math.floor(MADE / 1000), signInProvider: 'google.com' }) }, `/s/${id}`)).status).toBe(200)
+    expect(records.get(id)?.ownerUid).toBe('user-1')
   })
 
   it('takes the My links record with it when the link is stopped', async () => {

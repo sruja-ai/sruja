@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { EDIT_HEADER, PERSONAL_LINK_LIMIT } from '../../src/io/shareProtocol.ts'
+import { EDIT_HEADER, PERSONAL_LINK_LIMIT, PROOF_HEADER } from '../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../test/shareDb.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import type { Who } from './http.ts'
@@ -224,6 +224,17 @@ describe('what a GitHub account may do', () => {
     // An unsigned put with no proof is refused as before.
     const guest = await upload({ [EDIT_HEADER]: 's'.repeat(43) }, null)
     expect([guest.status, await guest.json()]).toEqual([403, { error: 'proof' }])
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('refuses an unconfirmed GitHub bearer even with a word and a proof, so the app shares as a guest', async () => {
+    const { env, put } = world()
+    const unconfirmed: Who = { ...github('ana'), personalGithub: undefined }
+    const refused = await answer(
+      new Request(`https://share.example${PERSONAL}`, { method: 'PUT', body: new Uint8Array(64), headers: { Authorization: 'Bearer token', [EDIT_HEADER]: 's'.repeat(43), [PROOF_HEADER]: 'any' } }),
+      { ...env, TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret', verifyFirebase: async () => unconfirmed },
+    )
+    expect([refused.status, await refused.json()]).toEqual([401, { error: 'word' }])
     expect(put).not.toHaveBeenCalled()
   })
 

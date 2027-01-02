@@ -3,7 +3,7 @@ import type { Audience } from '../io/linkAccess.ts'
 import { githubSignInIs } from '../io/githubSignIn.ts'
 import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
-import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf, sealsWithSignIn } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { hasPublishBase } from '../state/publishOffer.ts'
@@ -103,8 +103,8 @@ function ShareForm() {
       const holds = had && publicLinkCopyOf(had)
       // Share opens as the link was last sent. Publish goes to other people, so it never takes this choice from the link.
       const includeEvidence = holds === 'with-evidence' && !useUi.getState().publishing
-      // A signed-in person is the proof the service would otherwise ask Turnstile for: the check is a guest's to make.
-      const guest = firebaseAuth().current() === null
+      // The service takes a Google sign-in as it stands and a GitHub one it has confirmed; anyone else keeps the guest's check.
+      const guest = !sealsWithSignIn(firebaseAuth().current())
       maxBytes.current = asked.value.maxBytes
       // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
       const home = originOf(diagram.current)

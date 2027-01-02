@@ -1,6 +1,6 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import type { SignInAsk } from './teamLinkSignIn.ts'
-import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf, sealsWithSignIn } from '../io/firebaseAuth.ts'
 import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, fetchTeamVersion, isLinkMadeAt, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
@@ -256,8 +256,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
         const name = had?.id ?? newShareId()
         const word = had?.word ?? newShareWord()
         const sealed = await encryptShare(plain, had?.key)
-        // The sign-in is read here, at the send, so the put carries whoever is signed in now.
-        const token = await firebaseAuth().idToken()
+        // The sign-in is read here, at the send, so the put carries whoever is signed in now — and only when the
+        // service takes that sign-in, so a GitHub sign-in without its confirm shares as a guest.
+        const token = sealsWithSignIn(firebaseAuth().current()) ? await firebaseAuth().idToken() : null
         const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof, token)
         if (!sent.ok) return sent
 
