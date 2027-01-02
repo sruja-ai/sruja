@@ -9,7 +9,7 @@ import type { PropField } from '../packs/types.ts'
 import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import { isKindOf, paletteEntry } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { PUBLIC_FORMAT, PUBLIC_LIMITS, PUBLIC_VERSION, publicBytes, publicText, publicValue } from './publicDiagramFormat.ts'
+import { PUBLIC_FORMAT, PUBLIC_LIMITS, PUBLIC_LINES, PUBLIC_VERSION, publicBytes, publicText, publicValue } from './publicDiagramFormat.ts'
 import type { PublicDiagram, PublicEdge, PublicLicence, PublicNode } from './publicDiagramFormat.ts'
 
 /** What a public copy leaves out. A kind appears only when it counted something. */
@@ -28,7 +28,6 @@ export type PublicRefusal =
 
 export type PublicCopy = { ok: true; diagram: PublicDiagram; leftOut: LeftOut } | { ok: false; refusal: PublicRefusal }
 
-const LINES = ['smooth', 'straight', 'curved', 'angled']
 const isSet = (value: JsonValue | undefined): boolean => value !== undefined && value !== null
 const hasAny = (value: object | undefined): boolean => value !== undefined && Object.values(value).some(isSet)
 
@@ -108,7 +107,7 @@ export function publicCopyOf(model: Model, meta: { title: string; licence: Publi
   })
   const publicEdges: PublicEdge[] = edges.map((edge, i) => {
     const made: PublicEdge = { id: `e${i + 1}`, from: nodeId.get(edge.from)!, to: nodeId.get(edge.to)!, props: keptProps(fieldsOfEdge(packs), edge.props, () => count('properties')) }
-    if (edge.line !== undefined && LINES.includes(edge.line)) made.line = edge.line
+    if (edge.line !== undefined && (PUBLIC_LINES as readonly string[]).includes(edge.line)) made.line = edge.line
     if (edge.label !== undefined) made.label = edge.label
     return made
   })

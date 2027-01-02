@@ -21,6 +21,9 @@ export const PUBLIC_NODE_ID = /^n[1-9]\d*$/
 export const PUBLIC_EDGE_ID = /^e[1-9]\d*$/
 export const PUBLIC_LAYER_ID = /^l[1-9]\d*$/
 
+/** The ways a connection may be drawn, as the editor names them. */
+export const PUBLIC_LINES = ['smooth', 'straight', 'curved', 'angled'] as const
+
 export type PublicLayer = { id: string; name: string; order: number; orientation: LayerOrientation }
 
 /** A block as the public keeps it. `parent` names a group and `layer` a layer of the same copy. */
