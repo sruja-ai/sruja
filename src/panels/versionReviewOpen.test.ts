@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const openVersionAt = vi.hoisted(() => vi.fn(async () => 'copy1'))
+const openVersionAt = vi.hoisted(() => vi.fn(async (): Promise<string | null> => 'copy1'))
 vi.mock('./linkOpen.ts', () => ({ openVersionAt }))
 
 import { useUi } from '../state/ui.ts'
