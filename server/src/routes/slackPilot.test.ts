@@ -7,6 +7,7 @@ import { slackPilot } from '../slackPilot.ts'
 import { slackProvider, type SlackInstall, type SlackProvider } from '../slackProvider.ts'
 import { SLACK_SCOPES } from '../slackRules.ts'
 import { slackWorkspaces } from '../slackWorkspaces.ts'
+import { slackInteractions } from '../slackInteractions.ts'
 import { slackEvents } from '../slackEvents.ts'
 
 const first = 'abcdefghijklmnop'
@@ -18,7 +19,7 @@ const domain = 'example.org'
 const use = { action: 'use-workspace' }
 const diagram = { version: 1, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
 
-async function pilot() {
+async function pilot(interactive = false) {
   const db = aFakeDb()
   let now = Date.UTC(2027, 0, 1)
   const made = new Date(now).toISOString()
@@ -33,12 +34,29 @@ async function pilot() {
       expect(value).toBe(token)
       return { ok: true, user: { id: email.startsWith('ana@') ? 'UANA' : 'UBEN', team_id: 'TTEST', profile: { email } } }
     },
+    openModal: vi.fn(async () => true),
     postDirect: vi.fn(async () => ({ ok: true as const, ts: '1' })),
   }
   const env: Env = {
     RECORDS: shareRecords(db, clock, workspaces), SLACK: provider, SLACK_EVENTS: slackEvents(workspaces, secret),
     SLACK_CALLBACK_ORIGIN: 'https://share.example', REVIEW_WRITES: true, SLACK_NOTIFY: true,
     clientAddress: () => '192.0.2.1', SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+  }
+  const verifyAccount = vi.fn(async (_uid: string, _email: string) => true)
+  if (interactive) env.SLACK_INTERACTIONS = slackInteractions(db, workspaces, provider, secret, verifyAccount, clock)
+  async function interact(payload: object, tamper = false, offset = 0) {
+    const timestamp = Math.floor(now / 1000) + offset
+    const body = new URLSearchParams({ payload: JSON.stringify({
+      api_app_id: 'ATEST', team: { id: 'TTEST' }, user: { id: 'UBEN' }, ...payload,
+    }) }).toString()
+    const tag = createHmac('sha256', secret).update('v0:' + timestamp + ':' + body).digest('hex')
+    const response = await answer(new Request('https://share.example/slack/interactions', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-slack-request-timestamp': String(timestamp), 'x-slack-signature': 'v0=' + tag },
+      body: tamper ? body + ' ' : body,
+    }), env, () => now)
+    const text = await response.text()
+    expect(text).not.toContain(token)
+    return { status: response.status, text }
   }
   async function call(uid: string, id: string, body?: unknown, path = '/slack', method = body ? 'POST' : 'GET', hd = domain, personal = hd === 'gmail.com') {
     const request = new Request('https://share.example/s/' + id + path, {
@@ -69,7 +87,7 @@ async function pilot() {
     }), env, () => now)
   }
   const uninstall = () => event({ type: 'app_uninstalled' })
-  return { call, records: env.RECORDS!, connect, publish, provider, install, grant, event, uninstall, made, tick: (ms = 2000) => { now += ms } }
+  return { call, interact, verifyAccount, env, records: env.RECORDS!, connect, publish, provider, install, grant, event, uninstall, made, tick: (ms = 2000) => { now += ms } }
 }
 
 it('requires an unambiguous invitation, HTTPS and separate credentials', () => {
@@ -275,3 +293,111 @@ it('does not treat an external reader as a Workspace member on an in-flight open
   })
   expect((await call('visitor', first, undefined, '', 'GET', 'gmail.com')).status).toBe(403)
 })
+
+async function interactiveReview() {
+  const p = await pilot(true)
+  const { call, connect, made, provider, interact } = p
+  await connect()
+  const version = { linkMadeAt: made, version: 1 }
+  const email = 'visitor@gmail.com'
+  const revision = (await call('ana', first, { action: 'set-audience', audience: 'named' }, '/access')).body.revision
+  expect((await call('ana', first, { ...version, action: 'request', reviewers: [email], grantRevision: revision }, '/review')).status).toBe(201)
+  expect((await call('ana', first, { ...version, action: 'notify', reviewer: email })).body.state).toBe('sent')
+  const blocks = vi.mocked(provider.postDirect).mock.calls[0]![3] as { type: string; elements: { value: string }[] }[]
+  expect(JSON.stringify(blocks)).not.toMatch(/@|Checkout|xoxb/)
+  const value = blocks.find(one => one.type === 'actions')!.elements[0]!.value
+  const visitor = (change?: object) => call('visitor', first, change, '/review', change ? 'POST' : 'GET', 'gmail.com')
+  const permission = (enable = true) => visitor({ ...version, action: 'slack-actions', enable })
+  const click = (action: string) => ({ type: 'block_actions', trigger_id: 'trigger',
+    container: { type: 'message', channel_id: 'DTEST', message_ts: '1' },
+    actions: [{ action_id: 'sruja_' + action, value }] })
+  const modal = async (action: string, text: string | null = null) => {
+    expect((await interact(click(action))).status).toBe(200)
+    const view = vi.mocked(provider.openModal!).mock.calls.at(-1)![2]
+    return { type: 'view_submission', view: { ...view, id: 'VTEST',
+      state: { values: { review: { body: { value: text } } } } } }
+  }
+  return { ...p, version, visitor, permission, click, modal, email }
+}
+
+it('requires a signed DM for this app, recipient, workspace and message, plus explicit consent', async () => {
+  const { interact, click, permission, visitor, provider, env } = await interactiveReview()
+  const payload = click('approve')
+  expect((await interact(payload, true)).status).toBe(401)
+  expect((await interact(payload, false, -301)).status).toBe(401)
+  for (const change of [{ user: { id: 'UANA' } }, { team: { id: 'TOTHER' } }, { api_app_id: 'AOTHER' },
+    { container: { ...payload.container, channel_id: 'CPUBLIC' } }, { container: { ...payload.container, message_ts: '2' } }]) {
+    expect((await interact({ ...payload, ...change })).status).toBeGreaterThanOrEqual(400)
+  }
+  expect(provider.openModal).not.toHaveBeenCalled()
+  expect((await visitor()).body.reviews[0].slackActions).toBe(false)
+  expect((await interact(payload)).status).toBe(200)
+  expect(vi.mocked(provider.openModal!).mock.calls[0]![2]).not.toHaveProperty('submit')
+  expect((await permission()).status).toBe(200)
+  expect((await visitor()).body.reviews[0].slackActions).toBe(true)
+  env.UPLOADS = { limit: async () => ({ success: false }) }
+  expect((await interact(payload)).status).toBe(429)
+  env.REVIEW_WRITES = false
+  expect((await interact(payload)).status).toBe(404)
+})
+
+it('stores a comment once without voting and confirms a single version-specific approval', async () => {
+  const { interact, permission, modal, visitor, call } = await interactiveReview()
+  await permission()
+  const comment = await modal('comment', 'How do we retry?')
+  expect((await interact(comment)).text).toContain('Comment added')
+  await interact(comment)
+  const before = (await visitor()).body.reviews[0]
+  expect(before.comments).toEqual([{ by: 'visitor@gmail.com', at: expect.any(String), text: 'How do we retry?' }])
+  expect(before.outcome).toBe('waiting')
+  const vote = await modal('approve')
+  expect((await interact(vote)).text).toContain('Approval recorded')
+  expect((await interact(vote)).text).toContain('unavailable')
+  const after = (await call('ana', first, undefined, '/review')).body.reviews[0]
+  expect(after.outcome).toBe('approved')
+  expect(after.decisions).toHaveLength(1)
+  expect(after.comments).toEqual(before.comments)
+  expect(JSON.stringify(after)).not.toMatch(/UBEN|VTEST|nonce/)
+})
+
+it('limits comments per reviewer and checks the sign-in that enabled the actions', async () => {
+  const { interact, permission, modal, visitor, verifyAccount, made, tick } = await interactiveReview()
+  await permission()
+  tick()
+  for (let i = 0; i < 6; i++) {
+    const form = await modal('comment', 'More details')
+    form.view.id = 'V' + i
+    expect((await interact(form)).text).toContain(i < 5 ? 'Comment added' : 'Comment limit reached')
+  }
+  expect(verifyAccount).toHaveBeenCalledWith('visitor', 'visitor@gmail.com', Date.parse(made) / 1000)
+  expect((await visitor()).body.reviews[0].comments).toHaveLength(5)
+})
+
+it('requires a reason for changes and preserves it in the editor', async () => {
+  const { interact, permission, modal, visitor } = await interactiveReview()
+  await permission()
+  expect((await interact(await modal('changes', '   '))).text).toContain('errors')
+  expect((await interact(await modal('changes', 'Add retries'))).text).toContain('Changes requested')
+  expect((await visitor()).body.reviews[0].mine).toMatchObject({ outcome: 'changes', reason: 'Add retries' })
+})
+
+it.each(['disabled', 'expired', 'uninstalled', 'removed', 'decided', 'account', 'guest', 'during lookup'])(
+  'rejects an open Slack form after the reviewer or link changes (%s)', async scenario => {
+    const { permission, interact, modal, visitor, uninstall, call, tick, verifyAccount, provider, email, version } = await interactiveReview()
+    await permission()
+    const submit = await modal('approve')
+    const remove = () => call('ana', first, { action: 'remove-reader', email }, '/access')
+    if (scenario === 'disabled') { await permission(false); await permission() }
+    if (scenario === 'expired') tick(86400001)
+    if (scenario === 'uninstalled') await uninstall()
+    if (scenario === 'removed') await remove()
+    if (scenario === 'decided') await visitor({ ...version, action: 'changes', reason: 'Already decided' })
+    if (scenario === 'account') verifyAccount.mockResolvedValue(false)
+    if (scenario === 'guest') provider.lookupByEmail = async () => ({ ok: true, user: { team_id: 'TTEST', id: 'UBEN', email, is_restricted: true } })
+    if (scenario === 'during lookup') {
+      const lookup = provider.lookupByEmail
+      provider.lookupByEmail = async (...args) => { await remove(); return lookup(...args) }
+    }
+    expect((await interact(submit)).text).toContain('unavailable')
+    expect((await call('ana', first, undefined, '/review')).body.reviews[0].outcome).not.toBe('approved')
+  })

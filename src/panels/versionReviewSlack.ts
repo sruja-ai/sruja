@@ -101,7 +101,7 @@ export function slackNoticeWords(notice: SlackNotice, reviewer: string): string 
   }
   return notice.state === 'uncertain'
     ? `Slack did not confirm the message to ${reviewer}. Check Slack before trying again, or copy the link. Your review request is still saved.`
-    : `Told ${reviewer} in Slack. They decide in Sruja; nothing else was sent.`
+    : `Told ${reviewer} in Slack. The private message links to this version.`
 }
 
 /** What the window Slack sent back says of the finished connect. It never says the workspace is connected where the service did not. */

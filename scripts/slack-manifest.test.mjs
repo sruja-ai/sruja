@@ -40,3 +40,10 @@ it('adds only lifecycle events once the signed endpoint is available', () => {
     request_url: 'https://share.example/slack/events', bot_events: ['app_uninstalled', 'tokens_revoked'],
   })
 })
+
+it('only opts into the interaction endpoint when requested', () => {
+  expect(JSON.parse(generate('https://share.example').stdout).settings.interactivity).toBeUndefined()
+  expect(JSON.parse(generate('https://share.example', '--actions').stdout).settings.interactivity).toEqual({
+    is_enabled: true, request_url: 'https://share.example/slack/interactions',
+  })
+})

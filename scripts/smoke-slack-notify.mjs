@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
 import { resumeIfLanded } from './smoke-landing.mjs'
+import { reviewBlocks } from '../server/src/slackCard.ts'
 import { slackProvider } from '../server/src/slackProvider.ts'
 import { block, bundle, DOMAIN, drawing, fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
 
@@ -150,9 +151,14 @@ async function connectAndNotify(browser, url, service, slack) {
     const made = (await (await service.request(`${SERVICE}/s/${LINK}/review`, { headers: { Authorization: 'Bearer ana' } })).json()).linkMadeAt
     const notify = slackBlock.getByRole('button', { name: `Notify ${BEN} in Slack` })
     await ana.act(notify)
-    await slackBlock.getByText(`Told ${BEN} in Slack. They decide in Sruja; nothing else was sent.`).waitFor()
+    await slackBlock.getByText(`Told ${BEN} in Slack. The private message links to this version.`).waitFor()
+    const actions = slack.posts[0].blocks.find(block => block.type === 'actions')
+    const target = actions.elements[0].value
+    assert.ok(target.startsWith(LINK + '.1.'))
+    assert.deepEqual(actions.elements.map(button => button.text.text), ['Approve', 'Request changes', 'Comment'])
     assert.deepEqual(slack.posts, [{
       channel: 'UBEN1', text: `Please review version 1 in Sruja: ${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`,
+      blocks: reviewBlocks(1, `${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`, target),
       unfurl_links: false, unfurl_media: false,
     }])
     await slackBlock.getByText('Told in Slack').waitFor()
@@ -164,6 +170,21 @@ async function connectAndNotify(browser, url, service, slack) {
     await ana.dialog.getByText('Review message copied. Nothing was sent').waitFor()
     await card.getByText('Waiting for 1 of 1 person').waitFor()
     await ana.fits('desktop with Slack connected')
+
+    for (const phone of [false, true]) {
+      const ben = await join(browser, url, service, 'ben', phone, new URL(slack.posts[0].text.split(' ').at(-1)).hash)
+      try {
+        await ben.open()
+        await ben.act(ben.button('Enable Slack actions'))
+        await ben.button('Disable Slack actions').waitFor()
+        await ben.fits('Slack permission')
+        await ben.act(ben.button('Disable Slack actions'))
+        await ben.button('Enable Slack actions').waitFor()
+        assert.deepEqual(ben.errors, [])
+      } finally {
+        await ben.context.close()
+      }
+    }
 
     // A reviewer taken off the link keeps their place on the review but is not told where it is.
     await service.access('remove-reader')
@@ -191,6 +212,7 @@ async function followNotice(browser, url, service, slack) {
     await ben.page.locator('.react-flow__node').filter({ hasText: 'Ledger' }).waitFor()
     await ben.open()
     await ben.card(1).getByText('Waiting for you').waitFor()
+    assert.equal(await ben.button('Enable Slack actions').count(), 0, 'Disconnected cards cannot be enabled')
     await ben.act(ben.button('Decide on version 1'))
     await ben.dialog.getByRole('radio', { name: 'Approve this version' }).check()
     await ben.act(ben.button('Send decision'))
@@ -274,10 +296,13 @@ export async function checkSlackNotify(browser) {
     const { aFakeDb } = await vite.ssrLoadModule('/server/test/shareDb.ts')
     const { shareRecords } = await vite.ssrLoadModule('/server/src/shareRecords.ts')
     const { slackWorkspaces } = await vite.ssrLoadModule('/server/src/slackWorkspaces.ts')
+    const { slackInteractions } = await vite.ssrLoadModule('/server/src/slackInteractions.ts')
     const createPilot = () => {
       const db = aFakeDb()
       const workspaces = slackWorkspaces(db, { appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
-      return startService(vite, FIRST, { RECORDS: shareRecords(db, undefined, workspaces), SLACK_NOTIFY: true, SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
+      return startService(vite, FIRST, { RECORDS: shareRecords(db, undefined, workspaces), SLACK_NOTIFY: true,
+        SLACK_INTERACTIONS: slackInteractions(db, workspaces, slack.provider, 'fake-signing-secret', async () => true),
+        SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
     }
     const service = await createPilot()
     const mobile = await join(browser, vite.resolvedUrls.local[0], service, 'ana', true)
