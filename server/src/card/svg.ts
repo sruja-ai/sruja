@@ -1,7 +1,7 @@
 import { wrapText } from '../../../src/model/text.ts'
 import type { PublicDiagram } from '../../../src/io/publicDiagramFormat.ts'
 import { CARD_COLOURS } from './colours.ts'
-import { clipsSvg, drawingBounds, drawingSvg, escapeXml, fitted, number } from './drawing.ts'
+import { clipsSvg, drawingBounds, drawingLayers, drawingSvg, escapeXml, fitted, number } from './drawing.ts'
 import type { Placing } from './drawing.ts'
 import { CARD_MEASURE, drawableText } from './fonts.ts'
 import { markSvg } from './mark.ts'
@@ -37,8 +37,14 @@ export function publicDiagramSvg(diagram: PublicDiagram, options: { author: stri
   const offsetX = AREA.x + AREA.room + ((AREA.width - 2 * AREA.room) - bounds.w * scale) / 2 - bounds.x * scale
   const offsetY = AREA.y + AREA.room + ((AREA.height - 2 * AREA.room) - bounds.h * scale) / 2 - bounds.y * scale
   const fitted: Placing = { at: (x, y) => [offsetX + x * scale, offsetY + y * scale], by: (length) => length * scale, scale }
+  const layers = drawingLayers(diagram, fitted)
+  // Connections are clipped in their own group because resvg panics (geom.rs:27) when far
+  // off-screen polylines share a clipped group with nested block-name clip paths.
   const drawing = `<defs><clipPath id="drawing-area"><rect x="${AREA.x}" y="${AREA.y}" width="${AREA.width}" height="${AREA.height}"/></clipPath></defs>` +
-    `<g clip-path="url(#drawing-area)">${clipsSvg(diagram, fitted)}${drawingSvg(diagram, fitted)}</g>`
+    clipsSvg(diagram, fitted) +
+    `<g clip-path="url(#drawing-area)">${layers.bands}</g>` +
+    `<g clip-path="url(#drawing-area)">${layers.connections}</g>` +
+    `<g clip-path="url(#drawing-area)">${layers.shapes}</g>`
   return frameSvg(diagram.title, options.author, drawing)
 }
 

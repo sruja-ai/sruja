@@ -35,8 +35,16 @@ export type CardDrawerOptions = {
   rssOf?: (pid: number) => number | null
 }
 
-/** The limits a card is drawn under, chosen from measurements in the built image. */
-export const CARD_LIMITS = { timeMs: 3_000, memoryBytes: 160 * 1024 * 1024, heapMiB: 96 } as const
+/**
+ * The limits a card is drawn under, chosen from measurements in the built node:26-slim (aarch64)
+ * image at --memory=256m. Worst-case peak RSS was 156,950,528 bytes (149.7 MiB) for the near-limit
+ * byte copy at heap 96 MiB and 154,288,128-155,979,776 bytes (147.1-148.8 MiB) at heap 80 MiB;
+ * typical examples peaked at 104-115 MiB. Rounding up to 16 MiB and doubling exceeds the 256 MiB
+ * container, so memoryBytes is capped at 160 MiB (~10-13 MiB headroom above worst case) and
+ * heapMiB is half of it (80 MiB). Slowest completed draw inside the container was 2,643 ms
+ * (example: video-platform); timeMs is 10x that rounded up to the next 500 ms.
+ */
+export const CARD_LIMITS = { timeMs: 26_500, memoryBytes: 160 * 1024 * 1024, heapMiB: 80 } as const
 
 const OUTPUT_CAP_BYTES = 4 * 1024 * 1024
 const MAX_WAITING = 8
@@ -115,7 +123,10 @@ function runChild(request: CardRequest, options: Resolved): Promise<Outcome> {
 }
 
 /** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
-export function cardDrawer(options: CardDrawerOptions = {}): { draw(request: CardRequest): Promise<DrawnCard> } {
+export type CardDrawer = { draw(request: CardRequest): Promise<DrawnCard> }
+
+/** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
+export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
   const resolved: Resolved = {
     timeMs: options.timeMs ?? CARD_LIMITS.timeMs,
     memoryBytes: options.memoryBytes ?? CARD_LIMITS.memoryBytes,
@@ -144,7 +155,7 @@ export function cardDrawer(options: CardDrawerOptions = {}): { draw(request: Car
       try {
         await before
         const drawn = await runChild(request, resolved)
-        if (drawn.ok) return { png: drawn.png, drawn: 'diagram', peakRssBytes: drawn.peakRssBytes }
+        if (drawn.ok) return { png: drawn.png, drawn: request.stock ? 'stock' : 'diagram', peakRssBytes: drawn.peakRssBytes }
         const stock = await runChild({ stock: true, diagram: request.diagram, author: request.author }, resolved)
         return stock.ok ? { png: stock.png, drawn: 'stock', peakRssBytes: stock.peakRssBytes } : bare()
       } finally {

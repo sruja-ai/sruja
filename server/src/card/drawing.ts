@@ -66,15 +66,22 @@ export function drawingBounds(diagram: PublicDiagram): Rect {
 /** The packs a copy lists, which alone say what its blocks are. */
 const packsOf = (diagram: PublicDiagram): PackManifest[] => cardPacks.filter((pack) => diagram.packs.some((ref) => ref.id === pack.id))
 
-export function drawingSvg(diagram: PublicDiagram, placing: Placing): string {
+export function drawingLayers(diagram: PublicDiagram, placing: Placing): { bands: string; connections: string; shapes: string } {
   const model = modelOf(diagram)
   const packs = packsOf(diagram)
-  return [
-    ...bandsSvg(diagram, model, placing),
-    ...diagram.edges.map((edge) => connectionSvg(edge, model, placing)),
-    ...diagram.nodes.filter((node) => isKindOf(packs, node.type, 'group')).map((node) => groupSvg(node, model, placing)),
-    ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing)),
-  ].join('')
+  return {
+    bands: bandsSvg(diagram, model, placing).join(''),
+    connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing)).join(''),
+    shapes: [
+      ...diagram.nodes.filter((node) => isKindOf(packs, node.type, 'group')).map((node) => groupSvg(node, model, placing)),
+      ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing)),
+    ].join(''),
+  }
+}
+
+export function drawingSvg(diagram: PublicDiagram, placing: Placing): string {
+  const { bands, connections, shapes } = drawingLayers(diagram, placing)
+  return bands + connections + shapes
 }
 
 /* Bands */

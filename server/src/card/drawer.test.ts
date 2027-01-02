@@ -67,6 +67,12 @@ it('draws a diagram in the real worker and says which picture it is', async () =
   expect(pngSize(card.png)).toEqual({ width: 1200, height: 630 })
 })
 
+it('reports a stock request as stock when the first child draws it', async () => {
+  const card = await cardDrawer().draw(request({ stock: true }))
+  expect(card.drawn).toBe('stock')
+  expect(pngSize(card.png)).toEqual({ width: 1200, height: 630 })
+})
+
 it('stops a drawing that runs out of time and gives the stock card', async () => {
   // The limit holds for both children: the one that hangs, and the one that then draws the stock card.
   const card = await cardDrawer({ timeMs: 1_500, worker: fakeWorker(HANGING) }).draw(request())

@@ -1,6 +1,6 @@
 import { Resvg } from '@resvg/resvg-js'
 import { expect, it } from 'vitest'
-import { copyOf, node } from './fixtures.ts'
+import { copyOf, edge, node } from './fixtures.ts'
 import { CARD_FONT, fontFile } from './fonts.ts'
 import { publicDiagramSvg } from './svg.ts'
 import { answerCard } from './worker.ts'
@@ -53,4 +53,11 @@ it('never draws a block\'s words over the next block, even where the font runs w
     }
   }
   expect(ink).toBe(0)
+})
+
+it('rasterises far off-screen routed waypoints alongside many clipped block names without crashing resvg', () => {
+  const nodes = Array.from({ length: 12 }, (_, at) => node(`n${at + 1}`, 'service', `Service ${at + 1} with a long name`, at * 220, 0, 180, 60))
+  const edges = [edge('e1', 'n1', 'n12', { routing: { waypoints: Array.from({ length: 12 }, (_, at) => ({ x: -12345.678 + at * 2000, y: 98765.432 - at * 1500 })) } })]
+  const answer = asAnswer(answerCard({ stock: false, diagram: copyOf({ nodes, edges }), author: 'Ada' }))
+  expect(pngSize(Buffer.from(answer.png, 'base64'))).toEqual({ width: 1200, height: 630 })
 })
