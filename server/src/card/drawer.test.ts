@@ -276,6 +276,16 @@ it('does not hold a preview to the picture size cap a card is held to', async ()
   expect(drawn?.peakRssBytes).toBeGreaterThan(0)
 })
 
+it('holds an animated preview to its own memory allowance, above a card\'s', async () => {
+  // A child whose readings say 100 MiB is over a card's 8 MiB allowance, so a static preview is stopped…
+  const rssOf = () => 100 * 1024 * 1024
+  expect(await cardDrawer({ memoryBytes: 8 << 20, pollMs: 20, rssOf }).preview('{}')).toBeUndefined()
+  // …and under the animated allowance the same reading leaves the GIF to be drawn.
+  const drawer = cardDrawer({ memoryBytes: 8 << 20, previewMemoryBytes: 224 << 20, pollMs: 20, timeMs: 30_000, rssOf })
+  const gif = await drawer.preview(JSON.stringify(previewModel), { animated: true })
+  expect(gif?.png.subarray(0, 6).toString('ascii')).toBe('GIF89a')
+})
+
 it('reads a preview request as large as the largest diagram, full of quotes', async () => {
   // A stored diagram is at most 512 KiB of text. This one is 255 KiB of quotation marks, written as 512 KiB of
   // escaped quotes, and the request writes each of those as two characters again: about 1 MiB on the wire. The
