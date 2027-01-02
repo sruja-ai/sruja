@@ -30,7 +30,7 @@
 .inbox__kind {
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  color: var(--ink-400);
+  color: var(--ink-500);
 }
 
 .inbox__unread {
@@ -45,7 +45,7 @@
 
 .inbox__place {
   font-size: var(--text-s);
-  color: var(--ink-400);
+  color: var(--ink-500);
 }
 
 .inbox__note {

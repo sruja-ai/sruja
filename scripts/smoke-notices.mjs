@@ -84,6 +84,13 @@ async function questionAndReply(browser, url, service) {
     await say('ana', { action: 'reply', id, text: 'The payments team.' })
     await say('ana', { action: 'resolve', id })
     await ben.reload()
+    // The phone opens the same inbox from the bell, and Escape hands the focus back to the bell.
+    await ben.page.getByRole('button', { name: 'Inbox — 1 waiting' }).click()
+    const benInbox = ben.page.getByRole('dialog', { name: 'Inbox' })
+    await benInbox.getByRole('button', { name: /Ledger/ }).waitFor()
+    await ben.page.keyboard.press('Escape')
+    await benInbox.waitFor({ state: 'detached' })
+    assert(await ben.page.getByRole('button', { name: 'Inbox — 1 waiting' }).evaluate((button) => button === document.activeElement), 'Closing the inbox lost the focus')
     await ben.act(ben.home(/1 discussion waiting for you$/))
     const reply = ben.library.getByRole('button', { name: /^ana@acme\.example replied about Ledger/ })
     const { height } = await reply.boundingBox()

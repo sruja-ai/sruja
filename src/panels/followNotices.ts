@@ -58,7 +58,7 @@ export function followNotices(): () => void {
     if (owner !== null) void ask()
   })
   const stopUi = useUi.subscribe((ui, before) => {
-    if (ui.library && !before.library) askIfDue()
+    if ((ui.library || ui.inbox) && !(before.library || before.inbox)) askIfDue()
   })
   forceAsk = () => {
     if (owner !== null) void ask()

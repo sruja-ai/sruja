@@ -11,10 +11,14 @@ const refresh = vi.hoisted(() => vi.fn())
 const reviews = vi.hoisted(() => ({ state: null as unknown }))
 const openInboxReview = vi.hoisted(() => vi.fn(async () => {}))
 const refreshNotices = vi.hoisted(() => vi.fn())
+const closeDialog = vi.hoisted(() => ({ onClose: null as null | (() => void) }))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
-vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
+vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, onClose, children }: { title: string; onClose?: () => void; children: ReactNode }) => {
+  closeDialog.onClose = onClose ?? null
+  return <div role="dialog" aria-label={title}>{children}</div>
+} }))
 vi.mock('./useLinkReview.ts', () => {
   const inbox = () => ({ ...(reviews.state as Record<string, unknown>), refresh })
   return { useWaitingReviews: inbox, useInboxReviews: inbox }
@@ -58,19 +62,19 @@ afterEach(() => {
   useUi.setState({ inbox: false, discussion: false, discussionThread: null })
 })
 
-it('merges both queues newest first, marking unread news apart from questions still owed an answer', () => {
+it('merges both queues newest first, marking unseen news apart from questions still owed an answer', () => {
   hear('ready', [reviewRow(LINK, 2, NEWEST)])
   useNotices.getState().show([
     noticeRow('t2', OLD, { title: 'Payments' }),
     noticeRow('t1', LATE, { kind: 'reply', messages: 3 }),
   ])
-  useNotices.setState({ read: new Map([['t2', 1]]) })
   const drawn = panel.draw()
   const at = (said: string) => words(drawn).indexOf(said)
   expect(at('version 2')).toBeGreaterThan(-1)
   expect(at('replied')).toBeGreaterThan(at('version 2'))
   expect(at('asked a question')).toBeGreaterThan(at('replied'))
-  expect((drawn.match(/aria-label="Unread"/g) ?? []).length).toBe(1)
+  // What the list holds was not read yet, so every row carries the unread mark; only a question says an answer is owed.
+  expect((drawn.match(/aria-label="Unread"/g) ?? []).length).toBe(2)
   expect(words(drawn)).toContain('Waiting for your answer')
   expect(words(drawn)).toContain('Review')
 })
@@ -98,6 +102,35 @@ it('hands the review record to its opener once, which closes the inbox itself', 
   expect(useUi.getState().inbox).toBe(true)
 })
 
+it('opens one version at a time, saying so while it is on its way', async () => {
+  const one = reviewRow(LINK, 2, NEWEST)
+  hear('ready', [one])
+  let release: (() => void) | undefined
+  openInboxReview.mockImplementationOnce(() => new Promise<void>((done) => { release = done }))
+  panel.draw()
+  panel.button(/version 2/).onClick()
+  expect(panel.draw()).toContain('Opening version 2…')
+  panel.button(/version 2/).onClick()
+  expect(openInboxReview).toHaveBeenCalledTimes(1)
+  release?.()
+  await vi.waitFor(() => expect(panel.draw()).not.toContain('Opening version 2…'))
+})
+
+it('leaves out the reviews of someone with no Workspace, without a warning or a retry', () => {
+  hear('refused', null, 'team')
+  const drawn = panel.draw()
+  expect(drawn).not.toContain('What waits for your review could not be read just now.')
+  expect(drawn).not.toContain('Try reviews again')
+  expect(drawn).toContain('Nothing waits for you.')
+})
+
+it('offers a sign-in, and not a retry, when the sign-in for the reviews is too old', () => {
+  hear('refused', null, 'word')
+  const drawn = panel.draw()
+  expect(drawn).toContain('Sign in with Google')
+  expect(drawn).not.toContain('Try reviews again')
+})
+
 it('says what could not be read, with a try for each queue', () => {
   hear('refused', null, 'often')
   useNotices.setState({ refusal: 'often' })
@@ -109,6 +142,15 @@ it('says what could not be read, with a try for each queue', () => {
   expect(refresh).toHaveBeenCalledOnce()
   panel.button('Try discussions again').onClick()
   expect(refreshNotices).toHaveBeenCalledOnce()
+})
+
+it('closes when the dialog says so, the way Escape does', () => {
+  useNotices.getState().show([noticeRow('t1', LATE)])
+  hear('ready', [])
+  panel.draw()
+  expect(closeDialog.onClose).not.toBeNull()
+  closeDialog.onClose?.()
+  expect(useUi.getState().inbox).toBe(false)
 })
 
 it('says there is nothing only after both queues answered', () => {

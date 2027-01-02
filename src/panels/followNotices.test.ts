@@ -119,6 +119,19 @@ it('asks when the Library is opened, with the same wait', async () => {
   await settled(['question 1'])
 })
 
+it('asks when the inbox is opened, with the same wait', async () => {
+  stop = followNotices()
+  await quiet()
+  useUi.getState().setInbox(true)
+  await quiet()
+  expect(asks).toHaveLength(1)
+  useUi.getState().setInbox(false)
+  now += 5 * MINUTE
+  await ask('ben')
+  useUi.getState().setInbox(true)
+  await settled(['question 1'])
+})
+
 it('shows one account nothing of another, even when the first answer is late', async () => {
   await ask('ben')
   const gate = promiseGate()
