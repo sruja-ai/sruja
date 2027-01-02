@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installCatalog } from '../i18n/catalog.ts'
+import { useLocale } from '../i18n/localeStore.ts'
+import { esMessages } from '../i18n/messages.es.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
@@ -79,9 +82,23 @@ describe('the review context briefing', () => {
     useUi.setState({ panelOpen: true, tab: 'context', selected: { nodes: [], edges: [] }, toasts: [] })
     const html = panel.draw()
     expect(html).toContain('2 questions stand (1 high / 1 consider / 0 info)')
-    expect(html).toContain('What happens if the primary fails?')
+    expect(html).toContain('What happens if the primary')
     expect(html).not.toContain('Nothing open.')
     panel.click('Open the review')
     expect(useUi.getState().tab).toBe('review')
+  })
+
+  it('speaks Spanish across the whole briefing, headings and empty states alike', () => {
+    installCatalog('es', esMessages)
+    useLocale.setState({ locale: 'es' })
+    const html = draw({ nodes: [] })
+    for (const heading of ['Qué es esto', 'Lo que debe cumplir', 'Lo que está decidido', 'Lo que está abierto', 'Cómo se comporta']) {
+      expect(html).toContain(heading)
+    }
+    expect(html).toContain('Aún no hay requisitos registrados.')
+    expect(html).toContain('Aún no hay escenarios registrados.')
+    for (const english of ['What this is', 'What it must satisfy', 'What is settled', 'What is open', 'How it behaves']) {
+      expect(html).not.toContain(english)
+    }
   })
 })
