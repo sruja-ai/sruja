@@ -1,6 +1,7 @@
 import type { chatReviews } from './chatReviews.ts'
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER } from '../../src/io/shareProtocol.ts'
 import type { LiveStatus } from '../../src/io/liveSession.ts'
+import type { CardDrawer } from './card/drawer.ts'
 import type { SlackProvider } from './slackProvider.ts'
 import type { TeamsServiceProvider } from './teamsReviewAuth.ts'
 import type { ShareRecord, ShareStore } from './records.ts'
@@ -19,7 +20,7 @@ import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { slackCallback, teamSlack } from './routes/slack.ts'
 import { teamTeams, teamsCallback } from './routes/teams.ts'
 import { answerSealed } from './routes/share.ts'
-import { answerShowcase, type ShowcaseConfig } from './routes/showcase.ts'
+import { answerShowcase, isShowcasePath, type ShowcaseConfig } from './routes/showcase.ts'
 import { putTeam, signInForTeam, teamHead, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
@@ -94,6 +95,8 @@ export type Env = {
    * where both halves of the app's credentials are set; without it nothing is connected or sent.
    */
   SLACK?: SlackProvider
+  /** The instance's drawer, for a picture drawn in the isolated worker. A test or the browser walk puts its own here; otherwise the first preview makes one. */
+  CARD?: CardDrawer
   /** Where this service can be reached, for the page Slack sends the person back to after a connect. Without it no connect starts. */
   SLACK_CALLBACK_ORIGIN?: string
   /** Whether private Microsoft Teams review notifications are enabled. Off by default; every `/s/<name>/teams` route returns 404. */
@@ -124,13 +127,17 @@ const HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}, $
 export async function answer(request: Request, env: Env, now: () => number = Date.now): Promise<Response> {
   const allowed = allowedFrom(request, env)
 
+  const { pathname } = new URL(request.url)
+
   if (request.method === 'OPTIONS') {
+    if (isShowcasePath(pathname)) {
+      const showcaseOptions = await answerShowcase(request, env, allowed, now(), pathname)
+      if (showcaseOptions !== null) return showcaseOptions
+    }
     return allowed
       ? reply(204, allowed, undefined, { 'Access-Control-Allow-Methods': METHODS, 'Access-Control-Allow-Headers': HEADERS, 'Access-Control-Max-Age': '86400' })
       : reply(204, null)
   }
-
-  const { pathname } = new URL(request.url)
   if ((pathname === '/assistant' || pathname === '/assistant/draw') && env.ASSISTANT) return env.ASSISTANT(request, env, allowed, now())
   if (env.MCP && (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/.well-known/oauth-'))) {
     return env.MCP.handle(request, env, allowed, now())

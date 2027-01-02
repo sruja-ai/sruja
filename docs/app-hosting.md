@@ -40,3 +40,5 @@ update can still open its panels. The site stores its last 20 releases, which ke
 
 To go back to an earlier version, use **Release history** for that site in the Firebase console. The next merge to `main`
 publishes again.
+
+To rehearse the website publish with the `/d/**` forwarding rule on a preview channel before #1500 lands, follow [Rehearse the website publish with the `/d/**` rule (#1491)](sharing-deploy.md#rehearse-the-website-publish-with-the-d-rule-1491).

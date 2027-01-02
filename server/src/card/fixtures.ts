@@ -29,3 +29,11 @@ export function copyOf(spec: Partial<PublicDiagram> = {}): PublicDiagram {
   if (!read.ok) throw new Error(read.reason)
   return read.diagram
 }
+
+/** The smallest Slack preview: two blocks, one connection, a note that is never drawn, and a name that must be escaped. */
+export const previewModel = {
+  version: 1,
+  nodes: [{ id: 'api', type: 'service', name: 'API <&>', notes: 'secret' }, { id: 'db', type: 'database', name: 'Store' }, { type: 'note', name: 'private' }],
+  layout: { api: { x: -300, y: 0, w: 200, h: 70 }, db: { x: 30, y: 0, w: 200, h: 70 } },
+  edges: [{ from: 'api', to: 'db', label: 'Reads' }],
+}

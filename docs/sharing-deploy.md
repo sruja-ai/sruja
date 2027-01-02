@@ -319,7 +319,12 @@ credentials, changing settings or deploying. Use a development workspace control
 Keep `SLACK_PREVIEWS` unset by default. This server flag applies to all invited pilot workspaces.
 The editor only offers the unchecked box when the service reports a capable installation.
 Each send needs a fresh selection. Slack can retain the visible block and group names, icons,
-connections and labels. Google Chat never receives the PNG.
+connections and labels. Google Chat never receives the PNG or GIF.
+The second unchecked option replaces the PNG with an animated 480 × 270 GIF. The simplified
+view shows up to 12 blocks and 24 connections, omitting groups, notes and edge captions.
+Self-loops and links to groups fall back to the standard link. Motion illustrates direction
+without measuring traffic. The 3D link opens the same authenticated version. Test with
+`SMOKE_ORBIT=1 bun scripts/smoke-slack-notify.mjs` before rollout.
 
 1. Obtain separate approval from the maintainer and workspace admin for file uploads, retention and reinstallation.
    Review the output of `bun scripts/slack-manifest.mjs --events --actions --previews` with the existing
@@ -330,7 +335,7 @@ connections and labels. Google Chat never receives the PNG.
    Existing grants stay link-only. A link disconnect does not replace the workspace grant.
    Arrange an approved reinstall after expiration or verified revocation and reconnect each affected link.
 3. In an approved test workspace, use a synthetic diagram and a consenting reviewer.
-   Check a default send and an opted-in send on separate assignments. Confirm a single DM, visible PNG,
+   Check a default send and an opted-in send on separate assignments. Confirm a single DM, visible PNG or GIF,
    pinned link after republishing, and unchanged review actions on desktop and mobile.
    Verify visibility from the recipient account and isolation from other members before wider rollout.
    Keep upload URLs, file contents and tokens out of logs.
@@ -342,13 +347,16 @@ connections and labels. Google Chat never receives the PNG.
 The service [requests a single-use upload URL](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/),
 posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
-Each process allows two previews in flight. A preview renders in the service process, outside the card
-worker's heap limit, so the two share one container, and the memory a preview leaves behind shows only
-after many of them. Before enabling, measure the deployed image under the production container limit,
-after the service has already rendered many previews and while one card draw and two previews run
-together. Enable only if the whole container stays below the limit with about 30 MiB to spare, the
-headroom the card measurement is held to, with no restart. Otherwise move the preview into the isolated
-worker first.
+Each process allows two previews in flight. A preview is drawn in the same worker child as a card, under
+the same time and memory limits, so the service never carries the rasteriser, and a preview that runs out of
+either becomes a link-only card. The animated GIF draws twelve frames at 480 pixels — one palette, the same
+2.4-second period the first cut drew at twenty-four frames and 640 — inside those same limits: about 145 MiB
+beside 188 MiB for the largest static picture on macOS arm64, Node 26, a 48 MiB heap, each in well under the
+time limit. Before enabling, measure both preview kinds in the deployed image as for a card below, with the
+`slack preview: largest` and `slack preview: animated: largest` cases beside a card draw, and set
+`CARD_MEMORY` to the cap to confirm it stops an over-limit child of either kind. Enable only if the whole
+container stays below the limit with about 30 MiB to spare, the headroom the card measurement is held to,
+with no restart; where a preview exceeds its allowance it becomes a link-only card.
 A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
@@ -471,16 +479,68 @@ else, and the lifecycle rule takes each one away after its year.
 
 ## Public showcase pages (`SHOWCASE`)
 
-Public pages (`GET /<id>`, `GET /<id>/card.png`) and emergency moderation controls stay off until `SHOWCASE=true`. Do not enable the flag until #1495, the `firebase.json` hosting rewrite (#1500), and an independent access and deletion review are complete.
+Public pages (`GET /d/<id>`, `GET /d/<id>/card.png`), publish/withdraw/copy/opened/report/author-list endpoints, and emergency moderation controls stay off until `SHOWCASE=true`. Do not enable the flag until the `firebase.json` hosting rewrite (#1500), the composite index below, and an independent access and deletion review are complete.
 
 1. Keep `server/firestore.rules` deny-all (`allow read, write: if false;`). The service alone reads and writes `showcasePages`, `showcaseAccounts`, `showcaseReports`, and `showcaseModerationLog`.
-2. Configure the runtime environment variables:
+2. Ensure the composite index on `showcaseReports` (`status ASC`, `createdAt DESC`, collection scope) is `READY` before enabling `SHOWCASE`. `server/infra/setup.sh` creates it automatically; without it, `GET /me/moderation/reports` returns 503.
+3. Configure the runtime environment variables:
    - `SHOWCASE=true` (omit or set `false` to disable all public and moderation routes immediately; off answers 404).
    - `SHOWCASE_MODERATORS=<uid1>,<uid2>` (comma-separated Firebase UIDs authorized to hide/show pages, suspend/restore accounts, and read `GET /me/moderation/reports`). When setting multiple UIDs via `gcloud`, use the `^;^` separator so commas stay intact:
      `gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" --update-env-vars="^;^SHOWCASE_MODERATORS=<uid1>,<uid2>"`
    - `SHOWCASE_MAX_CONCURRENT_READS=32` (optional; per-instance cap on concurrent public reads. Over the bound returns `503` with `Retry-After: 5` while sealed uploads and team publishes continue normally).
-3. Create a log-based metric and alert policy on Cloud Run for the `showcase read bound reached` warning message, scoped to `resource.labels.service_name="sruja-share"`, with notification channels attached before enabling traffic.
-4. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` (#1495) permanently removes both sub-documents.
+4. Create a log-based metric and alert policy on Cloud Run for the `showcase read bound reached` warning message, scoped to `resource.labels.service_name="sruja-share"`, with notification channels attached before enabling traffic.
+5. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` permanently removes both sub-documents and scrubs `title` and `authorName` to `""` in one transaction (ownership, state, dates, counters, and moderation log remain as needed).
+6. Public pages load zero scripts and zero analytics trackers (`script-src 'none'; connect-src 'none'`, `Referrer-Policy: no-referrer`). Stored inline SVGs carry `svgVersion` so renderer updates automatically re-render from the authoritative validated JSON payload.
+7. Remember the GitHub sign-in distinction: `#1549` skips Turnstile for confirmed GitHub sign-ins on *sealed* links, while `#1495` keeps Turnstile required for GitHub sign-ins when publishing a *public page*. `POST /showcase/pages` requires explicit `{ diagram, creditConfirmed: true, creditName? }` confirmation (never inferred from email).
+
+### Rehearse the website publish with the `/d/**` rule (#1491)
+
+Before #1500, use **Rehearse hosting** on a preview channel. The job rejects the reserved `live` channel
+and uses only `hosting:channel:deploy`, which cannot publish to either live site. The two builds and
+temporary config stay together under `$RUNNER_TEMP`. Firebase Auth domain sync is disabled.
+
+1. The production trust condition rejects manual runs. As a maintainer, set the project ID and update
+   the `github-app` provider by hand to allow this workflow as well as the existing push job.
+
+   ```sh
+   export PROJECT_ID=your-project
+   export REPO=sruja-ai/sruja
+
+   gcloud iam workload-identity-pools providers update-oidc github \
+     --location=global --project="$PROJECT_ID" --workload-identity-pool=github-app \
+     --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main' && has(assertion.environment) && assertion.environment=='app-hosting' && ((assertion.workflow_ref=='$REPO/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push') || (assertion.workflow_ref=='$REPO/.github/workflows/rehearse-hosting.yml@refs/heads/main' && assertion.event_name=='workflow_dispatch'))"
+   ```
+
+2. Dispatch **Rehearse hosting** on `main` with `with_rule` on only after Check has published the main tip.
+   The job checks that the latest successful main push matches the dispatched commit.
+   Keep `SHOWCASE` off during rehearsal. With it on, page OPTIONS returns 204 and verification fails.
+3. Read the deployment failure. Bind a custom role containing only the missing permission to
+   `sruja-app-publisher` on the `sruja-share` service, or use the narrowest predefined role
+   containing it. Record the role and permission names below. Never record credentials.
+4. Rerun until it passes and record the passing run link below in a follow-up docs commit.
+5. On the same channel, turn `with_rule` off to revert only the rule. Then turn it on again for a
+   marketing-only publish with the rule present. Both runs must pass.
+6. Check the table from `scripts/verify-hosting-preview.mjs`. Marketing responses must match
+   `https://sruja.ai` in status, content type, redirect path and body bytes, including 404s.
+   The job also compares the three configured security headers on `/` and `/home.css`.
+   With the rule off, the diagram page GET must match live too.
+   With the rule on and `SHOWCASE` off, `OPTIONS /d/<id>` and `GET /d/<id>/card.png` must return
+   404 JSON `{"error":"unknown"}`. A browser GET of the page must return the service's neutral
+   HTML 404 with `noindex`, distinct from the marketing 404. Any mismatch fails the job.
+   The channels and their URLs expire automatically.
+
+Once #1491 and #1500 are finished, narrow the `github-app` condition back to the production-only expression in [`docs/app-hosting.md`](app-hosting.md).
+
+```sh
+gcloud iam workload-identity-pools providers update-oidc github \
+  --location=global --project="$PROJECT_ID" --workload-identity-pool=github-app \
+  --attribute-condition="assertion.repository=='sruja-ai/sruja' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='sruja-ai/sruja/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push' && has(assertion.environment) && assertion.environment=='app-hosting'"
+```
+
+#### Record
+
+- Missing permission and role: to be recorded after the first run
+- Passing run: to be recorded after the first run
 
 ## Card drawing image and measurements
 
@@ -488,15 +548,15 @@ The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licenc
 checksums (`sha256.txt`) alongside the service, along with the shared modules under `src/model`,
 `src/packs`, `src/rules`, `src/canvas/bandLabels.ts` and the listed `src/io/` files. No network
 calls, system fonts or files outside the image are used when drawing a card. The rasteriser
-(`@resvg/resvg-js`) is never loaded when the HTTP service starts: a card loads it inside the
-short-lived worker child process (`server/src/card/worker.ts`), and an opt-in Slack preview loads
-it lazily in the service itself (`server/src/slackPreview.ts`) from the first preview on.
-The service runs on Bun. The isolated renderer uses Node 26 so V8 enforces its per-process heap
-limit. The image smoke test draws a stock card and renders a Slack preview under the same 256 MiB
-container limit.
+(`@resvg/resvg-js`) is loaded only inside the short-lived worker child process
+(`server/src/card/worker.ts`), for a card and for an opt-in Slack preview alike: never when the HTTP
+service starts, and never in the service itself. The service runs on Bun. The isolated renderer uses
+Node 26 so V8 enforces its per-process heap limit. The image smoke test draws a stock card and a Slack
+preview through the same drawer under the 256 MiB container limit.
 
 `server/src/card/measure.ts` is left out of the image. To re-measure time and peak RSS inside the
-built container at the service's 256 MiB limit:
+built container at the service's 256 MiB limit, for every card case and for the
+`slack preview: largest` case alike:
 
 ```sh
 docker build -f server/Dockerfile -t sruja-share-card .

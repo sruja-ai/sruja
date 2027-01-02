@@ -1,25 +1,16 @@
-import { createRequire } from 'node:module'
-import { previewPicture } from './slackDrawing.ts'
-import { Resvg } from '@resvg/resvg-js'
+import type { CardDrawer } from './card/drawer.ts'
+import { theDrawer } from './card/lazy.ts'
 
-const font = createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')
-
-export function previewPng(json: string) {
-  const picture = previewPicture(json)
-  if (!picture) return
-  const value = Math.min(3, 1440 / picture.width, 1080 / picture.height)
-  return new Resvg(picture.svg, { fitTo: { mode: 'zoom', value }, font: { loadSystemFonts: false, fontFiles: [font] } }).render().asPng()
-}
-
-// Keep pixel buffers bounded across concurrent Cloud Run requests. A busy
-// instance can still deliver a link immediately, without queuing private data.
+// Keep pixel buffers bounded across concurrent Cloud Run requests. A busy instance can still deliver a link
+// immediately, without queuing private data.
 let active = 0
-export async function uploadPreview(json: string, upload: (png: Uint8Array) => Promise<string | undefined>) {
+export async function uploadPreview(json: string, upload: (png: Uint8Array) => Promise<string | undefined>, call: { animated?: boolean; drawer?: CardDrawer } = {}): Promise<string | undefined> {
   if (active >= 2) return
   active++
   try {
-    const png = previewPng(json)
-    if (png) return await upload(png)
+    // The picture (and the animated GIF) is drawn in the worker, never here, so the service never carries the rasteriser.
+    const drawn = await (call.drawer ?? await theDrawer()).preview(json, { animated: call.animated === true })
+    if (drawn) return await upload(drawn.png)
   } finally {
     active--
   }

@@ -30,29 +30,37 @@ the owner UID holds the latest creation time to serialize concurrent quota check
 
 ## Public showcase pages (`SHOWCASE`)
 
-Off by default. While `SHOWCASE` is unset or not `true`, every public page and moderation route returns 404 as an address that does not exist (public page paths still carry the three public headers below). Publishing, withdrawing, reporting, and copy endpoints arrive in #1495.
+Off by default. While `SHOWCASE` is unset or not `true`, every public page, publish, withdraw, copy, report, author-list, and moderation route returns 404 as an address that does not exist (public page paths still carry the three public headers below).
 
 | Environment variable | Purpose | Default |
 | --- | --- | --- |
-| `SHOWCASE` | Set to `true` to serve public pages and emergency moderation controls | Off (`false`) |
+| `SHOWCASE` | Set to `true` to serve public pages, publish/withdraw/copy/report routes, and emergency moderation controls | Off (`false`) |
 | `SHOWCASE_MODERATORS` | Comma-separated Firebase UIDs allowed to hide/show pages, suspend/restore accounts, and read open reports | Empty (nobody) |
-| `SHOWCASE_MAX_CONCURRENT_READS` | Per-instance limit on concurrent public reads (`GET /<id>` and `GET /<id>/card.png`) | `32` |
+| `SHOWCASE_MAX_CONCURRENT_READS` | Per-instance limit on concurrent public reads (`GET /d/<id>`, `GET /d/<id>/card.png`, `GET /showcase/pages/<id>/copy`, `POST /showcase/pages/<id>/opened`) | `32` |
 
 | Request | Who | Result |
 | --- | --- | --- |
-| `GET /<id>` (`[a-z0-9]{16}`) | Anyone | `GET` or `HEAD`. HTML page with inline SVG (`publicDiagramSvg(..., { frame: false })` or the stock drawing when `stockCard` is true), plain action links, selectable address, and zero scripts of its own (only the Umami counter). Rendered HTML is cached in a bounded in-memory LRU cache (64 entries, 8 MiB) checked only after live visibility and suspension checks pass. 404 if off, missing, hidden, withdrawn, or author suspended. |
-| `GET /<id>/card.png` | Anyone | `GET` or `HEAD`. Stored PNG card under the same checks; 404 otherwise. |
-| `POST /showcase/pages/<id>/hide` | `SHOWCASE_MODERATORS` | Sets `state: 'hidden'` while retaining `payload/current` and `card/current` behind the `state === 'visible'` read check so `/show` can restore the page. Writes one moderation log entry without reported addresses. |
+| `POST /showcase/pages` | Signed-in account with a fresh sign-in (`github.com` also requires Turnstile, even when confirmed — see `#1495` vs `#1549`) | Rate-limited per account (`showcase-publish:<uid>`, fail-closed) and capped at one in-flight publish/draw per account per instance. Accepts `{ diagram, creditConfirmed: true, creditName? }` binding explicit author credit confirmation separately from the closed `PublicDiagram` payload (never inferred from email or token display name; empty string omits credit; unsafe/unconfirmed returns `400`). Validates the public copy (`#1492`), enforces suspension + daily (`10`/UTC day) and live (`50`) per-account limits, draws the card in the isolated worker (`<= 300 kB` PNG, stock/bare fallback), stops before publishing if the client disconnects, and writes `showcasePages/{id}`, `payload/current` (always storing pre-rendered inline SVG with `textDigest` and `svgVersion` when valid and `<= 550 kB`, even if `card.png` fell back to stock or bare), `card/current`, and the account's daily counter in one transaction. Returns `{ id, url, cardUrl, authorName, ... }` built under `https://sruja.ai/d/`. |
+| `DELETE /showcase/pages/<id>` | The author (fresh sign-in) | Marks `state: 'withdrawn'`, scrubs `title` and `authorName` to `""`, and permanently deletes `payload/current` and `card/current` in one transaction, then evicts the instance-local HTML cache. Keeps ownership, state, dates, counters, and moderation logs. Non-owners receive `404` for hidden, withdrawn, or missing pages. |
+| `GET /showcase/pages/<id>/copy` | Anyone (while visible, not suspended, `SHOWCASE` on) | `GET` or `HEAD`. Returns the validated public copy JSON and source metadata (`id`, `title`, `author`, `url`, `licence`). `Cache-Control: no-store`, `X-Robots-Tag: noindex`. |
+| `POST /showcase/pages/<id>/opened` | Anyone (while visible, not suspended, `SHOWCASE` on) | Rate-limited per network address (`showcase-open:<counted-ip>`, fail-closed) without using the shared public read bound. Increments one of 16 sharded counter documents under `showcasePages/{id}/counters/` via atomic `FieldValue.increment(1)` so concurrent opens never contend with `withdraw` or `hide`. Stores nothing about the visitor. |
+| `POST /showcase/pages/<id>/report` | Anyone, with Turnstile human check | Rate-limited per network address (`showcase-report:<counted-ip>`). Records `{ targetId, targetType, reason, details?, createdAt, status: 'open' }` in `showcaseReports` — never reporter UID, email, token, or IP. Returns neutral `404 { error: 'unavailable' }` for missing, hidden, withdrawn, or suspended pages. |
+| `GET /me/showcase` | The author (fresh sign-in) | Lists the author's own pages (metadata only including frozen `authorName`, up to 200), keeping non-withdrawn (`visible` and `hidden`) pages ahead of withdrawn pages so live pages never drop off behind withdrawn history. Sums sharded `counters` using Firestore `sum()` aggregation (1 read per 1,000 entries) on live/hidden pages only and skips counter reads for withdrawn pages (omitting `opens` on withdrawn entries). |
+| `GET /d/<id>` (`[a-z0-9]{16}`) | Anyone | `GET` or `HEAD`. Zero-script, zero-tracker HTML page with inline Unicode-preserving SVG (reusing publish-time SVG stored in `payload/current` only when `textDigest` and `svgVersion` match, or re-rendering via `publicDiagramSvg(..., { frame: false })`; falls back to the stock drawing and omits the copy link when no valid diagram payload exists), zero-JS CSS Fit / View actual size / 150% zoom controls, an expandable `<details>` HTML outline with full block names, types, directed connections, labels, and sync/async meaning, `"Shared by"` credit, licence link, and a labelled read-only URL input. Rendered HTML is cached gzip-compressed in a bounded in-memory LRU cache (64 entries, 8 MiB) checked only after live visibility and suspension checks pass. Neutral 404 HTML when off, missing, hidden, withdrawn, or author suspended. |
+| `GET /d/<id>/card.png` | Anyone | `GET` or `HEAD`. Stored PNG card under the same checks; 404 otherwise. |
+| `POST /showcase/pages/<id>/hide` | `SHOWCASE_MODERATORS` | Sets `state: 'hidden'` while retaining `payload/current` and `card/current` behind the `state === 'visible'` read check so `/show` can restore the page. Evicts the instance-local HTML cache and writes one moderation log entry without reported addresses. |
 | `POST /showcase/pages/<id>/show` | `SHOWCASE_MODERATORS` | Restores a hidden page to `visible` when its payload is present (or `stockCard` is true). Refuses withdrawn pages with 409. Writes one moderation log entry. |
 | `POST /showcase/accounts/<uid>/suspend` | `SHOWCASE_MODERATORS` | Marks `showcaseAccounts/{uid}.suspended = true` (preserving unrelated fields on the account document) and hides every currently `visible` page of that author (`hiddenBySuspension: true`), leaving individually hidden and withdrawn pages unchanged. Writes one moderation log entry. |
 | `POST /showcase/accounts/<uid>/restore` | `SHOWCASE_MODERATORS` | Clears suspension (preserving unrelated account fields) and restores only pages with `hiddenBySuspension: true`. Writes one moderation log entry. |
-| `GET /me/moderation/reports` | `SHOWCASE_MODERATORS` | Up to 100 newest open reports from `showcaseReports`, projecting only non-reporter fields and capping `details` at 1,000 characters. |
+| `GET /me/moderation/reports` | `SHOWCASE_MODERATORS` | Up to 100 newest open reports from `showcaseReports` via `.where('status', '==', 'open').orderBy('createdAt', 'desc').limit(100)` (requires the composite index from `server/infra/setup.sh`), projecting only non-reporter fields, capping `reason` at 80 and `details` at 1,000 characters. Paging and the close-report route arrive in `#1497`. |
 
-Every public answer and public error (`404`, `503`) carries `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and a strict `Content-Security-Policy` with no `'self'` or inline scripts (`script-src https://cloud.umami.is; connect-src https://gateway.umami.is`). Every URL emitted by the page or Open Graph metadata is built from `https://sruja.ai` and `https://app.sruja.ai`, never from request headers.
+Every public answer and public error (`404`, `503`) carries `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, and a strict `Content-Security-Policy` with zero scripts and zero outbound connections (`default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`). Every showcase API response carries `Cache-Control: no-store` and `X-Robots-Tag: noindex`. `OPTIONS` on public paths returns `204` with `SHOWCASE_HEADERS`; `OPTIONS` on API paths returns `204` with `no-store`, `noindex`, and CORS headers for allowed origins. Every URL emitted by the page, publish answer, copy metadata, or Open Graph tags is built from `https://sruja.ai` and `https://app.sruja.ai`, never from request headers.
 
-Public reads past `SHOWCASE_MAX_CONCURRENT_READS` return `503` with `Retry-After: 5` and log `showcase read bound reached` so private sharing stays responsive on the same instance. Monitor that log message with an alert before enabling `SHOWCASE`.
+Public reads past `SHOWCASE_MAX_CONCURRENT_READS` return `503` with `Retry-After: 5` (and a `Retry` link on HTML responses) and log `showcase read bound reached` so private sharing stays responsive on the same instance. Monitor that log message with an alert before enabling `SHOWCASE`.
 
-**Hide vs. withdraw retention.** `withdraw` (#1495) permanently removes `payload/current` and `card/current` and sets `state: 'withdrawn'`. `hide` keeps those sub-documents behind the `state === 'visible'` check so emergency hides can be reversed by `POST /showcase/pages/<id>/show`. Public reads use lock-free checks of `showcasePages/{id}` and `showcaseAccounts/{ownerUid}` so high read traffic cannot block a moderator's hide or suspend write.
+**Hide vs. withdraw retention & cache eviction.** `withdraw` permanently removes `payload/current` and `card/current`, scrubs `title` and `authorName` to `""`, and sets `state: 'withdrawn'` in one transaction (ownership, state, dates, counters, and moderation logs remain as needed; daily Firestore backups retain deleted content for 7 days). `hide` keeps those sub-documents behind the `state === 'visible'` check so emergency hides can be reversed by `POST /showcase/pages/<id>/show`. Both evict the instance-local HTML cache; other instances still re-check `state === 'visible'`, payload existence, and `suspended` in Firestore before serving any cached HTML, so withdrawn, hidden, and suspended pages immediately return 404 everywhere. Public reads use lock-free checks of `showcasePages/{id}`, `showcaseAccounts/{ownerUid}`, and `payload/current` so high read traffic cannot block a moderator's hide or suspend write, and a read racing with withdraw gets either the full page or 404.
+
+**GitHub sign-in distinction (`#1495` vs `#1549`).** `#1549` lets any accepted sign-in (Google, or confirmed GitHub) skip Turnstile on *sealed* links. `#1495` requires Turnstile on *public page* publishes for `github.com` sign-ins even when confirmed. Google sign-ins with a fresh session skip Turnstile on publish.
 
 ## Private target plans
 
@@ -233,20 +241,20 @@ the old limit, fix forward with a compatible build.
 
 ## Hosted rollout status
 
-Checked 26 December 2026 against the [site build](../.github/workflows/ci.yml), repository variables
-and the [service switches](src/main.ts) at the deployed image commit `4596880e`. These are the settings
+Checked 2 January 2027 against the [site build](../.github/workflows/ci.yml), repository variables
+and the [service switches](src/main.ts) at the deployed image commit `8ae936c7`. These are the settings
 for sruja.ai. A self-hosted build can use different settings.
 
 | Feature | Site build | Cloud Run | Next decision |
 | --- | --- | --- | --- |
-| Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES=true` | Keep available. Verify the standalone build before retiring the switches. |
-| Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
-| Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
-| Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
-| Private Slack notifications | `VITE_SLACK_NOTIFY` unset | `SLACK_NOTIFY=false` | Make the Slack app with its three scopes only after an independent access review and a maintainer's approval of the new credentials. No live installation was made. |
+| Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES` always on (set in code) | Keep available. Verify the standalone build before retiring the switches. |
+| Discussion notices | `VITE_DISCUSSION_NOTICES=1` | `NOTICE_WRITES=true` | Verify the waiting lists with a test account: a second account asks a fresh question, and the owner sees the Library dot on returning to the tab (or opening the Library) at least five minutes after its last fetch. |
+| Version reviews | `VITE_VERSION_REVIEW=1` | `REVIEW_WRITES=true` | Verify the reviewer queue and expired access with an authorized fixture. |
+| Dependants | `VITE_DEPENDANTS=1` | `DEPENDANTS=true` | Check visibility across teams before recording dependencies. |
+| Private Slack notifications | `VITE_SLACK_NOTIFY=1` | `SLACK_NOTIFY=true`, pilot workspace `sruja.ai` | A live installation exists. Review the pilot workspace's access before widening. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
-measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
+measure startup budgets on Linux with all five client features compiled in. Enable and verify the service
 first, then publish the matching client. Keep endpoint and sign-in configuration deployment-specific.
 
 - [Following links](https://github.com/sruja-ai/sruja/issues/773) uses the ready collection-group
@@ -975,6 +983,9 @@ sent without that press. Sruja sends no email and never posts the card to a chan
 The card links to the exact version with `#s=<id>&v=<version>&m=<linkMadeAt>`. By default it excludes diagram data, notes and addresses.
 With the [preview pilot](../docs/sharing-deploy.md#private-slack-diagram-previews) enabled, a sender may add
 `"preview": true` to one notify request. The service renders a PNG from the retained version in the claim.
+With both `"preview": true` and `"animated": true`, the same gate and file scope allow a
+short GIF instead. It shows an illustrative projection of entry blocks and connections and
+links to an interactive read-only overview. The GIF omits group names and edge captions.
 The preview uses the native light SVG exporter and bundled font for the entry diagram. It shows
 block and group names, icons, outlines, positions, routes and connection labels, including labels derived
 from interactions and protocols. An opens marker shows when a block links to another diagram.

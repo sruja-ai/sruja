@@ -1,4 +1,4 @@
-import { FieldValue, type DocumentReference, type Firestore, type Timestamp } from '@google-cloud/firestore'
+import { AggregateField, FieldValue, type DocumentReference, type Firestore, type Timestamp } from '@google-cloud/firestore'
 import { isChangedSince, type ShareDb, type ShareDoc, type ShareProjection, type ShareTransaction } from './shareDb.ts'
 
 /** Returns `db` as the part of Firestore `shareRecords` uses. Firestore's own overloads do not match it by type, and `shareRecords.ts` must not import them. */
@@ -6,7 +6,22 @@ export function firestoreShareDb(db: Firestore): ShareDb {
   const client = db as unknown as Omit<ShareDb, 'deleteField'>
   return {
     deleteField: FieldValue.delete(),
-    collection: (name) => client.collection(name),
+    increment: (delta) => FieldValue.increment(delta),
+    collection: (name) => {
+      const col = db.collection(name)
+      const wrapped = client.collection(name)
+      return {
+        doc: (id) => wrapped.doc(id),
+        get: () => wrapped.get(),
+        select: (...fields) => wrapped.select(...fields),
+        where: (field, op, value) => wrapped.where(field, op, value),
+        sum: async (field) => {
+          const snap = await col.aggregate({ total: AggregateField.sum(field) }).get()
+          const total = snap.data().total
+          return typeof total === 'number' && Number.isFinite(total) && total > 0 ? total : 0
+        },
+      }
+    },
     collectionGroup: (name) => client.collectionGroup(name),
     getAll: (...args) => client.getAll(...args),
     runTransaction: (change, hint) => hint === 'single-read'

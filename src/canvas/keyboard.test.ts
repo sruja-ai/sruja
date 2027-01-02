@@ -751,11 +751,13 @@ describe('the keys, pressed into the app itself', () => {
       await settle()
     })
 
-    it('leaves undo, save, movement and paste to the account canvas', async () => {
+    it.each(['dialog.plan-canvas[open]', 'dialog.review-orbit[open]'])('leaves shortcuts and paste to %s', async (selector) => {
       useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
       copySelection()
       const original = drawn()
-      documentFinds['dialog.plan-canvas[open]'] = {}
+      documentFinds[selector] = {}
+      expect(press('a', { ctrl: true }).prevented).toBe(false)
+      expect(press('d', { ctrl: true }).prevented).toBe(false)
       expect(press('z', { ctrl: true }).prevented).toBe(false)
       expect(press('s', { ctrl: true }).prevented).toBe(false)
       expect(press('ArrowRight').prevented).toBe(false)

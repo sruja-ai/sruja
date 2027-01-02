@@ -235,6 +235,42 @@ gcloud firestore indexes fields update diagramJson \
   --project="${PROJECT_ID}" \
   --async || true
 
+# Showcase public copies and card PNGs must not be indexed (#1495).
+for spec in payload:text payload:svg card:png; do
+  group="${spec%%:*}"
+  field="${spec#*:}"
+  gcloud firestore indexes fields update "${field}" \
+    --collection-group="${group}" \
+    --disable-indexes \
+    --project="${PROJECT_ID}" \
+    --async || true
+done
+
+# Open showcase reports are read newest-first with a bounded limit: composite index on (status ASC, createdAt DESC).
+reports_index_state=$(gcloud firestore indexes composite list --project="${PROJECT_ID}" --format=json 2>/dev/null \
+  | python3 -c 'import json,re,sys
+wanted=[("status","ASCENDING"),("createdAt","DESCENDING")]
+def matches(index):
+    collection = re.search(r"/collectionGroups/([^/]+)/indexes/", index.get("name", ""))
+    fields = [(f.get("fieldPath"), f.get("arrayConfig") or f.get("order")) for f in index.get("fields", []) if not str(f.get("fieldPath", "")).startswith("__")]
+    return index.get("queryScope") == "COLLECTION" and collection is not None and collection.group(1) == "showcaseReports" and fields == wanted
+print(next((str(index.get("state", "READY")).upper() for index in json.load(sys.stdin) if matches(index)), ""))' 2>/dev/null || true)
+if [ "${reports_index_state}" = "READY" ]; then
+  echo "composite index on showcaseReports (status ASC, createdAt DESC) already there"
+elif [ "${reports_index_state}" = "CREATING" ]; then
+  echo "composite index on showcaseReports (status ASC, createdAt DESC) is CREATING; wait until it is READY before enabling SHOWCASE"
+elif [ -n "${reports_index_state}" ]; then
+  echo "composite index on showcaseReports (status ASC, createdAt DESC) is in state ${reports_index_state}; repair or delete it, then run this script again" >&2
+else
+  gcloud firestore indexes composite create \
+    --project="${PROJECT_ID}" \
+    --collection-group=showcaseReports \
+    --query-scope=COLLECTION \
+    --field-config=field-path=status,order=ascending \
+    --field-config=field-path=createdAt,order=descending \
+    --async || echo "The composite index on showcaseReports (status, createdAt) was not made. Open reports answer with an error until it is there." >&2
+fi
+
 say "Service account ${ACCOUNT}"
 if gcloud iam service-accounts describe "${SA}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"

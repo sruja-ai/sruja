@@ -23,6 +23,8 @@ on:
       - 'src/canvas/manualRouting.ts'
       - 'src/canvas/rout*.ts'
       - 'src/io/exportSvg*.ts'
+      - 'src/io/illustrate/art.ts'
+      - 'src/io/reviewOrbit.ts'
       - 'src/io/drawn*.ts'
       - 'src/io/assistantPrompt.ts'
       - 'src/io/directoryEntry.ts'

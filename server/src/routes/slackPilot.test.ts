@@ -2,6 +2,7 @@ import { chatReviews, chatScope, type reviewCard, type ChatProvider } from '../c
 import { createHmac } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { aFakeDb } from '../../test/shareDb.ts'
+import { cardDrawer, type CardDrawer } from '../card/drawer.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
 import { slackPilot } from '../slackPilot.ts'
@@ -20,7 +21,7 @@ const domain = 'example.org'
 const use = { action: 'use-workspace' }
 const diagram = { version: 1, layout: { shop: { x: 0, y: 0, w: 200, h: 80 } }, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
 
-async function pilot(interactive = false, previews = false) {
+async function pilot(interactive = false, previews = false, card?: CardDrawer) {
   const db = aFakeDb()
   let now = Date.UTC(2027, 0, 1)
   const made = new Date(now).toISOString()
@@ -40,7 +41,7 @@ async function pilot(interactive = false, previews = false) {
   }
   const env: Env = {
     RECORDS: shareRecords(db, clock, workspaces), SLACK: provider, SLACK_EVENTS: slackEvents(workspaces, secret),
-    SLACK_CALLBACK_ORIGIN: 'https://share.example', REVIEW_WRITES: true, SLACK_NOTIFY: true,
+    SLACK_CALLBACK_ORIGIN: 'https://share.example', REVIEW_WRITES: true, SLACK_NOTIFY: true, CARD: card ?? cardDrawer(),
     clientAddress: () => '192.0.2.1', SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
   }
   const verifyAccount = vi.fn(async (_uid: string, _email: string) => true)
@@ -744,14 +745,14 @@ it('checks the actual private conversation before giving progress on slow prefer
   }
 })
 
-async function previewPilot(previews = true) {
-  const setup = await pilot(true, previews)
+async function previewPilot(previews = true, card?: CardDrawer) {
+  const setup = await pilot(true, previews, card)
   const { call, connect, provider, made } = setup
   expect((await connect()).status).toBe(200)
   const version = { linkMadeAt: made, version: 1 }
   const reviewer = 'ben@example.org'
   expect((await call('ana', first, { ...version, action: 'request', reviewers: [reviewer] }, '/review')).status).toBe(201)
-  const notify = (preview: unknown = true) => call('ana', first, { ...version, action: 'notify', reviewer, preview, diagram: 'draft' })
+  const notify = (preview: unknown = true, animated?: unknown) => call('ana', first, { ...version, action: 'notify', reviewer, preview, animated, diagram: 'draft' })
   const upload = vi.fn(async (_token: string, _png: Uint8Array): Promise<string | undefined> => 'FPRIVATE')
   provider.uploadPrivate = upload
   return { ...setup, notify, upload }
@@ -761,12 +762,21 @@ it('renders the retained version even after the head changes and suppresses dupl
   const { db, notify, upload, provider } = await previewPilot()
   await db.runTransaction(async tx => { await tx.update(db.collection('shares').doc(first), { version: 2, diagramJson: '{"nodes":[]}' }) })
   expect((await notify()).body).toEqual({ state: 'sent', preview: true })
-  const { previewPng } = await import('../slackPreview.ts')
-  expect(upload.mock.calls[0]?.[1]).toEqual(previewPng(JSON.stringify(diagram)))
+  // The uploaded bytes are the worker's picture of the retained version, byte for byte.
+  const { answerCard } = await import('../card/worker.ts')
+  const expected = await answerCard({ kind: 'slack-preview', diagramJson: JSON.stringify(diagram) })
+  expect(expected.ok && Buffer.from(expected.png, 'base64')).toEqual(upload.mock.calls[0]?.[1])
   expect(JSON.stringify(vi.mocked(provider.postDirect).mock.calls)).toContain('FPRIVATE')
   expect((await notify()).body.duplicate).toBe(true)
   expect(upload).toHaveBeenCalledTimes(1)
   expect(provider.postDirect).toHaveBeenCalledTimes(1)
+})
+
+it('sends the link alone when the worker draws no preview', async () => {
+  const none: CardDrawer = { draw: async () => { throw new Error('not for a preview') }, preview: async () => undefined }
+  const { notify, upload } = await previewPilot(true, none)
+  expect((await notify()).body).toEqual({ state: 'sent', preview: false })
+  expect(upload).not.toHaveBeenCalled()
 })
 
 it('requires both the operator gate and an explicit per-send boolean', async () => {
@@ -807,4 +817,21 @@ it('refuses a retained version whose content no longer matches the assignment', 
   expect((await notify()).status).toBe(409)
   expect(upload).not.toHaveBeenCalled()
   expect(provider.postDirect).not.toHaveBeenCalled()
+})
+
+it('adds one private GIF and the pinned 3D link only with explicit animation consent', async () => {
+  const { notify, upload, provider } = await previewPilot()
+  expect((await notify(true, true)).body).toEqual({ state: 'sent', preview: true })
+  expect(Buffer.from(upload.mock.calls[0]![1]).toString('ascii', 0, 6)).toBe('GIF89a')
+  const blocks = JSON.stringify(vi.mocked(provider.postDirect).mock.calls)
+  expect(blocks).toContain('&amp;v=1&amp;m=')
+  expect(blocks).toContain('&amp;view=orbit|Explore in 3D')
+  expect((await notify(true, true)).body.duplicate).toBe(true)
+  expect(provider.postDirect).toHaveBeenCalledTimes(1)
+  for (const [preview, animated] of [[false, true], [true, 'true']]) {
+    const next = await previewPilot()
+    await next.notify(preview, animated)
+    expect(next.upload).toHaveBeenCalledTimes(preview ? 1 : 0)
+    expect(JSON.stringify(vi.mocked(next.provider.postDirect).mock.calls)).not.toContain('view=orbit')
+  }
 })

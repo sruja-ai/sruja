@@ -53,5 +53,6 @@ Every package is here for one reason:
 | `typescript` | The native compiler, 7.0.2. |
 | `oxlint` | Linting. [Tooling](decisions.md#tooling) says why. |
 | `@resvg/resvg-js` | Renders the icons from the drawings (dev dependency of the root app, none of it is in the browser bundle) and rasterises public diagram cards in the share service worker (pinned runtime dependency of `server/`, version `2.6.2`). |
+| `gifenc` | Encodes the opt-in animated Slack preview from raster frames in the share service. The browser viewer uses SVG. |
 | `server/fonts/NotoSans-Regular.ttf` | Committed font for public diagram cards (Latin, Greek, Cyrillic). From `notofonts/noto-fonts` at commit `ffebf8c1ee449e544955a7e813c54f9b73848eac` (`hinted/ttf/NotoSans/NotoSans-Regular.ttf`, sha256 `b85c38ecea8a7cfb39c24e395a4007474fa5a4fc864f6ee33309eb4948d232d5`), SIL Open Font License 1.1 (`server/fonts/OFL.txt`, sha256 `0dab92d0544f7b233403f14b84a663bdbfa746982eda629e7f4f9ffe1b036feb`). By the owner's 2 January decision, cards are English-only for now and characters outside this font are omitted rather than shown as empty boxes. |
 | Bun | Installs dependencies in the root and `server/` and runs the [local development commands](../CONTRIBUTING.md#set-up). |

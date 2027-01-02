@@ -77,6 +77,23 @@ type Watch = { tell: (data: Record<string, unknown> | null, version: string) => 
 export function aFakeDb(txGot?: string[]): FakeDb {
   const docs = new Map<string, Record<string, unknown>>()
   const deleteField = Symbol('delete field')
+  const incrementValues = new WeakMap<object, number>()
+  const increment = (delta: number) => {
+    const token = { __inc: delta }
+    incrementValues.set(token, delta)
+    return token
+  }
+  const applyFields = (base: Record<string, unknown>, patch: Record<string, unknown>) => {
+    const next = { ...base }
+    for (const [field, value] of Object.entries(patch)) {
+      if (value === deleteField) delete next[field]
+      else if (typeof value === 'object' && value !== null && incrementValues.has(value)) {
+        const prev = typeof next[field] === 'number' && Number.isFinite(next[field] as number) ? (next[field] as number) : 0
+        next[field] = prev + incrementValues.get(value)!
+      } else next[field] = value
+    }
+    return next
+  }
   const watchers = new Map<string, Watch[]>()
   const held = new Set<string>()
   /** The version of each document: one more with every write, never again the same. A read is stamped with the newest made by then. */
@@ -224,8 +241,8 @@ export function aFakeDb(txGot?: string[]): FakeDb {
         await inFlight(key)
         return data === undefined ? { exists: false, readTime } : new FakeSnapshot(data, readTime)
       },
-      async set(data: Record<string, unknown>) {
-        docs.set(key, data)
+      async set(data: Record<string, unknown>, options?: { merge?: boolean }) {
+        docs.set(key, options?.merge ? applyFields(docs.get(key) ?? {}, data) : data)
         bump(key)
         notify(key)
       },
@@ -240,6 +257,7 @@ export function aFakeDb(txGot?: string[]): FakeDb {
 
   const db: FakeDb = {
     deleteField,
+    increment,
     held,
     deliveries,
     release,
@@ -283,6 +301,14 @@ export function aFakeDb(txGot?: string[]): FakeDb {
         async get() {
           return { docs: under(name).map(({ id, data }) => ({ id, data: () => data })) }
         },
+        async sum(field: string) {
+          let total = 0
+          for (const { data } of under(name)) {
+            const value = data[field]
+            if (typeof value === 'number' && Number.isFinite(value) && value > 0) total += value
+          }
+          return total
+        },
         select(...fields: string[]) {
           const projection = (filters: FakeFilter[]): FakeProjection => ({
             path: name,
@@ -311,7 +337,15 @@ export function aFakeDb(txGot?: string[]): FakeDb {
             limit: (count: number) => ({
               async get() {
                 const rows = under(name).filter(({ data }) => matches(data, field, op, value))
-                rows.sort((one, other) => (Number(one.data[by]) - Number(other.data[by])) * (direction === 'asc' ? 1 : -1))
+                rows.sort((one, other) => {
+                  const a = one.data[by]
+                  const b = other.data[by]
+                  let order = 0
+                  if (a instanceof Date && b instanceof Date) order = a.getTime() - b.getTime()
+                  else if (typeof a === 'string' && typeof b === 'string') order = a < b ? -1 : a > b ? 1 : 0
+                  else order = Number(a) - Number(b)
+                  return order * (direction === 'asc' ? 1 : -1)
+                })
                 return { docs: rows.slice(0, count).map(({ id, data }) => ({ id, data: () => data })) }
               },
             }),
@@ -409,11 +443,7 @@ export function aFakeDb(txGot?: string[]): FakeDb {
             const key = (doc as FakeDoc).key
             const data = docs.get(key)
             if (!data) throw new Error('Cannot update a missing document')
-            const updated = { ...data }
-            for (const [field, value] of Object.entries(fields)) {
-              if (value === deleteField) delete updated[field]
-              else updated[field] = value
-            }
+            const updated = applyFields(data, fields)
             written.set(key, updated)
           },
           set: async (doc, data) => written.set((doc as FakeDoc).key, data),

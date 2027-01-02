@@ -18,7 +18,7 @@ export function ReviewDelivery({ share, linkMadeAt, version, reviewers, slack, p
   const pending = reviewers.filter(one => !one.decision)
   if (!pending.length) return null
 
-  async function send(one: ReviewerView, preview: boolean) {
+  async function send(one: ReviewerView, preview: boolean, animated: boolean) {
     if (busy) return
     sending(one.by)
     report('')
@@ -28,7 +28,7 @@ export function ReviewDelivery({ share, linkMadeAt, version, reviewers, slack, p
         selected !== 'slack' && one.chatAvailable && !one.chatNotified &&
           notifyInChat(share, { action: 'chat-notify', ...target }, token).then(r => r.ok ? 'Google Chat: ' + r.value.state : 'Check the Google Chat app and reviewer access.'),
         selected !== 'chat' && !one.notified &&
-          notifyReviewerInSlack(share, preview ? { ...target, preview: true } : target, token).then(r =>
+          notifyReviewerInSlack(share, preview ? { ...target, preview: true, ...(animated ? { animated: true as const } : {}) } : target, token).then(r =>
             r.ok ? slackNoticeWords(r.value, one.by) : 'Check the Slack connection and reviewer access.'),
       ])
       return { ok: true as const, value: messages.filter(Boolean).join(' · ') }
@@ -57,7 +57,7 @@ export function ReviewDelivery({ share, linkMadeAt, version, reviewers, slack, p
         {!one.chatAvailable && selected !== 'slack' && <span>Google Chat unavailable</span>}
         {one.canOpen === false ? <span>Can no longer open this link</span> : channels &&
           <SlackSend key={JSON.stringify([share, linkMadeAt, version, channels, previews])} reviewer={one.by} channels={channels}
-            busy={busy} previews={!!previews && selected !== 'chat' && !one.notified} send={preview => void send(one, preview)} />}
+            busy={busy} previews={!!previews && selected !== 'chat' && !one.notified} send={(preview, animated) => void send(one, preview, animated)} />}
       </div>
     })}
     <p className="share__note" role="status">{status}</p>

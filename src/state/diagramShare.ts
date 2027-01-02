@@ -1,19 +1,16 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
-import type { SignInAsk } from './teamLinkSignIn.ts'
 import { firebaseAuth, ownerOf, sealsWithSignIn } from '../io/firebaseAuth.ts'
 import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
-import type { ImportResult } from '../io/importExport.ts'
-import { endShare, fetchShare, fetchTeamShare, fetchTeamVersion, isLinkMadeAt, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
-import { decryptShare, encryptShare } from '../io/shareCrypto.ts'
+import { endShare, linkTo, newShareId, newShareWord, sendShare } from '../io/share.ts'
+import { encryptShare } from '../io/shareCrypto.ts'
 import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
 import { forgetShare, shareDigest, noteShare, shareOf } from '../io/shareRecords.ts'
-import type { SharedLink } from '../io/share.ts'
 import type { ShareRecord } from '../io/shareRecords.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { whileSharing } from './diagramLink.ts'
-import { bindOriginTo, setLinkOrigin, setOrigin } from './teamLinks.ts'
+import { bindOriginTo, setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
-import { tellNotOpened, withInputWatched } from './watchForInput.ts'
+import { withInputWatched } from './watchForInput.ts'
 import { publishBundleOf } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { externalUrlsOf } from '../model/externalLinks.ts'
@@ -89,129 +86,6 @@ function sharedText(ctx: DiagramsContext, includeEvidence: boolean, readers: Sha
       model: sharedModel(model, includeEvidence, readers),
     })),
   })
-}
-
-/** The ids diagrams have in the file that was read, which are not the ones they get here. */
-const diagramIdsIn = (result: Extract<ImportResult, { ok: true }>): string[] =>
-  [result.id, ...result.others.map((one) => one.id)].filter((id) => id !== undefined)
-
-async function askToSignIn(ask: SignInAsk): Promise<void> {
-  const prompt = await import('./teamLinkSignIn.ts').catch(() => null)
-  if (prompt) prompt.askToSignIn(ask)
-  else useUi.getState().toast('error', 'Could not load sign-in. Try opening the link again.')
-}
-
-/**
- * Opens what a shared link holds. The open diagram stays usable while the link loads, and text still in a field would be
- * lost when another diagram replaces it, so once `isHeard` returns true the link is not opened, and a toast says so.
- */
-async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: string; key: null; version?: number; linkMadeAt?: string }, clear: (diagramIds: readonly string[]) => void, isHeard: () => boolean): Promise<void> {
-  // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.
-  if (link.key === null) {
-    // A build without identity has no sign-in to give the link: say so, with no action that cannot work.
-    // The explanation stays like the sign-in ask does: an open that clears the toasts must not take it.
-    if (!firebaseAuth().available) {
-      useUi.getState().toast('error', 'Team links need a sign-in, and this build has no sign-in to give.', { stays: true })
-      return
-    }
-    const auth = firebaseAuth()
-    const before = ownerOf(auth.current())
-    const token = await auth.idToken()
-    // The first token request can restore a saved session.
-    const owner = ownerOf(auth.current())
-    const current = () => owner === ownerOf(auth.current())
-    if (before && before !== owner) return
-    const openLink = (isHeard: () => boolean) => openSharedLink(ctx, link, clear, isHeard)
-    if (!token) {
-      // The link stays in the address: sign in, then the same open is tried again.
-      await askToSignIn({ openLink })
-      return
-    }
-    const requestedVersion = link.version
-    const requestedMadeAt = link.linkMadeAt
-    if (requestedVersion !== undefined || requestedMadeAt !== undefined) {
-      if (requestedVersion === undefined || !Number.isSafeInteger(requestedVersion) || requestedVersion < 1 || !requestedMadeAt || !isLinkMadeAt(requestedMadeAt)) {
-        useUi.getState().toast('error', 'This version link is incomplete or invalid, so nothing was opened.')
-        return
-      }
-    }
-    const fetched = requestedVersion === undefined
-      ? await fetchTeamShare(link.id, token, true).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: reply.value.version ?? 1, linkMadeAt: reply.value.linkMadeAt } } : reply))
-      : await fetchTeamVersion(link.id, requestedVersion, token).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: requestedVersion, linkMadeAt: reply.value.linkMadeAt } } : reply))
-    if (!current()) return
-    if (!fetched.ok && fetched.reason === 'team' && auth.current()?.provider === 'github') {
-      await askToSignIn({ openLink, googleOnly: true })
-      return
-    }
-    if (!fetched.ok) {
-      const reason = fetched.reason === 'word'
-        ? 'Your sign-in is too old for this team link. Sign in again to open it.'
-        : requestedVersion !== undefined && fetched.reason === 'none'
-          ? 'This version could not be opened. The link may have expired or been stopped, or this version is no longer kept.'
-          : shareRefusalReason(fetched.reason, 'open')
-      useUi.getState().toast('error', reason)
-      return
-    }
-    if (requestedMadeAt !== undefined) {
-      const actualMadeAt = 'linkMadeAt' in fetched.value ? fetched.value.linkMadeAt : undefined
-      if (actualMadeAt === undefined) {
-        useUi.getState().toast('error', 'This version could not be confirmed against the original link, so nothing was opened.')
-        return
-      }
-      if (actualMadeAt !== requestedMadeAt) {
-        useUi.getState().toast('error', 'This link now points to a different shared diagram, so nothing was opened.')
-        return
-      }
-    }
-    const result = await importDiagram(JSON.stringify(fetched.value.diagram), undefined, { keepExtraBlockTypes: true })
-    if (!current()) return
-    if (!result.ok) {
-      useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
-      return
-    }
-    const openedVersion = fetched.value.version
-    const baseTitle = result.name || UNTITLED_DIAGRAM
-    const title = link.version === undefined ? baseTitle : `${baseTitle} (version ${link.version})`
-    const prepared = link.version === undefined ? result : { ...result, name: title }
-    // Use the identity returned with the drawing, before another link can reuse its name.
-    const recordOrigin = (id: string) => {
-      setOrigin(id, { share: link.id, version: openedVersion }, ctx.storage())
-      if (fetched.value.linkMadeAt) bindOriginTo(id, fetched.value.linkMadeAt, ctx.storage())
-    }
-    const opened = await ctx.importMany(prepared, title, ' from a shared link', () => !current() || isHeard(), false, recordOrigin)
-    if (opened === null) {
-      if (current() && isHeard()) tellNotOpened('The link')
-      return
-    }
-    ctx.tellOpened(title, opened, prepared)
-    clear(diagramIdsIn(prepared))
-    return
-  }
-  const fetched = await fetchShare(link.id)
-  if (!fetched.ok) {
-    useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
-    return
-  }
-  const opened = await decryptShare(fetched.value, link.key)
-  if (!opened.ok) {
-    useUi.getState().toast('error', 'The link is not whole: its key does not open what was shared. Ask for the link again.')
-    return
-  }
-  const result = await importDiagram(new TextDecoder().decode(opened.plain), undefined, { keepExtraBlockTypes: true })
-  if (!result.ok) {
-    useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
-    return
-  }
-  // What was shared names its diagram. What does not is opened as "Untitled diagram", as an empty app is.
-  const title = result.name || UNTITLED_DIAGRAM
-  // The copy came through a link, so where it is read, what the link leaves out is said — as a team link's copy says it.
-  const summary = await ctx.importMany(result, title, ' from a shared link', isHeard, false, (id) => setLinkOrigin(id, ctx.storage()))
-  if (summary === null) {
-    if (isHeard()) tellNotOpened('The link')
-    return
-  }
-  ctx.tellOpened(title, summary, result)
-  clear(diagramIdsIn(result))
 }
 
 export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'omittedExternalUrls' | 'shareHasLinkedSystems' | 'shareNamesOwners' | 'shareNamesResponsible' | 'shareNamesInPolicyRecords' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
@@ -292,7 +166,13 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     toTeamJson: (includeEvidence = false) => sharedText(ctx, includeEvidence, 'workspace'),
 
-    openShared: (link, clear) => withInputWatched((isHeard) => openSharedLink(ctx, link, clear, isHeard)),
+    openShared: (link, clear) => withInputWatched(async (isHeard) => {
+      const before = link.key === null ? ownerOf(firebaseAuth().current()) : null
+      const reader = await import('./openSharedLink.ts').catch(() => null)
+      if (before && before !== ownerOf(firebaseAuth().current())) return
+      if (reader) return reader.openSharedLink(ctx, link, clear, isHeard)
+      useUi.getState().toast('error', 'Could not load the shared diagram. Try opening the link again.')
+    }),
 
     openTeamVersion: async (share, n, text, isWanted, keepsSheet = isWanted !== undefined, linkMadeAt) => {
       // What one account may open is not saved or shown once another is signed in, nor once the sheet that asked has closed.

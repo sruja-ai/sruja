@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bareCardPng } from './stock.ts'
-import type { CardAnswer, CardRequest } from './worker.ts'
+import type { CardAnswer, CardDrawing, CardRequest } from './worker.ts'
 
 /*
  * The service's side of drawing a card. It never draws itself and never loads the rasteriser: it
@@ -15,15 +15,20 @@ import type { CardAnswer, CardRequest } from './worker.ts'
 /** A card as the caller gets it: the PNG, and which of the three pictures it is. */
 export type DrawnCard = { png: Buffer; drawn: 'diagram' | 'stock' | 'bare'; peakRssBytes: number }
 
+/** The limits a card is drawn under. */
 export type CardDrawerOptions = {
   /** How long one child may take, in milliseconds. */
   timeMs?: number
+  /** How long a caller may wait in the queue before getting the bare card, in milliseconds. */
+  queueWaitMs?: number
   /** The most memory one child may hold, in bytes, as the system counts it. Where that cannot be read, the heap limit alone holds. */
   memoryBytes?: number
   /** The most JavaScript heap the child may hold, in MiB: the limit it is started with. */
   heapMiB?: number
   /** The most output read from a child before it is stopped, in bytes. */
   outputCapBytes?: number
+  /** The most bytes allowed in a stored card PNG before falling back to stock or bare. */
+  maxPngBytes?: number
   /** How many callers may wait for the one running. One more gets the brand-only picture at once. */
   maxWaiting?: number
   /** How often a running child's memory is read, in milliseconds. */
@@ -37,21 +42,26 @@ export type CardDrawerOptions = {
 
 /**
  * The limits a card is drawn under, chosen from measurements in the built node:26-slim (aarch64,
- * --cpus=1, --memory=256m --memory-swap=256m) image after clipping connection segments to the
- * drawing area, bounding V8 old space to 48 MiB, and setting MALLOC_ARENA_MAX=2. Across 20 runs
- * each of limit: bytes (light parent and with main.ts loaded) and 20 runs each of 12 blocks with
- * 300 async connections routed to +/-100,000, every run (80/80) drew the diagram: peak RSS was
- * 101.4-130.0 MiB (median 109.4-109.5 MiB on limit: bytes), leaving 30 MiB of headroom under the
- * 160 MiB cap. Slowest draw was 568 ms; timeMs is 10x that rounded up to the next 500 ms (6,000 ms).
+ * --cpus=1 and --cpus=0.5, --memory=256m --memory-swap=256m) image after clipping connection
+ * segments to the drawing area, bounding V8 old space to 48 MiB, and setting MALLOC_ARENA_MAX=2.
+ * Peak RSS stayed 101.4-130.0 MiB under the 160 MiB cap. Under the #1541 recheck, slowest draws
+ * were ~2.0 s at 1 CPU and ~4.4 s at 0.5 CPU, so timeMs (6,000 ms) gives roughly 3x margin at
+ * 1 CPU (not 10x). An animated Slack preview draws twelve frames at 480 pixels, inside these
+ * same limits (about 145 MiB measured), so it needs no allowance of its own.
  */
 export const CARD_LIMITS = { timeMs: 6_000, memoryBytes: 160 * 1024 * 1024, heapMiB: 48 } as const
+
+/** Maximum PNG byte size stored for a showcase card; larger renders fall back to stock or bare. */
+export const CARD_MAX_PNG_BYTES = 300_000
+/** Maximum time a caller waits behind the running child before falling back to bare. */
+export const CARD_QUEUE_WAIT_MS = 12_000
 
 const OUTPUT_CAP_BYTES = 4 * 1024 * 1024
 const MAX_WAITING = 8
 const POLL_MS = 50
 const WORKER = fileURLToPath(new URL('./worker.ts', import.meta.url))
 
-type Fault = 'time' | 'memory' | 'output' | 'start' | 'crash' | 'refused'
+type Fault = 'time' | 'memory' | 'output' | 'start' | 'crash' | 'refused' | 'aborted'
 type Outcome = { ok: true; png: Buffer; peakRssBytes: number } | { ok: false; fault: Fault }
 type Resolved = Required<CardDrawerOptions>
 
@@ -78,7 +88,8 @@ function readAnswer(output: string): CardAnswer | null {
 }
 
 /** Runs the worker once for `request`: its picture, or the kind of fault that ended it. Never rejects. */
-function runChild(request: CardRequest, options: Resolved): Promise<Outcome> {
+function runChild(request: CardRequest, options: Resolved, signal?: AbortSignal): Promise<Outcome> {
+  if (signal?.aborted) return Promise.resolve({ ok: false, fault: 'aborted' })
   let payload: string
   try {
     payload = `${JSON.stringify(request)}\n`
@@ -93,11 +104,13 @@ function runChild(request: CardRequest, options: Resolved): Promise<Outcome> {
     let child: ReturnType<typeof spawn> | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let poll: ReturnType<typeof setInterval> | undefined
+    const onAbort = () => stop('aborted')
     const finish = (outcome: Outcome) => {
       if (settled) return
       settled = true
       if (timer !== undefined) clearTimeout(timer)
       if (poll !== undefined) clearInterval(poll)
+      signal?.removeEventListener('abort', onAbort)
       resolve(outcome)
     }
     const stop = (why: Fault) => {
@@ -118,6 +131,7 @@ function runChild(request: CardRequest, options: Resolved): Promise<Outcome> {
         stop('start')
         return finish({ ok: false, fault: 'start' })
       }
+      signal?.addEventListener('abort', onAbort, { once: true })
       timer = setTimeout(() => stop('time'), options.timeMs)
       poll = setInterval(() => {
         const resident = child?.pid === undefined ? null : options.rssOf(child.pid)
@@ -147,8 +161,18 @@ function runChild(request: CardRequest, options: Resolved): Promise<Outcome> {
   })
 }
 
-/** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
-export type CardDrawer = { draw(request: CardRequest): Promise<DrawnCard> }
+/** A preview as the caller gets it: the PNG, and the most memory the child that drew it held. */
+export type DrawnPreview = { png: Buffer; peakRssBytes: number }
+
+/**
+ * A drawer for one instance. `draw` runs the worker for a card request and always answers with a picture.
+ * `preview` runs it for a Slack preview on the same line, so cards and previews never run two children at
+ * once, and answers with the picture or nothing: a preview has no stand-in.
+ */
+export type CardDrawer = {
+  draw(request: CardDrawing, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard>
+  preview(diagramJson: string, callOptions?: { signal?: AbortSignal; animated?: boolean }): Promise<DrawnPreview | undefined>
+}
 
 // Bun accepts --max-old-space-size but does not enforce the V8 limit. Resolve Node
 // in the parent so the worker can still start with an empty environment except MALLOC_ARENA_MAX.
@@ -159,38 +183,89 @@ const cardRuntime = typeof Bun === 'undefined' ? process.execPath : Bun.which('n
 export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
   const resolved: Resolved = {
     timeMs: options.timeMs ?? CARD_LIMITS.timeMs,
+    queueWaitMs: options.queueWaitMs ?? CARD_QUEUE_WAIT_MS,
     memoryBytes: options.memoryBytes ?? CARD_LIMITS.memoryBytes,
     heapMiB: options.heapMiB ?? CARD_LIMITS.heapMiB,
     outputCapBytes: options.outputCapBytes ?? OUTPUT_CAP_BYTES,
+    maxPngBytes: options.maxPngBytes ?? CARD_MAX_PNG_BYTES,
     maxWaiting: options.maxWaiting ?? MAX_WAITING,
     pollMs: options.pollMs ?? POLL_MS,
     worker: options.worker ?? WORKER,
     execPath: options.execPath ?? cardRuntime ?? '',
     rssOf: options.rssOf ?? residentOfLinux,
   }
-  // The line: each caller waits for the one before it, and lets the next go when done.
-  let line: Promise<void> = Promise.resolve()
-  let active = 0
+  type Waiter = { start: () => void }
+  let running = false
+  const queue: Waiter[] = []
   const bare = (): DrawnCard => ({ png: bareCardPng(), drawn: 'bare', peakRssBytes: 0 })
+  const withinCap = (png: Buffer) => png.byteLength > 0 && png.byteLength <= resolved.maxPngBytes
+
+  const acquireSlot = (signal?: AbortSignal): Promise<boolean> => {
+    if (signal?.aborted) return Promise.resolve(false)
+    if (!running) {
+      running = true
+      return Promise.resolve(true)
+    }
+    if (queue.length >= resolved.maxWaiting) return Promise.resolve(false)
+    return new Promise<boolean>((resolve) => {
+      let settled = false
+      const waiter: Waiter = {
+        start: () => {
+          if (settled) return
+          settled = true
+          clearTimeout(waitTimer)
+          signal?.removeEventListener('abort', onCancel)
+          resolve(true)
+        },
+      }
+      const onCancel = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(waitTimer)
+        signal?.removeEventListener('abort', onCancel)
+        const at = queue.indexOf(waiter)
+        if (at !== -1) queue.splice(at, 1)
+        resolve(false)
+      }
+      const waitTimer = setTimeout(onCancel, resolved.queueWaitMs)
+      signal?.addEventListener('abort', onCancel, { once: true })
+      queue.push(waiter)
+    })
+  }
+
+  const releaseSlot = () => {
+    const next = queue.shift()
+    if (next) next.start()
+    else running = false
+  }
 
   return {
-    async draw(request) {
-      if (active >= 1 + resolved.maxWaiting) return bare()
-      active++
-      let release!: () => void
-      const before = line
-      line = new Promise<void>((setFree) => {
-        release = setFree
-      })
+    async draw(request, callOptions) {
+      const signal = callOptions?.signal
+      const gotSlot = await acquireSlot(signal)
+      if (!gotSlot) return bare()
       try {
-        await before
-        const drawn = await runChild(request, resolved)
-        if (drawn.ok) return { png: drawn.png, drawn: request.stock ? 'stock' : 'diagram', peakRssBytes: drawn.peakRssBytes }
-        const stock = await runChild({ stock: true, diagram: request.diagram, author: request.author }, resolved)
-        return stock.ok ? { png: stock.png, drawn: 'stock', peakRssBytes: stock.peakRssBytes } : bare()
+        const drawn = await runChild(request, resolved, signal)
+        if (drawn.ok && withinCap(drawn.png)) {
+          return { png: drawn.png, drawn: request.stock ? 'stock' : 'diagram', peakRssBytes: drawn.peakRssBytes }
+        }
+        if (signal?.aborted) return bare()
+        const stock = await runChild({ stock: true, diagram: request.diagram, author: request.author }, resolved, signal)
+        return stock.ok && withinCap(stock.png) ? { png: stock.png, drawn: 'stock', peakRssBytes: stock.peakRssBytes } : bare()
       } finally {
-        release()
-        active--
+        releaseSlot()
+      }
+    },
+    async preview(diagramJson, callOptions) {
+      const signal = callOptions?.signal
+      if (!(await acquireSlot(signal))) return undefined
+      try {
+        // Not held to a card's picture size cap: a preview keeps the size it had before the worker drew it. The
+        // animated GIF draws twelve frames at 480 pixels, inside the same memory and time limits as a card.
+        const drawn = await runChild({ kind: 'slack-preview', diagramJson, animated: callOptions?.animated === true }, resolved, signal)
+        return drawn.ok && drawn.png.byteLength > 0 ? { png: drawn.png, peakRssBytes: drawn.peakRssBytes } : undefined
+      } finally {
+        releaseSlot()
       }
     },
   }

@@ -110,6 +110,6 @@ export async function disconnectSlack(id: string, token: string): Promise<Reply<
  * Asks that one reviewer of one version be told in Slack. Nothing is sent but on this explicit ask, and the service checks the
  * assignment and the reviewer's access again before it posts. After `no-answer`, `bad-answer` or `unknown` the notice may have gone.
  */
-export function notifyReviewerInSlack(id: string, notice: { linkMadeAt: string; version: number; reviewer: string; preview?: true }, token: string): Promise<Reply<SlackNotice>> {
+export function notifyReviewerInSlack(id: string, notice: { linkMadeAt: string; version: number; reviewer: string; preview?: true; animated?: true }, token: string): Promise<Reply<SlackNotice>> {
   return askSlack(`${sharePath(id)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'notify', ...notice }) }, readNotice, notice.preview ? 40_000 : WAIT_READ)
 }

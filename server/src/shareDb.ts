@@ -2,7 +2,7 @@
 export type ShareDoc = {
   /** `updateTime` changes with every write. It is only good for handing back to `delete`. */
   get(): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined; updateTime?: unknown }>
-  set(data: Record<string, unknown>): Promise<unknown>
+  set(data: Record<string, unknown>, options?: { merge?: boolean }): Promise<unknown>
   /** With `lastUpdateTime`, fails with `isChangedSince` where the document has been written or deleted since that read. */
   delete(only?: { lastUpdateTime: unknown }): Promise<unknown>
 }
@@ -26,9 +26,13 @@ export type ShareProjection = {
 export type ShareDb = {
   /** A field value that removes the field in a document update. */
   readonly deleteField: unknown
+  /** Returns a server-side atomic numeric increment sentinel when the backend supports it. */
+  increment?(delta: number): unknown
   collection(name: string): {
     doc(id: string): ShareDoc
     get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
+    /** Sums a numeric field across the collection using server-side aggregation when supported (1 billed read per 1,000 entries in Firestore). */
+    sum?(field: string): Promise<number>
     select(...fields: string[]): ShareProjection
     where(field: string, op: string, value: unknown): {
       get(): ShareRows
