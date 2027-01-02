@@ -350,6 +350,8 @@ jobs:
       - name: Test the share service with Firestore
         working-directory: server
         run: |
+          # Native Slack previews import the editor's icon and routing libraries.
+          bun install --cwd .. --frozen-lockfile --production --ignore-scripts
           bun install --frozen-lockfile
           bunx --package firebase-tools@15.40.0 firebase emulators:exec --only firestore --project demo-sruja-bun 'bun run test'
       - name: Check startup and shutdown of the production image

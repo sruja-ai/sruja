@@ -71,6 +71,7 @@ export function slackConnectionState(followed: Followed<SlackConnection>): Slack
 /** What is said of the workspace, or of there being none, for an owner or for a publisher. */
 export function slackConnectionWords(connection: SlackConnection, owner: boolean): string {
   if (connection.connected) {
+    if (connection.previews) return `Connected to the Slack workspace ${connection.workspace.name}. Private messages include the version number and link. Choose a preview separately for each reviewer.`
     return `Connected to the Slack workspace ${connection.workspace.name}. Only the reviewers you name get a private message with the version number and a link to that version: no diagram data, notes, or email addresses, and nothing posted to a channel.`
   }
   if (owner && connection.available) {
@@ -98,6 +99,9 @@ export function slackNoticeWords(notice: SlackNotice, reviewer: string): string 
     if (notice.state === 'sending') return `A message to ${reviewer} is already on its way. Nothing was sent again.`
     if (notice.state === 'uncertain') return `Slack may already have been asked to tell ${reviewer}. Check there before trying again; nothing was sent again.`
     return `${reviewer} was already told in Slack. Nothing was sent again.`
+  }
+  if (notice.state === 'sent' && notice.preview !== undefined) {
+    return notice.preview ? `Told ${reviewer} in Slack with a diagram preview.` : `Told ${reviewer} in Slack. The preview was unavailable, so the card has only the link.`
   }
   return notice.state === 'uncertain'
     ? `Slack did not confirm the message to ${reviewer}. Check Slack before trying again, or copy the link. Your review request is still saved.`

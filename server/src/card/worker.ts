@@ -6,10 +6,10 @@ import { cardPacks } from './packs.ts'
 import { publicDiagramSvg, stockCardSvg } from './svg.ts'
 
 /*
- * The child that draws a card: one request in, one answer out. This is the only place the
- * rasteriser is loaded, so the service itself never carries it until a card is asked for, and then
- * only in a process of its own. A refusal names only what the format's own reader names, so
- * nothing from a file reaches a log through it.
+ * The child that draws a card: one request in, one answer out. The service itself never carries the
+ * rasteriser at start: a card loads it here, in a process of its own, and the opt-in Slack preview
+ * is the one other place, loaded lazily from the first preview on. A refusal names only what the
+ * format's own reader names, so nothing from a file reaches a log through it.
  */
 
 export type CardRequest = { stock: boolean; diagram?: unknown; author?: string }

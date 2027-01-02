@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import type { LinkReview, ReviewDecision, ReviewerReplacement, ReviewView } from '../../src/io/linkReview.ts'
 import { mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.ts'
 import type { ShareRecord } from './records.ts'
@@ -52,10 +53,10 @@ export type StoredReview = {
   teamsNotifiedByKey?: Record<string, TeamsNoticeRecord>
 }
 
-/** A short digest of a version's diagram. Uses the digest every runtime has, so this file stays out of the server's imports. */
-export async function fingerprintOf(diagramJson: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(diagramJson))
-  return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+// Keep the original first 16 bytes of SHA-256 in hex. Hash the bounded
+// string directly so concurrent checks do not retain two extra byte copies.
+export function fingerprintOf(diagramJson: string): string {
+  return hash('sha256', diagramJson, 'hex').slice(0, 32)
 }
 
 /**

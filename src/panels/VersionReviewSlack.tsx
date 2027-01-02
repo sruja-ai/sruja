@@ -9,6 +9,7 @@ import { tellSendSettled } from './discussionSends.ts'
 import { followForAccount, type Followed } from './followForAccount.ts'
 import { useFollowing } from './useFollowing.ts'
 import { openSlackWindow, slackConnectionState, slackConnectionWords, slackNoticeWords, slackNotifiedWords, slackRefusalReason } from './versionReviewSlack.ts'
+import { SlackSend } from './SlackSend.tsx'
 import './version-review-slack.css'
 
 type Props = {
@@ -56,13 +57,13 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     if (mounted.current) setNotice({ tone, text })
   }
 
-  const notify = async (reviewer: string) => {
+  const notify = async (reviewer: string, preview: boolean) => {
     // `aria-disabled` and not `disabled`, so the focus stays while an answer is waited for: a press still arrives, here and in connect and
     // disconnect below, and is turned away.
     if (busy !== null) return
     setBusy(reviewer)
     setNotice(null)
-    const reply = await withToken((token) => notifyReviewerInSlack(share, { linkMadeAt, version, reviewer }, token))
+    const reply = await withToken((token) => notifyReviewerInSlack(share, { linkMadeAt, version, reviewer, ...(preview ? { preview: true } : {}) }, token))
     if (!mounted.current) return
     setBusy(null)
     if (reply === null) return say('warning', SIGNED_OUT)
@@ -135,7 +136,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     <div className="version-review-slack" aria-label={`Slack notification for version ${version}`}>
       <p className="version-review-handoff__heading">Private Slack notification</p>
       {state.kind === 'ready' && <p className="share__note">{slackConnectionWords(state.connection, owner)}</p>}
-      {chat && <ReviewDelivery {...{ share, linkMadeAt, version, reviewers }} slack={connected} />}
+      {chat && <ReviewDelivery {...{ share, linkMadeAt, version, reviewers }} slack={connected} previews={state.kind === 'ready' && state.connection.connected && state.connection.previews} />}
       {!chat && state.kind === 'ready' && connected && reviewers.length > 0 && (
         <>
           <ul className="version-review-slack__reviewers" aria-label={`Reviewers of version ${version} to tell`}>
@@ -147,9 +148,8 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
                   : one.notified
                     ? <span className="discussion__place">{slackNotifiedWords(one.notified)}</span>
                     : (
-                      <button type="button" className="button" aria-label={`Notify ${one.by} in Slack`} aria-disabled={busy !== null} onClick={() => void notify(one.by)}>
-                        {busy === one.by ? 'Sending…' : 'Notify in Slack'}
-                      </button>
+                      <SlackSend key={JSON.stringify([share, linkMadeAt, version, one.by])} reviewer={one.by} channels="Slack"
+                        previews={state.connection.connected && !!state.connection.previews} busy={busy} send={preview => void notify(one.by, preview)} />
                     )}
               </li>
             ))}
@@ -157,6 +157,8 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
           {reviewers.length > 0 && undecided.length === 0 && <p className="share__note">Everyone asked has decided, so there is nobody left to tell.</p>}
         </>
       )}
+      {owner && state.kind === 'ready' && !state.connection.connected && state.connection.requestsFiles &&
+        <p className="share__note">Connecting requests Slack file upload permission (files:write). Each preview is optional.</p>}
       <div className="discussion__buttons version-review-slack__actions">
         {state.kind === 'ready' && !connected && owner && (
           <button type="button" className="button" aria-disabled={busy !== null} onClick={() => void connect()}>

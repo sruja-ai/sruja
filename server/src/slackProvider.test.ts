@@ -117,14 +117,24 @@ describe('the Slack provider', () => {
     }))
   })
 
-  it('limits Slack API calls to installation, lookup, notification and opening a modal', () => {
+  it('limits Slack API calls to installation, lookup, notification, private upload and opening a modal', () => {
     // `users:read` is asked for because Slack requires it beside `users:read.email`. It would also allow listing a workspace's
     // people; this holds the provider to the addresses a connect and a notice need, as the wording test holds the words.
     const source = readFileSync(new URL('./slackProvider.ts', import.meta.url), 'utf8')
     const literal = [...source.matchAll(/https:\/\/slack\.com\/[A-Za-z0-9./]+/g)].map((one) => one[0]).toSorted()
     expect(literal).toEqual(['https://slack.com/api/', 'https://slack.com/api/oauth.v2.access', 'https://slack.com/oauth/v2/authorize'])
     // Check every method built on the API root.
-    expect([...source.matchAll(/\$\{API\}([A-Za-z.]+)/g)].map((one) => one[1]).toSorted()).toEqual(['chat.postMessage', 'users.lookupByEmail', 'views.open'])
+    expect([...source.matchAll(/\$\{API\}([A-Za-z.]+)/g)].map((one) => one[1]).toSorted()).toEqual(['chat.postMessage', 'files.completeUploadExternal', 'files.getUploadURLExternal', 'users.lookupByEmail', 'views.open'])
     expect(source).not.toMatch(/users\.(list|info)\b|conversations\.|search\.|team\.info|auth\.revoke/)
   })
+})
+
+it('does not transfer bytes to other hosts or after a failed access check', async () => {
+  for (const url of ['https://files.slack.com.evil.example/upload/a', 'https://files.slack.com/upload/a']) {
+    const post = line(200, JSON.stringify({ ok: true, file_id: 'F1', upload_url: url }))
+    const current = vi.fn(async () => false)
+    expect(await slackProvider(SETTINGS, post).uploadPrivate!('bot', new Uint8Array(1), current)).toBeUndefined()
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(current).toHaveBeenCalledTimes(url.includes('evil') ? 0 : 1)
+  }
 })

@@ -13,10 +13,10 @@ import type { withToken } from './withToken.ts'
  */
 
 /** The Slack workspace a link is connected to, as a sender is told of it: its id and name, and never the token. */
-export type SlackConnection = { connected: false; revoked?: true; available?: string } | { connected: true; workspace: { id: string; name: string; at: string } }
+export type SlackConnection = { connected: false; requestsFiles?: true; revoked?: true; available?: string } | { connected: true; previews?: true; workspace: { id: string; name: string; at: string } }
 
 /** What became of a notice, or of an earlier one to the same assignment when `duplicate` is set. */
-export type SlackNotice = { state: 'sent' | 'uncertain' | 'sending'; duplicate?: true }
+export type SlackNotice = { state: 'sent' | 'uncertain' | 'sending'; duplicate?: true; preview?: boolean }
 
 /** The hand-off Slack's callback sends into the app, in the fragment alone: the link, Slack's code and the state the owner's connect started. */
 export type SlackFinishHandoff = { link: string; code: string; state: string }
@@ -32,16 +32,16 @@ const isTime = (value: unknown): value is string => isText(value) && Number.isFi
 function readConnection(body: unknown): SlackConnection | null {
   if (!isRecord(body) || typeof body.connected !== 'boolean') return null
   if (body.connected === false) return {
-    connected: false, ...(body.revoked === true ? { revoked: true } : {}), ...(isText(body.available) ? { available: body.available } : {}),
+    connected: false, ...(body.requestsFiles === true ? { requestsFiles: true } : {}), ...(body.revoked === true ? { revoked: true } : {}), ...(isText(body.available) ? { available: body.available } : {}),
   }
   const { workspace } = body
   if (!isRecord(workspace) || !isText(workspace.id) || typeof workspace.name !== 'string' || !isTime(workspace.at)) return null
-  return { connected: true, workspace: { id: workspace.id, name: workspace.name, at: workspace.at } }
+  return { connected: true, ...(body.previews === true ? { previews: true } : {}), workspace: { id: workspace.id, name: workspace.name, at: workspace.at } }
 }
 
 function readNotice(body: unknown): SlackNotice | null {
   if (!isRecord(body) || (body.state !== 'sent' && body.state !== 'uncertain' && body.state !== 'sending')) return null
-  return body.duplicate === true ? { state: body.state, duplicate: true } : { state: body.state }
+  return body.duplicate === true ? { state: body.state, duplicate: true } : { state: body.state, ...(typeof body.preview === 'boolean' ? { preview: body.preview } : {}) }
 }
 
 function readConnected(body: unknown): { workspace: string } | null {
@@ -110,6 +110,6 @@ export async function disconnectSlack(id: string, token: string): Promise<Reply<
  * Asks that one reviewer of one version be told in Slack. Nothing is sent but on this explicit ask, and the service checks the
  * assignment and the reviewer's access again before it posts. After `no-answer`, `bad-answer` or `unknown` the notice may have gone.
  */
-export function notifyReviewerInSlack(id: string, notice: { linkMadeAt: string; version: number; reviewer: string }, token: string): Promise<Reply<SlackNotice>> {
-  return askSlack(`${sharePath(id)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'notify', ...notice }) }, readNotice, WAIT_READ)
+export function notifyReviewerInSlack(id: string, notice: { linkMadeAt: string; version: number; reviewer: string; preview?: true }, token: string): Promise<Reply<SlackNotice>> {
+  return askSlack(`${sharePath(id)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'notify', ...notice }) }, readNotice, notice.preview ? 40_000 : WAIT_READ)
 }
