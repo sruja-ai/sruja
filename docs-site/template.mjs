@@ -12,6 +12,7 @@ import {
   DOCS_RESOURCES,
   REPO_BLOB_BASE,
   SITE_ORIGIN,
+  markdownSourceFor,
   pageUrlPath,
 } from './manifest.mjs'
 import { escapeHtml } from './markdown.mjs'
@@ -144,6 +145,10 @@ export function renderDocsPage({ page, contentHtml, headings }) {
   const safeDesc = escapeHtml(page.description)
   const safeCanonical = escapeHtml(canonicalUrl)
   const editUrl = `${REPO_BLOB_BASE}${page.source}`
+  const markdownSource = markdownSourceFor(page)
+  const markdownLink = markdownSource
+    ? `<a href="${escapeHtml(markdownSource.url)}" rel="noopener noreferrer">View Markdown source</a>`
+    : ''
   const isLanding = page.slug === ''
   const breadcrumb = isLanding
     ? `<span>Docs</span>`
@@ -214,6 +219,7 @@ ${contentHtml}
         </article>
         <footer class="docs-article__foot">
           <a href="${escapeHtml(editUrl)}" rel="noopener noreferrer">Edit this page on GitHub</a>
+          ${markdownLink}
           <span>Source: <code>${escapeHtml(page.source)}</code></span>
         </footer>
 ${renderPager(page.slug)}

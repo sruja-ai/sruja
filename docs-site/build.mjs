@@ -8,7 +8,7 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DOCS_PAGES, pageFsDir, pageUrlPath } from './manifest.mjs'
+import { DOCS_PAGES, markdownSourceFor, pageFsDir, pageUrlPath, SITE_ORIGIN } from './manifest.mjs'
 import { escapeHtml, renderMarkdown, stripInlineMarkdown } from './markdown.mjs'
 import { renderDocsPage } from './template.mjs'
 
@@ -248,6 +248,16 @@ export async function buildDocs({ repoRoot = DEFAULT_REPO_ROOT, outDir, standalo
   }
 
   await writeFile(join(docsOut, 'search-index.json'), JSON.stringify(searchIndex))
+  const documentIndex = {
+    schemaVersion: 1,
+    documents: DOCS_PAGES.map((page) => ({
+      title: page.title,
+      group: page.group,
+      canonicalUrl: `${SITE_ORIGIN}${pageUrlPath(page.slug)}`,
+      markdownSource: markdownSourceFor(page),
+    })),
+  }
+  await writeFile(join(docsOut, 'document-index.json'), JSON.stringify(documentIndex))
 
   if (standalone) {
     // Allow previewing docs-site/dist directly on localhost with /home.css, fonts and logo.

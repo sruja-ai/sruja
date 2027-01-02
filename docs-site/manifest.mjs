@@ -10,6 +10,7 @@ export const APP_ORIGIN = 'https://app.sruja.ai'
 export const DOCS_BASE = '/docs/'
 export const REPO_URL = 'https://github.com/sruja-ai/sruja'
 export const REPO_BLOB_BASE = `${REPO_URL}/blob/main/`
+export const REPO_RAW_BASE = 'https://raw.githubusercontent.com/sruja-ai/sruja/main/'
 export const REPO_TREE_BASE = `${REPO_URL}/tree/main/`
 
 export const DOCS_GROUPS = [
@@ -137,6 +138,16 @@ export const DOCS_PAGES = [
     format: 'markdown',
   },
   {
+    slug: 'reference/review',
+    group: 'Reference',
+    navLabel: 'Review reference',
+    title: 'Review reference for engineers and coding agents',
+    description:
+      'Reproduce CLI checks and diffs, understand local and hosted MCP boundaries, and find the supported diagram and policy formats.',
+    source: 'docs/review-reference.md',
+    format: 'markdown',
+  },
+  {
     slug: 'reference/cli',
     previousSections: {
       'maintainer-setup-for-npm': 'public-npm-installation',
@@ -163,6 +174,7 @@ export const DOCS_PAGES = [
 ]
 
 export const DOCS_RESOURCES = [
+  { label: 'Document index (JSON)', href: '/docs/document-index.json', external: false },
   { label: 'Examples gallery', href: '/examples/', external: false },
   { label: 'Design review checklist', href: '/system-design-review-checklist/', external: false },
   { label: 'What’s new', href: '/whats-new/', external: false },
@@ -201,3 +213,7 @@ export function pageFsDir(slug) {
 export const DOCS_SOURCE_TO_SLUG = new Map(
   DOCS_PAGES.filter((page) => page.format === 'markdown').map((page) => [page.source, page.slug]),
 )
+
+export function markdownSourceFor(page) {
+  return page.format === 'markdown' ? { path: page.source, url: `${REPO_RAW_BASE}${page.source}` } : null
+}

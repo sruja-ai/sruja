@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { buildDocs, htmlToPlainText } from '../docs-site/build.mjs'
-import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_GROUPS, DOCS_PAGES, pageUrlPath } from '../docs-site/manifest.mjs'
+import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_GROUPS, DOCS_PAGES, REPO_RAW_BASE, SITE_ORIGIN, pageUrlPath } from '../docs-site/manifest.mjs'
 import { renderMarkdown, resolveDocLink, slugifyHeading, stripInlineMarkdown } from '../docs-site/markdown.mjs'
 import { checkDocsBuild } from './check-docs-links.mjs'
 
@@ -146,6 +146,7 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     expect(paths).toContain('docs/design/proposals/')
     expect(paths).toContain('docs/agents/remote-mcp/')
     expect(paths).toContain('docs/automation/retry-walkthrough/')
+    expect(paths).toContain('docs/reference/review/')
     expect(paths).toContain('docs/reference/cli/')
     for (const group of DOCS_GROUPS) {
       expect(DOCS_PAGES.some((page) => page.group === group)).toBe(true)
@@ -183,6 +184,30 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
         expect(leaked).toBe(false)
       }
     }
+    const documentIndex = JSON.parse(await readFile(join(outDir, 'document-index.json'), 'utf8'))
+    expect(documentIndex.schemaVersion).toBe(1)
+    expect(documentIndex.documents).toHaveLength(DOCS_PAGES.length)
+    const reference = documentIndex.documents.find((entry) => entry.canonicalUrl === `${SITE_ORIGIN}/docs/reference/review/`)
+    expect(reference).toEqual({
+      title: 'Review reference for engineers and coding agents',
+      group: 'Reference',
+      canonicalUrl: `${SITE_ORIGIN}/docs/reference/review/`,
+      markdownSource: {
+        path: 'docs/review-reference.md',
+        url: `${REPO_RAW_BASE}docs/review-reference.md`,
+      },
+    })
+    expect(documentIndex.documents.find((entry) => entry.canonicalUrl === `${SITE_ORIGIN}/docs/`).markdownSource).toBeNull()
+    const referenceHtml = await readFile(join(outDir, 'reference/review/index.html'), 'utf8')
+    expect(referenceHtml).toContain(`href="${REPO_RAW_BASE}docs/review-reference.md"`)
+    expect(referenceHtml).toContain('View Markdown source')
+    for (const page of DOCS_PAGES.filter((entry) => entry.format === 'markdown')) {
+      const htmlPath = join(outDir, page.slug, 'index.html')
+      const html = await readFile(htmlPath, 'utf8')
+      expect(html).toContain(`href="${REPO_RAW_BASE}${page.source}"`)
+    }
+    const landingHtml = await readFile(join(outDir, 'index.html'), 'utf8')
+    expect(landingHtml).not.toContain(`${REPO_RAW_BASE}site/docs/index.html`)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -239,6 +264,10 @@ it('extracts plain text without regex tag filtering or double entity unescaping'
 it('copies only referenced docs/images assets in sparse builds and fails on missing images', async () => {
   const workflow = await readFile(source('.github/workflows/ci.yml'), 'utf8')
   expect(workflow).toContain('/docs/images/\n')
+  for (const page of DOCS_PAGES.filter((entry) => entry.format === 'markdown')) {
+    expect(workflow).toContain(`/${page.source}\n`)
+  }
+  expect(workflow).toContain('/docs/remote-mcp.md\n            /docs/review-reference.md\n')
 
   const defaultRoot = await buildTempHome()
   try {
@@ -351,6 +380,20 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
     expect(checkDocsBuild(dist).join('\n')).toContain('https://sruja.ai/docs/concepts/glossary/')
     await writeFile(sitemapPath, originalSitemap)
 
+    const documentIndexPath = join(dist, 'docs/document-index.json')
+    const originalDocumentIndex = await readFile(documentIndexPath, 'utf8')
+    const documentIndex = JSON.parse(originalDocumentIndex)
+    const unsafeDocument = documentIndex.documents.find((entry) => entry.canonicalUrl === 'https://sruja.ai/docs/reference/review/')
+    unsafeDocument.markdownSource = {
+      path: 'AGENTS.md',
+      url: 'https://raw.githubusercontent.com/sruja-ai/sruja/main/AGENTS.md',
+    }
+    await writeFile(documentIndexPath, JSON.stringify(documentIndex))
+    const documentIndexErrors = checkDocsBuild(dist).join('\n')
+    expect(documentIndexErrors).toContain('Markdown source does not match manifest')
+    expect(documentIndexErrors).toContain('contributor material leaked from "AGENTS.md"')
+    await writeFile(documentIndexPath, originalDocumentIndex)
+
     await mkdir(join(dist, 'abcd1234efgh5678'))
     expect(checkDocsBuild(dist).join('\n')).toContain('collides with the 16-char showcase pattern')
   } finally {
@@ -367,6 +410,7 @@ it('reports missing build directory, sitemap, docs folder and invalid search ind
     const errors = checkDocsBuild(empty).join('\n')
     expect(errors).toContain('Missing sitemap.xml')
     expect(errors).toContain('Missing docs/ directory')
+    expect(errors).toContain('Missing docs/document-index.json')
 
     await mkdir(join(empty, 'docs'), { recursive: true })
     await writeFile(join(empty, 'docs/search-index.json'), '{bad json')

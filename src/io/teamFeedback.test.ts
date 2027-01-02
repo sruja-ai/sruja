@@ -1,3 +1,5 @@
+import { changeLinkAccess, fetchLinkAccess } from './teamAccess.ts'
+import { fetchLinkReview, sendLinkReview } from './teamReview.ts'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
@@ -93,4 +95,46 @@ it('reads scenario anchors on links and diagrams, and refuses malformed ones', a
   ]) {
     expect((await withAnchor(anchor)).ok).toBe(false)
   }
+})
+
+it('enforces account-bound roles on every write and keeps review authority separate', async () => {
+  const email = 'ben@acme.example'
+  const access = async () => {
+    const result = await fetchLinkAccess(LINK, 'ana')
+    if (!result.ok || !result.value.revision) throw new Error('Missing revision')
+    return result.value
+  }
+  const change = async (role: 'viewer' | 'commenter', action: 'grant-role' | 'set-role' = 'set-role') =>
+    changeLinkAccess(LINK, { action, email, role }, 'ana', (await access()).revision)
+  await changeLinkAccess(LINK, { action: 'set-audience', audience: 'named' }, 'ana')
+  const stale = (await access()).revision
+  expect((await change('viewer', 'grant-role')).ok).toBe(true)
+  expect(await fetchLinkFeedback(LINK, 'ben')).toMatchObject({ ok: true, value: { canComment: false, threads: [] } })
+  expect(await sendLinkFeedback(LINK, question, 'ben')).toMatchObject({ ok: false, status: 403 })
+  const promote = { action: 'set-role', role: 'commenter', email } as const
+  expect(await changeLinkAccess(LINK, promote, 'ben', (await access()).revision)).toMatchObject({ ok: false, status: 403 })
+  expect(await changeLinkAccess(LINK, promote, 'ana', stale)).toMatchObject({ ok: false, status: 409 })
+  expect((await change('commenter')).ok).toBe(true)
+  const start = await sendLinkFeedback(LINK, question, 'ben')
+  if (!start.ok) throw new Error(start.reason)
+  const id = start.value.id
+  const reply = { action: 'reply', id, text: 'Investigating.' } as const
+  expect((await sendLinkFeedback(LINK, reply, 'ben')).ok).toBe(true)
+  const version = { version: 1, linkMadeAt: question.linkMadeAt }
+  service.signUp('cam', 'acme.example')
+  await changeLinkAccess(LINK, { action: 'add-viewers', emails: ['cam@acme.example'] }, 'ana', (await access()).revision)
+  expect(await sendLinkFeedback(LINK, question, 'cam')).toMatchObject({ ok: false, status: 403 })
+  expect((await sendLinkReview(LINK, { ...version, action: 'request', reviewers: ['cam@acme.example'] }, 'ana')).ok).toBe(true)
+  const decision = { ...version, action: 'approve', reason: 'Verified failover' } as const
+  expect(await sendLinkReview(LINK, decision, 'ben')).toMatchObject({ ok: false, status: 403 })
+  expect((await sendLinkReview(LINK, decision, 'cam')).ok).toBe(true)
+  expect((await change('viewer')).ok).toBe(true)
+  for (const request of [reply, { action: 'resolve', id }, { action: 'follow-up', id, task: null, revision: 0 }] as const) {
+    expect(await sendLinkFeedback(LINK, request, 'ben')).toMatchObject({ ok: false, status: 403 })
+  }
+  expect(await fetchLinkFeedback(LINK, 'ben')).toMatchObject({ value: { canComment: false, threads: [{ canResolve: false }] } })
+  expect((await access()).owned?.changes[0]).toMatchObject({ by: 'ana@acme.example', who: email, fromRole: 'commenter', role: 'viewer', at: expect.any(String) })
+  expect(await fetchLinkReview(LINK, 'ana')).toMatchObject({ value: { approved: { version: 1, by: ['cam@acme.example'] } } })
+  service.signUp('replacement', 'acme.example', email)
+  expect(await fetchLinkFeedback(LINK, 'replacement')).toMatchObject({ ok: false, status: 403 })
 })
