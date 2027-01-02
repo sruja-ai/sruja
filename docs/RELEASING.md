@@ -44,7 +44,7 @@ lost field before releasing another version.
 ## Publish the CLI package to npm
 
 1. Keep the GitHub Actions repository variable `NPM_PUBLISH_ENABLED` unset for the first
-   release. Use the signed download instructions above to verify the new archive. Check
+   release. Use the [signed download instructions](cli.md#signed-download) to verify the new archive. Check
    its manifest for `@sruja/cli`, the release version, the public npm registry and no
    `private: true`. The old 0.18.0 archive is private and cannot be used.
 2. As an authorized member of the npm organization `sruja`, enable two-factor authentication,
