@@ -59,13 +59,60 @@ async function world(audience?: 'named') {
 
 type World = Awaited<ReturnType<typeof world>>
 
+describe('the preview of the message that triggered the notice', () => {
+  const askWithText = async (w: World, who: Who, text: string): Promise<string> => {
+    const { linkMadeAt } = (await w.call(owner, 'GET', `/s/${SHOP}/feedback`)).body
+    const made = await w.call(who, 'POST', `/s/${SHOP}/feedback`, { action: 'start', linkMadeAt, version: 1, anchor: { kind: 'block', diagram: null, id: 'a' }, text })
+    expect(made.status).toBe(201)
+    return made.body.id
+  }
+  const replyWithText = async (w: World, who: Who, id: string, text: string) => {
+    expect((await w.call(who, 'POST', `/s/${SHOP}/feedback`, { action: 'reply', id, text })).status).toBe(200)
+  }
+
+  it('previews the question that opened the thread', async () => {
+    const w = await world()
+    const thread = await askWithText(w, asker, 'Does the retry double charge?')
+    expect(await w.notices(owner)).toMatchObject([{ thread, preview: 'Does the retry double charge?' }])
+  })
+
+  it('previews the reply that triggered the notice, not the question that opened the thread', async () => {
+    const w = await world()
+    const thread = await askWithText(w, asker, 'Why?')
+    await replyWithText(w, peer, thread, 'Because the queue is at its limit.')
+    // The asker is the one told of a reply; the owner of the link was told of the question alone.
+    expect(await w.notices(asker)).toMatchObject([{ thread, kind: 'reply', preview: 'Because the queue is at its limit.' }])
+    expect(await w.notices(owner)).toMatchObject([{ thread, kind: 'question', preview: 'Why?' }])
+  })
+
+  it('cuts a long message at 140 code points, the ellipsis included', async () => {
+    const w = await world()
+    const thread = await askWithText(w, asker, 'b'.repeat(139) + '🛒🛒🛒')
+    expect(await w.notices(owner)).toMatchObject([{ thread, preview: 'b'.repeat(139) + '…' }])
+  })
+
+  it('collapses the whitespace runs of a message written on several lines', async () => {
+    const w = await world()
+    const thread = await askWithText(w, asker, 'Line one\n\nline   two\twith tabs')
+    expect(await w.notices(owner)).toMatchObject([{ thread, preview: 'Line one line two with tabs' }])
+  })
+
+  it('keeps the notice documents free of message text', async () => {
+    const w = await world()
+    await askWithText(w, asker, 'Private words about the ledger')
+    const docs = await w.kept(owner)
+    expect(docs).toHaveLength(1)
+    expect(JSON.stringify(docs.map((one) => one.data()))).not.toContain('Private words')
+  })
+})
+
 describe('who is told', () => {
   it('tells the owner of a new question, with its words and nobody\'s account id', async () => {
     const { ask, notices, call } = await world()
     const thread = await ask(asker)
     expect(await call(owner, 'GET', NOTICES)).toEqual({
       status: 200,
-      body: { notices: [{ link: SHOP, title: 'Shop', thread, kind: 'question', words: 'Checkout', by: asker.email, at: new Date(NOW).toISOString(), messages: 1 }] },
+      body: { notices: [{ link: SHOP, title: 'Shop', thread, kind: 'question', words: 'Checkout', preview: 'Why?', by: asker.email, at: new Date(NOW).toISOString(), messages: 1 }] },
     })
     expect(await notices(asker)).toEqual([])
   })

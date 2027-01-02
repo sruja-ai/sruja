@@ -1,4 +1,4 @@
-import { NOTICE_LIMIT, type Notice, type NoticeKind, type NoticesRead } from '../../src/io/linkNotices.ts'
+import { NOTICE_LIMIT, NOTICE_PREVIEW_MAX, type Notice, type NoticeKind, type NoticesRead } from '../../src/io/linkNotices.ts'
 import { SHARE_ID } from '../../src/io/shareProtocol.ts'
 import { mayRead } from './accessRules.ts'
 import { liveThread, type StoredThread } from './feedbackDocs.ts'
@@ -44,12 +44,26 @@ export async function writeNotices(tx: ShareTransaction, db: ShareDb, link: Shar
   }
 }
 
+/**
+ * The words of the message that triggered a notice, as one short line of plain text: whitespace runs collapsed, cut at
+ * `NOTICE_PREVIEW_MAX` code points with an ellipsis. Nothing where no words were kept, so the reader falls back to the
+ * place the question was asked about. The words stay out of the notice documents; this reads them from the thread like
+ * the title and the address do.
+ */
+function previewOf(text: unknown): string | undefined {
+  if (typeof text !== 'string') return undefined
+  const collapsed = text.replace(/\s+/gu, ' ').trim()
+  if (collapsed === '') return undefined
+  const points = Array.from(collapsed)
+  return points.length <= NOTICE_PREVIEW_MAX ? collapsed : points.slice(0, NOTICE_PREVIEW_MAX - 1).join('') + '…'
+}
+
 /** Returns nothing for a thread whose data cannot be read, so the others are still listed. */
 function noticeOf({ kind, messages, thread: id }: Entry, link: ShareSummary, data: Fields): Notice[] {
   const thread = readJson(data.thread) as Partial<StoredThread> | null
   const message = thread?.messages?.[messages - 1]
   if (!thread || !message) return []
-  return [{ link: link.id, title: link.title, thread: id, kind, words: String(thread.words ?? ''), by: message.by, at: message.at, messages }]
+  return [{ link: link.id, title: link.title, thread: id, kind, words: String(thread.words ?? ''), preview: previewOf(message.text), by: message.by, at: message.at, messages }]
 }
 
 /** Deletes an entry unless it is about a message the person was not shown. A reply can arrive after the read, so the delete holds only for what was read. */

@@ -5,6 +5,7 @@ import type { Reply } from './shareRequest.ts'
 
 function isNotice(value: unknown): value is Notice {
   return isRecord(value) && [value.link, value.title, value.thread, value.words, value.by, value.at].every(isText) &&
+    (value.preview === undefined || isText(value.preview)) &&
     (value.kind === 'question' || value.kind === 'reply') && isNumber(value.messages)
 }
 
