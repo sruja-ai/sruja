@@ -94,7 +94,11 @@ export async function checkKeyboardReview(browser, url) {
       await press('Enter')
       await page.locator('#tab-review:focus').waitFor()
       await press('ArrowRight')
+      await page.locator('#tab-context:focus').waitFor()
+      await press('ArrowRight')
       await page.locator('#tab-properties:focus').waitFor()
+      await press('ArrowLeft')
+      await page.locator('#tab-context:focus').waitFor()
       await press('ArrowLeft')
       await page.locator('#tab-review:focus').waitFor()
 
