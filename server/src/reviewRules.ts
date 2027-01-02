@@ -32,7 +32,10 @@ export function readReview(value: unknown): ReviewRequest | 'reviewers' | 'feedb
   if (!isRecord(value)) return 'word'
   const { action, version, linkMadeAt } = value
   if (typeof linkMadeAt !== 'string' || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return 'word'
-  if ((action === 'chat-actions' || action === 'slack-actions') && typeof value.enable === 'boolean') return { action, version, linkMadeAt, enable: value.enable }
+  if (action === 'chat-actions' && typeof value.enable === 'boolean' && typeof value.revision === 'string') {
+    return { action, version, linkMadeAt, enable: value.enable, revision: value.revision }
+  }
+  if (action === 'slack-actions' && typeof value.enable === 'boolean') return { action, version, linkMadeAt, enable: value.enable }
   if (action === 'approve' || action === 'changes') {
     const reason = words(value.reason, REASON_LIMIT)
     // Asking for changes says what they are; approving need not.

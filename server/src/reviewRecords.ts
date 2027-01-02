@@ -1,7 +1,7 @@
 import { generationOf, noticeEntryFor, slackInstalledBy } from './slackRules.ts'
 import { reviewerBindings } from './teamsReviewer.ts'
 import type { ReviewRequest } from '../../src/io/linkReview.ts'
-import { grantReviewReaders, mayPublish, type Person } from './accessRules.ts'
+import { grantReviewReaders, mayPublish, mayReadAddress, type Person } from './accessRules.ts'
 import type { ReviewResult, ShareRecord } from './records.ts'
 import { approvedIn, decidedBy, decisionsBy, fingerprintOf, liveReview, mayReplaceReviewer, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
 import { DECISION_LIMIT, outcomeOf, REPLACE_LIMIT, reviewersOf } from './reviewRules.ts'
@@ -113,11 +113,14 @@ export function reviewRecords(db: ShareDb, id: string) {
     if (asked.action === 'chat-actions') {
       const entry = review.chat?.[reviewer.email]
       if (!entry || entry.state !== 'sent' || entry.uid !== person.uid || reviewer.uid || reviewer.email !== person.email.toLowerCase() ||
-        entry.generation !== generationOf(review, reviewer.email) || entry.revision !== link.access?.revision ||
+        entry.generation !== generationOf(review, reviewer.email) || !link.access?.revision || asked.revision !== link.access.revision || !mayReadAddress(link, reviewer.email) ||
         entry.owner !== link.ownerUid || entry.epoch !== (link.ownershipEpoch ?? 0) ||
         !person.actionAuthTime || !person.actionUntil || person.actionUntil <= now.getTime()) return { error: 'review-role' }
-      if (asked.enable) entry.grant = { authTime: person.actionAuthTime, until: person.actionUntil, since: now.getTime() }
-      else delete entry.grant
+      // A changed audience invalidates consent, but the same recipient can opt in again on the existing DM.
+      if (asked.enable) {
+        entry.revision = link.access.revision
+        entry.grant = { authTime: person.actionAuthTime, until: person.actionUntil, since: now.getTime() }
+      } else delete entry.grant
       await tx.set(doc, reviewData(link, review))
       return { version: review.version, outcome: 'waiting' }
     }

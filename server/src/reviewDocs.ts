@@ -159,9 +159,9 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
   const mine = review.decisions.findLast((one) => one.uid === person.uid)
   return {
     version: review.version,
-    ...(chat?.state === 'sent' && chat.uid === person.uid && chat.revision === link.access?.revision &&
+    ...(chat?.state === 'sent' && chat.uid === person.uid && link.access?.revision && mayReadAddress(link, self!.email) &&
       chat.generation === generationOf(review, self!.email) && chat.owner === link.ownerUid && chat.epoch === (link.ownershipEpoch ?? 0)
-      ? { chatActions: !!chat.grant && chat.grant.until > now.getTime() } : {}),
+      ? { chatRevision: link.access.revision, chatActions: chat.revision === link.access.revision && !!chat.grant && chat.grant.until > now.getTime() } : {}),
     ...(notice?.recipient && notice.state === 'sent' && notice.slackId === link.slack?.id && link.access?.revision
       ? { slackActions: !!grant && grant.uid === person.uid && grant.until > now.getTime() && grant.revision === link.access.revision } : {}),
     ...(review.comments?.length ? { comments: review.comments.map(({ by, at, text, chat }) => ({ by, at, text, ...(chat ? { chat } : {}) })) } : {}),

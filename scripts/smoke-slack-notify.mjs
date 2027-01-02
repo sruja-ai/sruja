@@ -186,6 +186,13 @@ async function connectAndNotify(browser, url, service, slack) {
         await ben.act(ben.button('Enable Google Chat actions'))
         await ben.button('Disable Google Chat actions').waitFor()
         await ben.fits('Google Chat permission')
+        if (!phone) {
+          await service.access('add-reader', 'cat')
+          await ben.again()
+          await ben.act(ben.button('Enable Google Chat actions'))
+          await ben.button('Disable Google Chat actions').waitFor()
+          assert.equal(slack.chat.length, 1, 'Reauthorizing must reuse the original DM')
+        }
         await ben.act(ben.button('Disable Google Chat actions'))
         await ben.button('Enable Google Chat actions').waitFor()
         await ben.act(ben.button('Enable Slack actions'))

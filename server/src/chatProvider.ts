@@ -1,9 +1,8 @@
 import { GoogleAuth, OAuth2Client } from 'google-auth-library'
 import { getAuth } from 'firebase-admin/auth'
-import type { ChatProvider } from './chatReviews.ts'
+import { CHAT_ENDPOINT, type ChatProvider } from './chatReviews.ts'
 
 const api = 'https://chat.googleapis.com/v1/'
-const audience = 'https://connect.sruja.ai/chat/interactions'
 
 export function chatProvider(project: string, domain: string, verify: (uid: string, email: string, authTime?: number, expectedSub?: string) => Promise<boolean>,
   auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/chat.bot'] }), client = new OAuth2Client(), send = fetch): ChatProvider {
@@ -23,7 +22,7 @@ export function chatProvider(project: string, domain: string, verify: (uid: stri
       const match = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')
       if (!match) return false
       try {
-        const ticket = await client.verifyIdToken({ idToken: match[1]!, audience })
+        const ticket = await client.verifyIdToken({ idToken: match[1]!, audience: CHAT_ENDPOINT })
         const claims = ticket.getPayload()
         return claims?.email_verified === true && claims.email === 'service-' + project + '@gcp-sa-gsuiteaddons.iam.gserviceaccount.com'
       } catch { return false }

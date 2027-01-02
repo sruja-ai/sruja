@@ -10,7 +10,7 @@ export type ReviewOutcome = 'approve' | 'changes'
  * made under the same id. A decision always names the version it is about: it can never land on a newer one.
  */
 export type ReviewRequest =
-  | { action: 'chat-actions'; linkMadeAt: string; version: number; enable: boolean }
+  | { action: 'chat-actions'; revision: string; linkMadeAt: string; version: number; enable: boolean }
   | { action: 'slack-actions'; linkMadeAt: string; version: number; enable: boolean }
   | { action: 'request'; linkMadeAt: string; version: number; reviewers: string[]; grantRevision?: string; note?: string }
   | { action: ReviewOutcome; linkMadeAt: string; version: number; reason: string }
@@ -42,6 +42,7 @@ export type ReviewerNotice = { state: 'sent' | 'sending' | 'uncertain'; at: stri
 
 /** One version a publisher asked to have reviewed, and how its review stands. */
 export type ReviewView = {
+  chatRevision?: string
   chatActions?: boolean
   slackActions?: boolean
   comments?: { chat?: true; by: string; at: string; text: string }[]

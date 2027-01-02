@@ -25,7 +25,7 @@ const isReplacement = (value: unknown): value is ReviewerReplacement =>
 
 const isReview = (value: unknown): value is ReviewView =>
   isRecord(value) && isNumber(value.version) && isText(value.askedBy) && isTime(value.askedAt) && isText(value.note) && isText(value.publishedBy) &&
-  (value.chatActions === undefined || typeof value.chatActions === 'boolean') &&
+  (value.chatActions === undefined ? value.chatRevision === undefined : typeof value.chatActions === 'boolean' && isText(value.chatRevision)) &&
   (value.slackActions === undefined || typeof value.slackActions === 'boolean') &&
   (value.comments === undefined || (Array.isArray(value.comments) && value.comments.every(one =>
     isRecord(one) && (one.chat === undefined || one.chat === true) && isText(one.by) && isTime(one.at) && isText(one.text)))) &&

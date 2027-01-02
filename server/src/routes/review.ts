@@ -81,8 +81,10 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
   }
   if ('reviews' in result) {
     for (const review of result.reviews) {
-      if (!internal) delete review.chatActions
-      else if (result.canRequest && review.inHistory && access.record.access?.revision) {
+      if (!internal) {
+        delete review.chatActions
+        delete review.chatRevision
+      } else if (result.canRequest && review.inHistory && access.record.access?.revision) {
         for (const one of review.reviewers) if (one.by.endsWith('@' + chat.domain)) one.chatAvailable = true
       }
     }

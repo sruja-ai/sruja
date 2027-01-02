@@ -1,4 +1,4 @@
-import { chatReviews, type ChatProvider } from '../chatReviews.ts'
+import { chatReviews, type reviewCard, type ChatProvider } from '../chatReviews.ts'
 import { createHmac } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { aFakeDb } from '../../test/shareDb.ts'
@@ -410,7 +410,10 @@ async function bothProviders() {
   const version = { linkMadeAt: made, version: 1 }
   const review = (uid: string, change?: object) => call(uid, first, change, '/review')
   const notify = (uid = 'ana', reviewer = email) => review(uid, { ...version, action: 'chat-notify', reviewer })
-  const permission = (enable = true) => review('ben', { ...version, action: 'chat-actions', enable })
+  const permission = async (enable = true) => {
+    const revision = (await review('ben')).body.reviews[0].chatRevision
+    return review('ben', { ...version, action: 'chat-actions', enable, revision: revision ?? 'missing' })
+  }
   const access = (action: string) => call('ana', first, { action, email }, '/access')
   await p.connect()
   await call('ana', first, { action: 'set-audience', audience: 'named' }, '/access')
@@ -428,13 +431,27 @@ async function bothProviders() {
   }
   env.CHAT_REVIEWS = chatReviews(db, provider, domain, 'https://app.example.org', clock)
   async function click(action: string, text = '', overrides = {}) {
-    const claim = vi.mocked(provider.post).mock.calls[0]![1]
-    const body = JSON.stringify({ type: 'CARD_CLICKED', eventTime: clock().toISOString(),
-      user: { type: 'HUMAN', name: user }, space: { name: space, spaceType: 'DIRECT_MESSAGE' }, message: { name: message },
-      common: { invokedFunction: action, parameters: { target: first + '.1.' + claim }, formInputs: { reason: { stringInputs: { value: [text] } } } },
-      ...overrides })
-    const response = await answer(new Request('https://connect.example.org/chat/interactions', { method: 'POST', body }), env, () => clock().getTime())
-    return { status: response.status, text: await response.text() }
+    const [, claim, card] = vi.mocked(provider.post).mock.calls[0]!
+    const widgets = (card as ReturnType<typeof reviewCard>).cardsV2[0]!.card.sections[0]!.widgets
+    const buttons = widgets.at(-1)!.buttonList!.buttons
+    const button = buttons.find(one => 'action' in one.onClick && one.onClick.action.parameters.some(param => param.key === 'action' && param.value === action))
+    if (!button || !('action' in button.onClick)) throw new Error('Missing card action')
+    const endpoint = button.onClick.action.function
+    expect(endpoint).toBe('https://connect.sruja.ai/chat/interactions')
+    const parameters = Object.fromEntries(button.onClick.action.parameters.map(item => [item.key, item.value]))
+    expect(parameters).toEqual({ action, target: first + '.1.' + claim })
+    const { eventTime = clock().toISOString(), user: actor = { type: 'HUMAN', name: user }, ...payload } = overrides as Record<string, unknown>
+    const body = JSON.stringify({
+      commonEventObject: { hostApp: 'CHAT', parameters, formInputs: { reason: { stringInputs: { value: [text] } } } },
+      chat: { eventTime, user: actor, buttonClickedPayload: {
+        space: { name: space, spaceType: 'DIRECT_MESSAGE' }, message: { name: message }, ...payload,
+      } },
+    })
+    const response = await answer(new Request(endpoint, { method: 'POST', body }), env, () => clock().getTime())
+    const result = await response.text()
+    if (!response.ok) return { status: response.status, text: result }
+    const receipt = JSON.parse(result).hostAppDataAction.chatDataAction.createMessageAction.message
+    return { status: response.status, text: receipt.text }
   }
   return { ...p, chat: provider, click, notify, permission, review, version, email, access }
 }
@@ -520,5 +537,39 @@ it('records a single Chat approval and respects a prior decision in Sruja', asyn
     const saved = (await p.review('ana')).body.reviews[0]
     expect(saved.decisions).toHaveLength(1)
     expect(saved.outcome).toBe(web ? 'changes' : 'approved')
+  }
+})
+
+it('requires fresh reviewer consent after an access edit without sending another Chat card', async () => {
+  const p = await bothProviders()
+  await p.notify()
+  expect((await p.permission()).status).toBe(200)
+  const before = (await p.review('ben')).body.reviews[0]
+  expect(before.chatActions).toBe(true)
+  const oldTime = p.clock().toISOString()
+  p.tick()
+  expect((await p.call('ana', first, { action: 'add-reader', email: 'cat@example.org' }, '/access')).status).toBe(200)
+  const current = (await p.review('ben')).body.reviews[0]
+  expect(current).toMatchObject({ chatActions: false, canDecide: true })
+  expect(current.chatRevision).not.toBe(before.chatRevision)
+  expect((await p.review('ana')).body.reviews[0]).not.toHaveProperty('chatRevision')
+  expect((await p.review('ben', { ...p.version, action: 'chat-actions', enable: true, revision: before.chatRevision })).status).toBe(403)
+  expect((await p.click('approve')).text).toContain('Open the version')
+  expect((await p.notify()).body.state).toBe('sent')
+  expect(p.chat.post).toHaveBeenCalledTimes(1)
+  expect((await p.permission()).status).toBe(200)
+  expect((await p.click('approve', '', { eventTime: oldTime })).text).toContain('Open the version')
+  expect((await p.click('approve')).text).toContain('Approval recorded')
+  expect((await p.review('ana')).body.reviews[0].decisions).toHaveLength(1)
+})
+
+it('rejects a non-add-on callback and ignores Workspace installation events', async () => {
+  const p = await bothProviders()
+  const send = (event: object) => answer(new Request('https://connect.example.org/chat/interactions', {
+    method: 'POST', body: JSON.stringify(event),
+  }), p.env, () => p.clock().getTime())
+  expect((await send({ type: 'CARD_CLICKED', common: { invokedFunction: 'approve' } })).status).toBe(400)
+  for (const field of ['addedToSpacePayload', 'removedFromSpacePayload']) {
+    expect(await (await send({ chat: { [field]: {} } })).json()).toEqual({})
   }
 })

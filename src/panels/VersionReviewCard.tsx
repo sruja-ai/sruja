@@ -53,8 +53,8 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
           <p className="comments__words">{one.text}</p>
         </div>
       ))}
-      {isToDecide && inHistory && review.chatActions !== undefined && (
-        <ActionPermission chat share={share} linkMadeAt={state.linkMadeAt} version={version} enabled={review.chatActions} />
+      {isToDecide && inHistory && review.chatActions !== undefined && review.chatRevision && (
+        <ActionPermission chatRevision={review.chatRevision} share={share} linkMadeAt={state.linkMadeAt} version={version} enabled={review.chatActions} />
       )}
       {isToDecide && inHistory && review.slackActions !== undefined && (
         <ActionPermission share={share} linkMadeAt={state.linkMadeAt} version={version} enabled={review.slackActions} />
@@ -112,16 +112,19 @@ function Decision({ decision }: { decision: ReviewDecision }) {
   )
 }
 
-function ActionPermission({ chat, share, linkMadeAt, version, enabled }: {
-  chat?: boolean; share: string; linkMadeAt: string; version: number; enabled: boolean
+function ActionPermission({ chatRevision, share, linkMadeAt, version, enabled }: {
+  chatRevision?: string; share: string; linkMadeAt: string; version: number; enabled: boolean
 }) {
-  const name = chat ? 'Google Chat' : 'Slack'
+  const name = chatRevision ? 'Google Chat' : 'Slack'
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const change = async () => {
     if (saving) return
     setSaving(true)
-    const result = await sendReviewChange(share, { action: chat ? 'chat-actions' : 'slack-actions', version, linkMadeAt, enable: !enabled }).catch(() => null)
+    const target = { version, linkMadeAt, enable: !enabled }
+    const result = await sendReviewChange(share, chatRevision
+      ? { ...target, action: 'chat-actions', revision: chatRevision }
+      : { ...target, action: 'slack-actions' }).catch(() => null)
     setMessage(result?.ok ? (enabled ? `${name} actions disabled.` : `Return to the ${name} message to review this version.`)
       : 'Could not confirm the change. Check again before retrying.')
     setSaving(false)
