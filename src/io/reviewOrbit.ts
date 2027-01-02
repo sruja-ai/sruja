@@ -6,7 +6,10 @@ import { dot, path, rect, text } from './illustrate/art.ts'
 // become editor coordinates. Only block names are interpolated as XML text.
 export function reviewScene(model: Model) {
   const nodes = model.nodes.filter(n => n.type !== 'note' && n.type !== 'group')
-  if (!nodes.length || nodes.length > 12 || model.edges.length > 24) return
+  if (!nodes.length || nodes.length > 12) return
+  // Imported files can reference notes. The server removes them before projection.
+  const notes = new Set(model.nodes.filter(n => n.type === 'note').map(n => n.id))
+  const links = model.edges.filter(e => !notes.has(e.from) && !notes.has(e.to))
   const columns = Math.min(nodes.length, Math.ceil(Math.sqrt(nodes.length * 1.45)))
   const rows = Math.ceil(nodes.length / columns)
   const cells = nodes.map((node, i) => {
@@ -15,9 +18,8 @@ export function reviewScene(model: Model) {
     return { node, x: i % columns - (count - 1) / 2, y: row - (rows - 1) / 2 }
   })
   const ids = new Set(nodes.map(n => n.id))
-  const links = model.edges.filter(e => ids.has(e.from) && ids.has(e.to))
   // A group endpoint or self-loop cannot be represented by a straight route.
-  if (links.length !== model.edges.length || links.some(e => e.from === e.to)) return
+  if (links.length > 24 || links.some(e => !ids.has(e.from) || !ids.has(e.to) || e.from === e.to)) return
 
   function frame(angle: number, phase: number, focus = -1) {
     const c = Math.cos(angle), s = Math.sin(angle)
