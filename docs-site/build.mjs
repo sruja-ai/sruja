@@ -6,7 +6,7 @@
 
 import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DOCS_PAGES, pageFsDir, pageUrlPath } from './manifest.mjs'
 import { escapeHtml, renderMarkdown, stripInlineMarkdown } from './markdown.mjs'
@@ -15,26 +15,97 @@ import { renderDocsPage } from './template.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_REPO_ROOT = resolve(HERE, '..')
 
+const HTML_ENTITIES = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&nbsp;': ' ',
+}
+
+function decodeEntitiesSinglePass(value) {
+  return String(value ?? '').replace(/&(?:amp|lt|gt|quot|#39|apos|nbsp);/g, (entity) => HTML_ENTITIES[entity])
+}
+
+function findTagEnd(html, startIndex) {
+  let quote = ''
+  for (let i = startIndex + 1; i < html.length; i++) {
+    const ch = html[i]
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '>') {
+      return i
+    }
+  }
+  return -1
+}
+
+function findClosingTagStart(html, fromIndex, tagName) {
+  const lower = html.toLowerCase()
+  const needle = `</${tagName.toLowerCase()}`
+  let pos = fromIndex
+  while (pos < html.length) {
+    const idx = lower.indexOf(needle, pos)
+    if (idx === -1) return -1
+    const after = html[idx + needle.length] ?? ''
+    if (after === '>' || /\s/.test(after)) return idx
+    pos = idx + needle.length
+  }
+  return -1
+}
+
+/**
+ * Extracts plain text from HTML using a state-machine scan rather than regex tag filtering.
+ * Skips script/style bodies (including closing tags with whitespace before `>`)
+ * and decodes entities in a single pass.
+ * @param {string} html
+ * @returns {string}
+ */
+export function htmlToPlainText(html) {
+  const src = String(html ?? '')
+  const out = []
+  let i = 0
+  while (i < src.length) {
+    if (src[i] === '<') {
+      const lower = src.slice(i, i + 10).toLowerCase()
+      const skipTag =
+        lower.startsWith('<script') && /[\s/>]/.test(src[i + 7] ?? '')
+          ? 'script'
+          : lower.startsWith('<style') && /[\s/>]/.test(src[i + 6] ?? '')
+            ? 'style'
+            : null
+      if (skipTag) {
+        const openEnd = findTagEnd(src, i)
+        if (openEnd === -1) break
+        const closeStart = findClosingTagStart(src, openEnd + 1, skipTag)
+        if (closeStart === -1) break
+        const closeEnd = findTagEnd(src, closeStart)
+        i = closeEnd === -1 ? src.length : closeEnd + 1
+        out.push(' ')
+        continue
+      }
+      const tagEnd = findTagEnd(src, i)
+      if (tagEnd === -1) break
+      i = tagEnd + 1
+      out.push(' ')
+      continue
+    }
+    out.push(src[i])
+    i++
+  }
+  return decodeEntitiesSinglePass(out.join('')).replace(/\s+/g, ' ').trim()
+}
+
 function addAnchorsToHtmlSections(html) {
   return html.replace(/<section\s+id="([^"]+)">\s*<h2>([\s\S]*?)<\/h2>/gi, (_match, id, inner) => {
-    const plain = inner.replace(/<[^>]+>/g, '').trim()
+    const plain = htmlToPlainText(inner)
     const anchor = `<a class="docs-anchor" href="#${escapeHtml(id)}" aria-label="Link to ${escapeHtml(plain)}">#</a>`
     return `<section id="${escapeHtml(id)}">\n    <h2 id="${escapeHtml(id)}-heading">${inner}${anchor}</h2>`
   })
-}
-
-function htmlToPlainText(html) {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 function extractHtmlSections(html, fallbackTitle) {
@@ -139,8 +210,12 @@ export async function buildDocs({ repoRoot = DEFAULT_REPO_ROOT, outDir, standalo
   if (copiedImages.size > 0) {
     const assetsDir = join(docsOut, 'assets')
     await mkdir(assetsDir, { recursive: true })
+    const allowedDocsRoot = resolve(repoRoot, 'docs')
     for (const [srcRel, fileName] of copiedImages) {
-      const srcFull = join(repoRoot, srcRel)
+      const srcFull = resolve(repoRoot, srcRel)
+      if (!srcFull.startsWith(allowedDocsRoot + sep)) {
+        throw new Error(`Docs image escapes docs/: ${srcRel}`)
+      }
       const info = await stat(srcFull)
       if (!info.isFile()) {
         throw new Error(`Docs image is not a file: ${srcRel}`)

@@ -128,7 +128,8 @@ export function renderInline(rawText, sourceFile, context, images) {
   text = formatEmphasis(text)
 
   for (let i = tokens.length - 1; i >= 0; i--) {
-    text = text.replaceAll(`\u0000T${i}\u0000`, tokens[i])
+    const replacement = tokens[i]
+    text = text.replaceAll(`\u0000T${i}\u0000`, () => replacement)
   }
   return text
 }

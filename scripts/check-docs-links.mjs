@@ -31,8 +31,71 @@ function extractIds(html) {
   return ids
 }
 
+const ATTR_ENTITIES = {
+  '&amp;': '&',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+}
+
 function decodeAttr(value) {
-  return value.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
+  return String(value ?? '').replace(/&(?:amp|quot|#39|apos);/g, (entity) => ATTR_ENTITIES[entity])
+}
+
+function findTagEnd(html, startIndex) {
+  let quote = ''
+  for (let i = startIndex + 1; i < html.length; i++) {
+    const ch = html[i]
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '>') {
+      return i
+    }
+  }
+  return -1
+}
+
+function findScriptElements(html) {
+  const lower = html.toLowerCase()
+  const scripts = []
+  let pos = 0
+  while (pos < html.length) {
+    const openStart = lower.indexOf('<script', pos)
+    if (openStart === -1) break
+    const afterName = html[openStart + 7] ?? ''
+    if (afterName !== '>' && afterName !== '/' && !/\s/.test(afterName)) {
+      pos = openStart + 7
+      continue
+    }
+    const openEnd = findTagEnd(html, openStart)
+    if (openEnd === -1) {
+      scripts.push({ attrs: html.slice(openStart + 7), body: '', unclosed: true })
+      break
+    }
+    const attrs = html.slice(openStart + 7, openEnd)
+    let closeStart = -1
+    let searchPos = openEnd + 1
+    while (searchPos < html.length) {
+      const candidate = lower.indexOf('</script', searchPos)
+      if (candidate === -1) break
+      const afterClose = html[candidate + 8] ?? ''
+      if (afterClose === '>' || /\s/.test(afterClose)) {
+        closeStart = candidate
+        break
+      }
+      searchPos = candidate + 8
+    }
+    if (closeStart === -1) {
+      scripts.push({ attrs, body: html.slice(openEnd + 1), unclosed: true })
+      break
+    }
+    const closeEnd = findTagEnd(html, closeStart)
+    scripts.push({ attrs, body: html.slice(openEnd + 1, closeStart), unclosed: false })
+    pos = closeEnd === -1 ? html.length : closeEnd + 1
+  }
+  return scripts
 }
 
 function stripQueryAndHash(raw) {
@@ -146,12 +209,12 @@ export function checkDocsBuild(distDir) {
     htmlCache.set(full, extractIds(html))
 
     // Strict CSP check: no executable inline scripts (only application/ld+json allowed).
-    for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-      const attrs = match[1]
-      const body = match[2].trim()
-      const hasSrc = /\bsrc\s*=/i.test(attrs)
-      const isJsonLd = /type\s*=\s*["']application\/ld\+json["']/i.test(attrs)
-      if (!hasSrc && !isJsonLd && body.length > 0) {
+    for (const script of findScriptElements(html)) {
+      const hasSrc = /\bsrc\s*=/i.test(script.attrs)
+      const isJsonLd = /type\s*=\s*["']application\/ld\+json["']/i.test(script.attrs)
+      if (script.unclosed) {
+        errors.push(`${rel}: unclosed <script> tag violates sruja-home CSP`)
+      } else if (!hasSrc && !isJsonLd && script.body.trim().length > 0) {
         errors.push(`${rel}: inline executable <script> violates sruja-home CSP`)
       }
     }

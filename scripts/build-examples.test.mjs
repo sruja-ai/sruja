@@ -36,7 +36,7 @@ it('builds linked, indexable walkthroughs from the files available to the publis
     const workflow = await readFile(source('.github/workflows/ci.yml'), 'utf8')
     const { DOCS_PAGES } = await import('../docs-site/manifest.mjs')
     const docsSources = DOCS_PAGES.filter(page => page.format === 'markdown').map(page => page.source)
-    for (const path of ['site/', 'public/', 'docs-site/', 'scripts/build-home.mjs', 'scripts/build-examples.mjs', ...docsSources]) {
+    for (const path of ['site/', 'public/', 'docs-site/', 'docs/images/', 'scripts/build-home.mjs', 'scripts/build-examples.mjs', ...docsSources]) {
       expect(workflow).toContain(`/${path}\n`)
       await cp(source(path), join(root, path), { recursive: true })
     }

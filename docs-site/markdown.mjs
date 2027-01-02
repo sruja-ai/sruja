@@ -140,7 +140,7 @@ function parseList(lines, startIndex, sourceFile, context, images) {
     } else {
       const nested = parseList(lines, i, sourceFile, context, images)
       if (items.length > 0) {
-        items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, `${nested.html}</li>`)
+        items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, () => `${nested.html}</li>`)
       } else {
         items.push(`<li>${nested.html}</li>`)
       }

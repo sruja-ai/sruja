@@ -1,22 +1,23 @@
 import { execFile } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
-import { buildDocs } from '../docs-site/build.mjs'
+import { buildDocs, htmlToPlainText } from '../docs-site/build.mjs'
 import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_PAGES, pageUrlPath } from '../docs-site/manifest.mjs'
 import { renderMarkdown, resolveDocLink, slugifyHeading, stripInlineMarkdown } from '../docs-site/markdown.mjs'
 import { checkDocsBuild } from './check-docs-links.mjs'
 
 const source = (path) => new URL(`../${path}`, import.meta.url)
 
-async function buildTempHome() {
+async function buildTempHome({ mutateRepo } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'sruja-docs-home-'))
   for (const path of [
     'site/',
     'public/',
     'docs-site/',
+    'docs/images/',
     'scripts/build-home.mjs',
     'scripts/build-examples.mjs',
   ]) {
@@ -28,6 +29,7 @@ async function buildTempHome() {
     await mkdir(dirname(dest), { recursive: true })
     await cp(source(page.source), dest)
   }
+  if (mutateRepo) await mutateRepo(root)
   await promisify(execFile)(process.execPath, ['scripts/build-home.mjs'], { cwd: root })
   return root
 }
@@ -144,6 +146,83 @@ it('passes link, fragment, canonical, sitemap, CSP and search index checks on bu
   }
 })
 
+it('preserves literal dollar sequences in inline code, links and nested lists', () => {
+  const md = [
+    "Run ``echo $$ $& $1 $` $'`` and check [cost $& $1](https://example.com/?x=$$&y=$&).",
+    '',
+    '- Outer item',
+    '  - Nested `price $$ $&`',
+  ].join('\n')
+
+  const rendered = renderMarkdown(md, 'docs/guide.md')
+  expect(rendered.html).toContain('<code>echo $$ $&amp; $1 $` $&#39;</code>')
+  expect(rendered.html).toContain('href="https://example.com/?x=$$&amp;y=$&amp;"')
+  expect(rendered.html).toContain('>cost $&amp; $1</a>')
+  expect(rendered.html).toContain('<code>price $$ $&amp;</code>')
+})
+
+it('extracts plain text without regex tag filtering or double entity unescaping', () => {
+  expect(htmlToPlainText('<p>Hello <strong>world</strong></p>')).toBe('Hello world')
+  expect(htmlToPlainText('<p>A</p><script>bad()</script ><p>B</p>')).toBe('A B')
+  expect(htmlToPlainText('<p>A</p><SCRIPT type="text/javascript">bad()</SCRIPT\n><p>B</p>')).toBe('A B')
+  expect(htmlToPlainText('<style>.x{color:red}</style ><span>Keep</span>')).toBe('Keep')
+  expect(htmlToPlainText('<p>&amp;lt;script&amp;gt; &amp;quot;x&amp;quot;</p>')).toBe('&lt;script&gt; &quot;x&quot;')
+  expect(htmlToPlainText('<p>Safe</p><script>unclosed')).toBe('Safe')
+})
+
+it('copies only referenced docs/images assets in sparse builds and fails on missing images', async () => {
+  const workflow = await readFile(source('.github/workflows/ci.yml'), 'utf8')
+  expect(workflow).toContain('/docs/images/\n')
+
+  const defaultRoot = await buildTempHome()
+  try {
+    const entries = await readdir(join(defaultRoot, 'dist-home/docs'))
+    expect(entries).not.toContain('assets')
+  } finally {
+    await rm(defaultRoot, { recursive: true, force: true })
+  }
+
+  const withImageRoot = await buildTempHome({
+    mutateRepo: async (root) => {
+      const guidePath = join(root, 'docs/retry-walkthrough.md')
+      const original = await readFile(guidePath, 'utf8')
+      await writeFile(guidePath, `${original}\n\n![Checkout review](images/checkout-review.svg)\n`)
+    },
+  })
+  try {
+    const dist = join(withImageRoot, 'dist-home')
+    expect(checkDocsBuild(dist)).toEqual([])
+    const assets = await readdir(join(dist, 'docs/assets'))
+    expect(assets).toEqual(['checkout-review.svg'])
+    const html = await readFile(join(dist, 'docs/retry-walkthrough/index.html'), 'utf8')
+    expect(html).toContain('<img src="/docs/assets/checkout-review.svg" alt="Checkout review" loading="lazy" />')
+  } finally {
+    await rm(withImageRoot, { recursive: true, force: true })
+  }
+
+  const missingRoot = await mkdtemp(join(tmpdir(), 'sruja-docs-missing-img-'))
+  try {
+    for (const path of ['site/', 'public/', 'docs-site/', 'docs/images/', 'scripts/build-home.mjs', 'scripts/build-examples.mjs']) {
+      await cp(source(path), join(missingRoot, path), { recursive: true })
+    }
+    for (const page of DOCS_PAGES) {
+      if (page.format !== 'markdown') continue
+      const dest = join(missingRoot, page.source)
+      await mkdir(dirname(dest), { recursive: true })
+      await cp(source(page.source), dest)
+    }
+    const guidePath = join(missingRoot, 'docs/retry-walkthrough.md')
+    await writeFile(guidePath, `${await readFile(guidePath, 'utf8')}\n\n![Missing](images/does-not-exist.svg)\n`)
+    const missingImageError = await promisify(execFile)(process.execPath, ['scripts/build-home.mjs'], {
+      cwd: missingRoot,
+    }).catch((err) => err)
+    expect(missingImageError).toBeInstanceOf(Error)
+    expect(missingImageError.message).toContain('does-not-exist.svg')
+  } finally {
+    await rm(missingRoot, { recursive: true, force: true })
+  }
+})
+
 it('fails CI check on broken internal links, broken fragments, missing images, inline scripts and route collisions', async () => {
   const root = await buildTempHome()
   try {
@@ -160,8 +239,20 @@ it('fails CI check on broken internal links, broken fragments, missing images, i
     await writeFile(target, original + '<img src="/docs/assets/missing.png" alt="missing" />')
     expect(checkDocsBuild(dist).join('\n')).toContain('broken image target "/docs/assets/missing.png"')
 
+    await writeFile(target, original + '<a href="/docs/concepts/&amp;quot;">Bad entity</a>')
+    expect(checkDocsBuild(dist).join('\n')).toContain('broken link target "/docs/concepts/&amp;quot;"')
+
     await writeFile(target, original + '<script>window.x = 1</script>')
     expect(checkDocsBuild(dist).join('\n')).toContain('violates sruja-home CSP')
+
+    await writeFile(target, original + '<script>window.x = 1</script >')
+    expect(checkDocsBuild(dist).join('\n')).toContain('inline executable <script> violates sruja-home CSP')
+
+    await writeFile(target, original + '<SCRIPT>window.x = 1</SCRIPT\n>')
+    expect(checkDocsBuild(dist).join('\n')).toContain('inline executable <script> violates sruja-home CSP')
+
+    await writeFile(target, original + '<script>window.x = 1')
+    expect(checkDocsBuild(dist).join('\n')).toContain('unclosed <script> tag violates sruja-home CSP')
 
     await writeFile(target, original)
     const searchPath = join(dist, 'docs/search-index.json')

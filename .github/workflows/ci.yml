@@ -479,6 +479,7 @@ jobs:
         with:
           sparse-checkout: |
             /docs-site/
+            /docs/images/
             /docs/agent-plugin.md
             /docs/cli.md
             /docs/coding-agents.md
