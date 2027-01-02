@@ -419,7 +419,7 @@ describe('following the sign-in', () => {
   // back — happens in a page, which a server that draws one once has none of. So the wiring is read from the source,
   // as the review's cards are: the sheet subscribes, and every change of who is in is put through `withAuth`.
   it('is followed while the sheet stands open, not only when it opens', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const dialog = Object.values(import.meta.glob<string>('./Share{Dialog,Form}.tsx', { eager: true, query: '?raw', import: 'default' })).join('\n')
 
     expect(dialog).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
   })
@@ -649,7 +649,7 @@ const COPY_LINK = { share: COPY_ID, url: COPY_URL, watching: false, trouble: nul
 
 describe('sharing a copy from Publish', () => {
   it('leaves the team link behind, so the choice asks again and a copy can be made', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const dialog = Object.values(import.meta.glob<string>('./Share{Dialog,Form}.tsx', { eager: true, query: '?raw', import: 'default' })).join('\n')
 
     // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
     expect(dialog).toMatch(/shareCopy: \(\) => \{[\s\S]{0,200}team: undefined, madeTeamHere: undefined/)
@@ -691,7 +691,7 @@ describe('the watch under the link of a copy', () => {
 
   // That happens in a page, which a server that draws one once has none of, so the wiring is read from the source.
   it('asks the service before changing the watch label', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const dialog = Object.values(import.meta.glob<string>('./Share{Dialog,Form}.tsx', { eager: true, query: '?raw', import: 'default' })).join('\n')
 
     expect(dialog).toMatch(/next \? await watchTeam\(copy\.share, token\) : await unwatchTeam\(copy\.share, token\)/)
     expect(dialog).toMatch(/listWatching\(token\)/)
@@ -764,7 +764,7 @@ describe('the channels the owner tells', () => {
     expect(settings).toMatch(/askHooks\(\(say\) => testChannel\(\{ id: row\.id, n, hooks \}, say\)\)/)
     expect(settings).toMatch(/askHooks\(\(say\) => loadTeamHooks\(row\.id, say\)\)/)
     // The Share sheet's own asks are where they were.
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const dialog = Object.values(import.meta.glob<string>('./Share{Dialog,Form}.tsx', { eager: true, query: '?raw', import: 'default' })).join('\n')
     expect(dialog).toMatch(/loadTeamHooks\(home\.share, \(hooks\) => \{/)
     // The newest ask is the one whose answer lands: an answer to an ask another ask has got past
     // says nothing, so a slow load cannot set down a list older than a mutation just applied.
@@ -1094,7 +1094,7 @@ describe('the publish flow', () => {
   // The sheet's own opening is done in a page, which a server that draws one once has none of: that the fields
   // take the record's title and lifetime, and that a publish gone out clears old trouble, is read from the source.
   it('restores the fields from the record on open, and clears old trouble once the publish is out', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const dialog = Object.values(import.meta.glob<string>('./Share{Dialog,Form}.tsx', { eager: true, query: '?raw', import: 'default' })).join('\n')
 
     expect(dialog).toMatch(/restoredTeamState\(own\)/)
     // The lifetime is the service's to say: the record's publish time is not one, and the reopened
@@ -1483,7 +1483,7 @@ describe('the channel flow', () => {
   // independently of, whatever the fetch of the channels hears back. That happens in a page, which a server that
   // draws one once has none of, so the wiring is read from the source, the way the watch's is.
   it('sets the channel block beside the owner\u2019s link, so the field takes typing before the list lands', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const dialog = Object.values(import.meta.glob<string>('./Share{Dialog,Form}.tsx', { eager: true, query: '?raw', import: 'default' })).join('\n')
 
     expect(dialog).toMatch(/team: restored \?\? undefined,[\s\S]*?hooks: restored \? emptyHooks\(\) : undefined/)
     const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))
