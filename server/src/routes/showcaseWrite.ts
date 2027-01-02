@@ -142,8 +142,8 @@ export async function answerShowcaseAction(
         if (outcome.ok) {
           return apiReply(201, allowed, {
             id,
-            url: `${SHOWCASE_SITE_ORIGIN}/${id}`,
-            cardUrl: `${SHOWCASE_SITE_ORIGIN}/${id}/card.png`,
+            url: `${SHOWCASE_SITE_ORIGIN}/d/${id}`,
+            cardUrl: `${SHOWCASE_SITE_ORIGIN}/d/${id}/card.png`,
             title: checked.diagram.title,
             licence: checked.diagram.licence,
             authorName,
@@ -217,7 +217,7 @@ export async function answerShowcaseAction(
           id: found.page.id,
           title: cleanShowcaseText(found.page.title, PUBLIC_LIMITS.title),
           author: cleanAuthorName(found.page.authorName),
-          url: `${SHOWCASE_SITE_ORIGIN}/${found.page.id}`,
+          url: `${SHOWCASE_SITE_ORIGIN}/d/${found.page.id}`,
           licence: found.page.licence,
         },
       })

@@ -72,8 +72,8 @@ export function limitRefusal(reason: 'suspended' | 'daily-limit' | 'live-limit',
 export function pageSummary(page: ShowcasePageRecord): Record<string, unknown> {
   return {
     id: page.id,
-    url: `${SHOWCASE_SITE_ORIGIN}/${page.id}`,
-    cardUrl: `${SHOWCASE_SITE_ORIGIN}/${page.id}/card.png`,
+    url: `${SHOWCASE_SITE_ORIGIN}/d/${page.id}`,
+    cardUrl: `${SHOWCASE_SITE_ORIGIN}/d/${page.id}/card.png`,
     title: cleanShowcaseText(page.title, PUBLIC_LIMITS.title),
     authorName: cleanAuthorName(page.authorName),
     licence: page.licence,

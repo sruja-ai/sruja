@@ -18,7 +18,7 @@ import { answerShowcaseAction } from './showcaseWrite.ts'
 export * from './showcaseCache.ts'
 
 /*
- * Public showcase pages (`GET /<id>`, `GET /<id>/card.png`), publishing and
+ * Public showcase pages (`GET /d/<id>`, `GET /d/<id>/card.png`), publishing and
  * feedback routes, and emergency moderation controls behind the `SHOWCASE`
  * switch. Kept free of Node-only imports because `service.ts` is type-checked
  * with the browser build.
@@ -41,7 +41,7 @@ export const SHOWCASE_RETRY_AFTER_SECONDS = '5'
 const SHOWCASE_API_METHODS = 'GET, POST, DELETE, OPTIONS'
 const SHOWCASE_API_HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}, ${VERSION_HEADER}`
 const NOINDEX: Record<string, string> = { 'X-Robots-Tag': 'noindex' }
-const PUBLIC_PAGE_ROUTE = /^\/([a-z0-9]{16})(\/card\.png)?$/
+const PUBLIC_PAGE_ROUTE = /^\/d\/([a-z0-9]{16})(\/card\.png)?$/
 const MODERATE_PAGE_ROUTE = /^\/showcase\/pages\/([a-z0-9]{16})\/(hide|show)$/
 const MODERATE_ACCOUNT_ROUTE = /^\/showcase\/accounts\/([A-Za-z0-9._:-]{1,128})\/(suspend|restore)$/
 const REPORTS_ROUTE = '/me/moderation/reports'
@@ -174,7 +174,7 @@ export async function answerShowcase(request: Request, env: Env, allowed: Allowe
     const id = publicMatch[1]!
     const wantsCard = publicMatch[2] === '/card.png'
     const headOnly = request.method === 'HEAD'
-    const retryUrl = `${PUBLIC_SITE_ORIGIN}/${id}`
+    const retryUrl = `${PUBLIC_SITE_ORIGIN}/d/${id}`
     if (request.method !== 'GET' && !headOnly) {
       return wantsCard
         ? publicJson(404, { error: 'unknown' })

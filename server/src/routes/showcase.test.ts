@@ -17,7 +17,7 @@ import {
 } from '../showcaseStore.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
-import { SHOWCASE_CSP, createShowcasePageCache, createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './showcase.ts'
+import { SHOWCASE_CSP, createShowcasePageCache, createShowcaseReadBound, isShowcasePath, isShowcasePublicPath, parseShowcaseModerators, parseShowcaseReadLimit } from './showcase.ts'
 
 const NOW = Date.UTC(2027, 0, 2, 12, 0, 0)
 const PAGE_ID = 'abcd1234efgh5678'
@@ -175,7 +175,7 @@ describe('SHOWCASE off by default', () => {
     const { db, call } = makeWorld({ enabled: false })
     await seedPage(db, PAGE_ID)
 
-    const pageRes = await call(`/${PAGE_ID}`)
+    const pageRes = await call(`/d/${PAGE_ID}`)
     expect(pageRes.status).toBe(404)
     expect(pageRes.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
     expectPublicHeaders(pageRes)
@@ -183,13 +183,13 @@ describe('SHOWCASE off by default', () => {
     expect(pageHtml).toContain('Ask the sender for a current link.')
     expect(pageHtml.toLowerCase()).not.toContain('<script')
 
-    const headPage = await call(`/${PAGE_ID}`, { method: 'HEAD' })
+    const headPage = await call(`/d/${PAGE_ID}`, { method: 'HEAD' })
     expect(headPage.status).toBe(404)
     expect(headPage.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
     expectPublicHeaders(headPage)
     expect(await headPage.text()).toBe('')
 
-    const cardRes = await call(`/${PAGE_ID}/card.png`)
+    const cardRes = await call(`/d/${PAGE_ID}/card.png`)
     expect(cardRes.status).toBe(404)
     expectPublicHeaders(cardRes)
     expect(await cardRes.json()).toEqual({ error: 'unknown' })
@@ -221,7 +221,7 @@ describe('public showcase reads', () => {
     })
     await seedPage(db, PAGE_ID, { title: 'Checkout Flow', authorName: 'Ada Lovelace', diagram })
 
-    const pageRes = await call(`/${PAGE_ID}`)
+    const pageRes = await call(`/d/${PAGE_ID}`)
     expect(pageRes.status).toBe(200)
     expect(pageRes.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
     expectPublicHeaders(pageRes)
@@ -261,13 +261,13 @@ describe('public showcase reads', () => {
     expect(html).toContain('.btn-primary:hover')
     expect(html).toContain('background: #3d5ad8;')
     expect(html).not.toContain('opacity: 0.92')
-    expect(html).toContain(`https://sruja.ai/${PAGE_ID}`)
-    expect(html).toContain(`https://sruja.ai/${PAGE_ID}/card.png`)
-    expect(html).toContain(`https://app.sruja.ai/?p=${PAGE_ID}`)
+    expect(html).toContain(`https://sruja.ai/d/${PAGE_ID}`)
+    expect(html).toContain(`https://sruja.ai/d/${PAGE_ID}/card.png`)
+    expect(html).toContain(`https://app.sruja.ai/?d=${PAGE_ID}`)
     expect(html).toContain(`https://app.sruja.ai/report.html?id=${PAGE_ID}`)
     expect(html).toContain('clip-p-' + PAGE_ID + '-n1')
 
-    const cardRes = await call(`/${PAGE_ID}/card.png`)
+    const cardRes = await call(`/d/${PAGE_ID}/card.png`)
     expect(cardRes.status).toBe(200)
     expect(cardRes.headers.get('Content-Type')).toBe('image/png')
     expectPublicHeaders(cardRes)
@@ -289,7 +289,7 @@ describe('public showcase reads', () => {
         svgVersion: SHOWCASE_SVG_VERSION - 1,
       })
 
-    const res = await call(`/${PAGE_ID}`)
+    const res = await call(`/d/${PAGE_ID}`)
     expect(res.status).toBe(200)
     const html = await res.text()
     expect(html).not.toContain('Shared by ')
@@ -325,7 +325,7 @@ describe('public showcase reads', () => {
       edges: [{ id: 'e1', from: 'n1', to: 'n2', label: 'دفع', props: { interaction: 'sends' } }],
     })
     await seedPage(db, PAGE_ID, { title: 'RTL Flow', diagram })
-    const html = await (await call(`/${PAGE_ID}`)).text()
+    const html = await (await call(`/d/${PAGE_ID}`)).text()
     expect(html).toContain('<strong dir="ltr"><bdi>الطلبات</bdi> &rarr; <bdi>المدفوعات</bdi></strong>')
     expect(html).toContain('“<bdi>دفع</bdi>”')
     expect(html).toContain('<bdi dir="ltr">الطلبات sends messages to المدفوعات</bdi>')
@@ -340,7 +340,7 @@ describe('public showcase reads', () => {
       .doc(SHOWCASE_SUBDOCS.current)
       .set({ text: '{not valid json' })
 
-    const fallbackCardPage = await call(`/${PAGE_ID}`)
+    const fallbackCardPage = await call(`/d/${PAGE_ID}`)
     expect(fallbackCardPage.status).toBe(200)
     expectPublicHeaders(fallbackCardPage)
     const fallbackHtml = await fallbackCardPage.text()
@@ -348,7 +348,7 @@ describe('public showcase reads', () => {
     expect(fallbackHtml).toContain('class="block"')
     expect(fallbackHtml).toContain('Open a copy in Sruja')
 
-    const corruptPage = await call(`/${PAGE_ID_2}`)
+    const corruptPage = await call(`/d/${PAGE_ID_2}`)
     expect(corruptPage.status).toBe(200)
     expectPublicHeaders(corruptPage)
     const corruptHtml = await corruptPage.text()
@@ -375,7 +375,7 @@ describe('public showcase reads', () => {
       diagram,
     })
 
-    const response = await call(`/${PAGE_ID}`)
+    const response = await call(`/d/${PAGE_ID}`)
     expect(response.status).toBe(200)
     expectPublicHeaders(response)
     const html = await response.text()
@@ -394,8 +394,8 @@ describe('public showcase reads', () => {
     const { db, call } = makeWorld()
     await seedPage(db, PAGE_ID, { title: 'Spoof Check' })
 
-    const response = await call(`/${PAGE_ID}`, {
-      url: `http://evil.example:9999/${PAGE_ID}`,
+    const response = await call(`/d/${PAGE_ID}`, {
+      url: `http://evil.example:9999/d/${PAGE_ID}`,
       headers: {
         Host: 'evil.example:9999',
         'X-Forwarded-Host': 'attacker.example',
@@ -408,28 +408,28 @@ describe('public showcase reads', () => {
     const html = await response.text()
     expect(html).not.toContain('evil.example')
     expect(html).not.toContain('attacker.example')
-    expect(html).toContain(`content="https://sruja.ai/${PAGE_ID}"`)
-    expect(html).toContain(`content="https://sruja.ai/${PAGE_ID}/card.png"`)
-    expect(html).toContain(`href="https://sruja.ai/${PAGE_ID}"`)
+    expect(html).toContain(`content="https://sruja.ai/d/${PAGE_ID}"`)
+    expect(html).toContain(`content="https://sruja.ai/d/${PAGE_ID}/card.png"`)
+    expect(html).toContain(`href="https://sruja.ai/d/${PAGE_ID}"`)
   })
 
   it('supports HEAD on visible page, card, and 404 responses with identical headers and empty body', async () => {
     const { db, call } = makeWorld()
     await seedPage(db, PAGE_ID)
 
-    const headPage = await call(`/${PAGE_ID}`, { method: 'HEAD' })
+    const headPage = await call(`/d/${PAGE_ID}`, { method: 'HEAD' })
     expect(headPage.status).toBe(200)
     expect(headPage.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
     expectPublicHeaders(headPage)
     expect(await headPage.text()).toBe('')
 
-    const headCard = await call(`/${PAGE_ID}/card.png`, { method: 'HEAD' })
+    const headCard = await call(`/d/${PAGE_ID}/card.png`, { method: 'HEAD' })
     expect(headCard.status).toBe(200)
     expect(headCard.headers.get('Content-Type')).toBe('image/png')
     expectPublicHeaders(headCard)
     expect(await headCard.text()).toBe('')
 
-    const headMissing = await call('/0000000000000000', { method: 'HEAD' })
+    const headMissing = await call('/d/0000000000000000', { method: 'HEAD' })
     expect(headMissing.status).toBe(404)
     expectPublicHeaders(headMissing)
     expect(await headMissing.text()).toBe('')
@@ -469,7 +469,7 @@ describe('public showcase reads', () => {
       )
 
     // Twenty concurrent reads render the page once and serve the cached HTML to the rest.
-    const burst = await Promise.all(Array.from({ length: 20 }, () => call(`/${PAGE_ID}`)))
+    const burst = await Promise.all(Array.from({ length: 20 }, () => call(`/d/${PAGE_ID}`)))
     for (const response of burst) {
       expect(response.status).toBe(200)
       expectPublicHeaders(response)
@@ -483,27 +483,27 @@ describe('public showcase reads', () => {
       .collection(`${SHOWCASE_COLLECTIONS.pages}/${PAGE_ID}/${SHOWCASE_SUBDOCS.payload}`)
       .doc(SHOWCASE_SUBDOCS.current)
       .set({ text: JSON.stringify(updated) })
-    const afterEdit = await call(`/${PAGE_ID}`)
+    const afterEdit = await call(`/d/${PAGE_ID}`)
     expect(afterEdit.status).toBe(200)
     expect(await afterEdit.text()).toContain('Orders API')
     expect(renderSpy).toHaveBeenCalledTimes(2)
 
     // Cache stays bounded and evicts the oldest entry beyond capacity.
-    await call(`/${PAGE_ID_2}`)
+    await call(`/d/${PAGE_ID_2}`)
     expect(cache.size).toBe(2)
-    await call(`/${PAGE_ID_3}`)
+    await call(`/d/${PAGE_ID_3}`)
     expect(cache.size).toBe(2)
 
     // Hiding immediately returns 404 even when the page was cached.
     await seedPage(db, PAGE_ID, { ownerUid: AUTHOR_UID, title: 'Cached Again' })
-    await call(`/${PAGE_ID}`)
+    await call(`/d/${PAGE_ID}`)
     expect((await call(`/showcase/pages/${PAGE_ID}/hide`, 'POST', user(MODERATOR_UID))).status).toBe(200)
-    expect((await call(`/${PAGE_ID}`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID}`)).status).toBe(404)
 
     // Suspending immediately returns 404 for cached pages without waiting for eviction.
-    await call(`/${PAGE_ID_3}`)
+    await call(`/d/${PAGE_ID_3}`)
     expect((await call(`/showcase/accounts/${AUTHOR_UID}/suspend`, 'POST', user(MODERATOR_UID))).status).toBe(200)
-    expect((await call(`/${PAGE_ID_3}`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID_3}`)).status).toBe(404)
   })
 
   it('logs faultText when a store or render error returns 503 and does not cache the failure', async () => {
@@ -522,13 +522,13 @@ describe('public showcase reads', () => {
     }
     const { call } = makeWorld({ store: failingStore })
     try {
-      const res = await call(`/${PAGE_ID}`)
+      const res = await call(`/d/${PAGE_ID}`)
       expect(res.status).toBe(503)
       expect(res.headers.get('Retry-After')).toBe('5')
       expectPublicHeaders(res)
       const errHtml = await res.text()
       expect(errHtml).toContain('>Retry<')
-      expect(errHtml).toContain(`href="https://sruja.ai/${PAGE_ID}"`)
+      expect(errHtml).toContain(`href="https://sruja.ai/d/${PAGE_ID}"`)
       expect(errorSpy).toHaveBeenCalledWith('showcase read failed', '14 backend down')
 
       const modRes = await call(`/showcase/pages/${PAGE_ID}/hide`, { method: 'POST', who: user(MODERATOR_UID) })
@@ -539,6 +539,27 @@ describe('public showcase reads', () => {
     }
   })
 
+  it('does not serve bare /<id> or /<id>/card.png as showcase pages', async () => {
+    const { db, call } = makeWorld()
+    await seedPage(db, PAGE_ID)
+
+    expect(isShowcasePublicPath(`/${PAGE_ID}`)).toBe(false)
+    expect(isShowcasePublicPath(`/${PAGE_ID}/card.png`)).toBe(false)
+    expect(isShowcasePath(`/${PAGE_ID}`)).toBe(false)
+    expect(isShowcasePath(`/${PAGE_ID}/card.png`)).toBe(false)
+    expect(isShowcasePublicPath(`/d/${PAGE_ID}`)).toBe(true)
+    expect(isShowcasePublicPath(`/d/${PAGE_ID}/card.png`)).toBe(true)
+
+    const barePage = await call(`/${PAGE_ID}`)
+    expect(barePage.status).toBe(404)
+    expect(barePage.headers.get('Content-Type')).toContain('application/json')
+    expect(await barePage.json()).toEqual({ error: 'unknown' })
+
+    const bareCard = await call(`/${PAGE_ID}/card.png`)
+    expect(bareCard.status).toBe(404)
+    expect(await bareCard.json()).toEqual({ error: 'unknown' })
+  })
+
   it('returns 404 with all three public headers for missing pages, wrong methods, hidden, withdrawn, and suspended pages', async () => {
     const { db, call } = makeWorld()
     await seedPage(db, PAGE_ID, { state: 'hidden' })
@@ -547,16 +568,16 @@ describe('public showcase reads', () => {
     await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(OTHER_UID).set({ suspended: true, suspendedAt: new Date(NOW).toISOString() })
 
     for (const [method, path] of [
-      ['GET', '/0000000000000000'],
-      ['GET', '/0000000000000000/card.png'],
-      ['POST', `/${PAGE_ID}`],
-      ['DELETE', `/${PAGE_ID}/card.png`],
-      ['GET', `/${PAGE_ID}`],
-      ['GET', `/${PAGE_ID}/card.png`],
-      ['GET', `/${PAGE_ID_2}`],
-      ['GET', `/${PAGE_ID_2}/card.png`],
-      ['GET', `/${PAGE_ID_3}`],
-      ['GET', `/${PAGE_ID_3}/card.png`],
+      ['GET', '/d/0000000000000000'],
+      ['GET', '/d/0000000000000000/card.png'],
+      ['POST', `/d/${PAGE_ID}`],
+      ['DELETE', `/d/${PAGE_ID}/card.png`],
+      ['GET', `/d/${PAGE_ID}`],
+      ['GET', `/d/${PAGE_ID}/card.png`],
+      ['GET', `/d/${PAGE_ID_2}`],
+      ['GET', `/d/${PAGE_ID_2}/card.png`],
+      ['GET', `/d/${PAGE_ID_3}`],
+      ['GET', `/d/${PAGE_ID_3}/card.png`],
     ] as const) {
       const response = await call(path, { method })
       expect(response.status, `${method} ${path}`).toBe(404)
@@ -596,14 +617,14 @@ describe('moderation controls and reports', () => {
     const hideRes = await call(`/showcase/pages/${PAGE_ID}/hide`, { method: 'POST', who: user(MODERATOR_UID) })
     expect(hideRes.status).toBe(200)
     expect(await hideRes.json()).toEqual({ id: PAGE_ID, state: 'hidden' })
-    expect((await call(`/${PAGE_ID}`)).status).toBe(404)
-    expect((await call(`/${PAGE_ID}/card.png`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID}`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID}/card.png`)).status).toBe(404)
 
     const showRes = await call(`/showcase/pages/${PAGE_ID}/show`, { method: 'POST', who: user(MODERATOR_UID) })
     expect(showRes.status).toBe(200)
     expect(await showRes.json()).toEqual({ id: PAGE_ID, state: 'visible' })
-    expect((await call(`/${PAGE_ID}`)).status).toBe(200)
-    expect((await call(`/${PAGE_ID}/card.png`)).status).toBe(200)
+    expect((await call(`/d/${PAGE_ID}`)).status).toBe(200)
+    expect((await call(`/d/${PAGE_ID}/card.png`)).status).toBe(200)
 
     const showWithdrawn = await call(`/showcase/pages/${PAGE_ID_2}/show`, { method: 'POST', who: user(MODERATOR_UID) })
     expect(showWithdrawn.status).toBe(409)
@@ -641,9 +662,9 @@ describe('moderation controls and reports', () => {
       publishedToday: 3,
       termsAcceptedAt: '2027-01-01T00:00:00.000Z',
     })
-    expect((await call(`/${PAGE_ID}`)).status).toBe(404)
-    expect((await call(`/${PAGE_ID}/card.png`)).status).toBe(404)
-    expect((await call(`/${PAGE_ID_OTHER}`)).status).toBe(200)
+    expect((await call(`/d/${PAGE_ID}`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID}/card.png`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID_OTHER}`)).status).toBe(200)
 
     const restoreRes = await call(`/showcase/accounts/${AUTHOR_UID}/restore`, { method: 'POST', who: user(MODERATOR_UID) })
     expect(restoreRes.status).toBe(200)
@@ -653,9 +674,9 @@ describe('moderation controls and reports', () => {
       publishedToday: 3,
       termsAcceptedAt: '2027-01-01T00:00:00.000Z',
     })
-    expect((await call(`/${PAGE_ID}`)).status).toBe(200)
-    expect((await call(`/${PAGE_ID_2}`)).status).toBe(404)
-    expect((await call(`/${PAGE_ID_3}`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID}`)).status).toBe(200)
+    expect((await call(`/d/${PAGE_ID_2}`)).status).toBe(404)
+    expect((await call(`/d/${PAGE_ID_3}`)).status).toBe(404)
 
     const logRows = (await db.collection(SHOWCASE_COLLECTIONS.moderationLog).get()).docs.map((doc) => doc.data())
     expect(logRows.map((row) => row.action).sort()).toEqual(['restore', 'suspend'])
@@ -752,17 +773,17 @@ describe('public read bound isolation', () => {
     const { call } = makeWorld({ maxReads: 1, store: heldStore })
 
     try {
-      const inFlight = call(`/${PAGE_ID}`)
+      const inFlight = call(`/d/${PAGE_ID}`)
       // Wait a tick so the first read has acquired the slot.
       await Promise.resolve()
 
-      const overPage = await call(`/${PAGE_ID}`)
+      const overPage = await call(`/d/${PAGE_ID}`)
       expect(overPage.status).toBe(503)
       expect(overPage.headers.get('Retry-After')).toBe('5')
       expectPublicHeaders(overPage)
       expect(await overPage.text()).toContain('>Retry<')
 
-      const overCard = await call(`/${PAGE_ID}/card.png`)
+      const overCard = await call(`/d/${PAGE_ID}/card.png`)
       expect(overCard.status).toBe(503)
       expect(overCard.headers.get('Retry-After')).toBe('5')
       expectPublicHeaders(overCard)
@@ -799,7 +820,7 @@ describe('public read bound isolation', () => {
       expect(warnSpy).toHaveBeenCalled()
       releaseReads()
       expect((await inFlight).status).toBe(200)
-      expect((await call(`/${PAGE_ID}`)).status).toBe(200)
+      expect((await call(`/d/${PAGE_ID}`)).status).toBe(200)
     } finally {
       releaseReads()
       warnSpy.mockRestore()

@@ -471,7 +471,7 @@ else, and the lifecycle rule takes each one away after its year.
 
 ## Public showcase pages (`SHOWCASE`)
 
-Public pages (`GET /<id>`, `GET /<id>/card.png`), publish/withdraw/copy/opened/report/author-list endpoints, and emergency moderation controls stay off until `SHOWCASE=true`. Do not enable the flag until the `firebase.json` hosting rewrite (#1500), the composite index below, and an independent access and deletion review are complete.
+Public pages (`GET /d/<id>`, `GET /d/<id>/card.png`), publish/withdraw/copy/opened/report/author-list endpoints, and emergency moderation controls stay off until `SHOWCASE=true`. Do not enable the flag until the `firebase.json` hosting rewrite (#1500), the composite index below, and an independent access and deletion review are complete.
 
 1. Keep `server/firestore.rules` deny-all (`allow read, write: if false;`). The service alone reads and writes `showcasePages`, `showcaseAccounts`, `showcaseReports`, and `showcaseModerationLog`.
 2. Ensure the composite index on `showcaseReports` (`status ASC`, `createdAt DESC`, collection scope) is `READY` before enabling `SHOWCASE`. `server/infra/setup.sh` creates it automatically; without it, `GET /me/moderation/reports` returns 503.

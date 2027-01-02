@@ -182,7 +182,7 @@ describe('SHOWCASE off and OPTIONS headers', () => {
       ['POST', `/showcase/pages/${id}/report`],
       ['GET', '/me/showcase'],
       ['OPTIONS', '/showcase/pages'],
-      ['OPTIONS', `/${id}`],
+      ['OPTIONS', `/d/${id}`],
     ]
     for (const [method, path] of cases) {
       const res = await call(path, { method, who: googleUser(AUTHOR_UID), body: method === 'POST' ? {} : undefined })
@@ -194,7 +194,7 @@ describe('SHOWCASE off and OPTIONS headers', () => {
 
   it('answers OPTIONS with security/no-store headers on public paths and CORS headers on API paths', async () => {
     const { call } = makeWorld()
-    const pub = await call('/abcd1234efgh5678', { method: 'OPTIONS', headers: { Origin: APP_ORIGIN } })
+    const pub = await call('/d/abcd1234efgh5678', { method: 'OPTIONS', headers: { Origin: APP_ORIGIN } })
     expect(pub.status).toBe(204)
     expect(pub.headers.get('Cache-Control')).toBe('no-store')
     expect(pub.headers.get('X-Robots-Tag')).toBe('noindex')
@@ -252,7 +252,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     expect(omitted.status).toBe(201)
     const omittedJson = (await omitted.json()) as { id: string; authorName: string }
     expect(omittedJson.authorName).toBe('')
-    const omittedHtml = await (await call(`/${omittedJson.id}`)).text()
+    const omittedHtml = await (await call(`/d/${omittedJson.id}`)).text()
     expect(omittedHtml).not.toContain('Should Not Leak')
     expect(omittedHtml).not.toContain('secret@example.org')
     expect(omittedHtml).not.toContain('Shared by ')
@@ -324,8 +324,8 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     expect(googleOk.headers.get('X-Robots-Tag')).toBe('noindex')
     const created = (await googleOk.json()) as { id: string; url: string; cardUrl: string; authorName: string }
     expect(created.id).toMatch(/^[a-z0-9]{16}$/)
-    expect(created.url).toBe(`https://sruja.ai/${created.id}`)
-    expect(created.cardUrl).toBe(`https://sruja.ai/${created.id}/card.png`)
+    expect(created.url).toBe(`https://sruja.ai/d/${created.id}`)
+    expect(created.cardUrl).toBe(`https://sruja.ai/d/${created.id}/card.png`)
     expect(created.authorName).toBe('Ada Lovelace')
   })
 
@@ -381,7 +381,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     const { id } = (await pub.json()) as { id: string }
 
     // Warm the cache and verify full read, copy, and opened.
-    expect((await call(`/${id}`)).status).toBe(200)
+    expect((await call(`/d/${id}`)).status).toBe(200)
     expect(cache.size).toBe(1)
 
     const copyRes = await call(`/showcase/pages/${id}/copy`)
@@ -393,7 +393,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
       id,
       title: 'Withdraw Me',
       author: 'Ada Lovelace',
-      url: `https://sruja.ai/${id}`,
+      url: `https://sruja.ai/d/${id}`,
       licence: 'CC-BY-4.0',
     })
     expect((await call(`/showcase/pages/${id}/copy`, { method: 'HEAD' })).status).toBe(200)
@@ -421,7 +421,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     // Read racing with withdraw gets either full page (with Orders API) or 404, never an empty diagram.
     const payloadPath = `${SHOWCASE_COLLECTIONS.pages}/${id}/${SHOWCASE_SUBDOCS.payload}/${SHOWCASE_SUBDOCS.current}`
     const readGate = db.holdReadsOf(payloadPath)
-    const racingRead = call(`/${id}`)
+    const racingRead = call(`/d/${id}`)
     await Promise.resolve()
     await Promise.resolve()
     const withdrawRes = await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(AUTHOR_UID) })
@@ -433,8 +433,8 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     if (raced.status === 200) expect(await raced.text()).toContain('Orders API')
 
     // After withdraw: page, card, copy, and opened all return 404; sub-docs are gone; title/authorName scrubbed.
-    expect((await call(`/${id}`)).status).toBe(404)
-    expect((await call(`/${id}/card.png`)).status).toBe(404)
+    expect((await call(`/d/${id}`)).status).toBe(404)
+    expect((await call(`/d/${id}/card.png`)).status).toBe(404)
     expect((await call(`/showcase/pages/${id}/copy`)).status).toBe(404)
     expect((await call(`/showcase/pages/${id}/opened`, { method: 'POST' })).status).toBe(404)
     expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(404)
@@ -461,7 +461,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     expect(body.pages.map((p) => p.title)).toEqual(['Second', 'First'])
     expect(body.pages.map((p) => p.authorName)).toEqual(['Ada Alias', 'Ada'])
     expect(body.pages[0]?.payload).toBeUndefined()
-    expect(body.pages[0]?.url).toMatch(/^https:\/\/sruja\.ai\/[a-z0-9]{16}$/)
+    expect(body.pages[0]?.url).toMatch(/^https:\/\/sruja\.ai\/d\/[a-z0-9]{16}$/)
   })
 })
 
@@ -490,11 +490,11 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     expect(body.authorName).toBe('Ada Lovelace')
     expect(body.stockCard).toBe(true)
     expect(body.card).toBe('bare')
-    const cardRes = await call(`/${body.id}/card.png`)
+    const cardRes = await call(`/d/${body.id}/card.png`)
     expect(new Uint8Array(await cardRes.arrayBuffer())).toEqual(BARE_PNG)
 
     // Even when card.png fell back to bare/stock, the public HTML page still shows the full inline diagram.
-    const pageHtml = await (await call(`/${body.id}`)).text()
+    const pageHtml = await (await call(`/d/${body.id}`)).text()
     expect(pageHtml).toContain('class="block"')
     expect(pageHtml).toContain('Orders API')
 
@@ -514,7 +514,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${legacyId}/${SHOWCASE_SUBDOCS.payload}`).doc(SHOWCASE_SUBDOCS.current).set({
       text: JSON.stringify(copyOf({ title: 'Fallback' })),
     })
-    const legacyRes = await call(`/${legacyId}`)
+    const legacyRes = await call(`/d/${legacyId}`)
     expect(legacyRes.status).toBe(200)
     expect(await legacyRes.text()).toContain('LegacyTitle')
   })
@@ -626,7 +626,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
       const { id } = (await pub.json()) as { id: string }
 
       const payloadDoc = await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id}/${SHOWCASE_SUBDOCS.payload}`).doc(SHOWCASE_SUBDOCS.current).get()
-      const html = await (await call(`/${id}`)).text()
+      const html = await (await call(`/d/${id}`)).text()
       const copyJson = await (await call(`/showcase/pages/${id}/copy`)).text()
       const all = JSON.stringify(payloadDoc.data?.()) + html + copyJson + logs.join('\n')
       for (const marker of Object.values(markers)) expect(all).not.toContain(marker)
@@ -652,7 +652,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
       expect(res.status).toBe(201)
       ids.push(((await res.json()) as { id: string }).id)
     }
-    for (const id of ids) expect((await call(`/${id}`)).status).toBe(200)
+    for (const id of ids) expect((await call(`/d/${id}`)).status).toBe(200)
     expect(cache.size).toBe(24)
     expect(cache.bytes).toBeLessThan(2 * 1024 * 1024)
   })
