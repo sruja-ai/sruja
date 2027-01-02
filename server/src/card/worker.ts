@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
 import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { previewPicture } from '../slackDrawing.ts'
+import { previewPicture, previewScene } from '../slackDrawing.ts'
 import { CARD_FONT, fontFile } from './fonts.ts'
 import { cardPacks } from './packs.ts'
 import { publicDiagramSvg, stockCardSvg } from './svg.ts'
@@ -16,8 +16,8 @@ import { cleanAuthorName } from '../showcaseText.ts'
  * format's own reader names, so nothing from a file reaches a log through it.
  */
 
-/** An opt-in Slack preview: the stored diagram of a pinned version, drawn as its entry picture. */
-export type SlackPreviewRequest = { kind: 'slack-preview'; diagramJson: string }
+/** An opt-in Slack preview: the stored diagram of a pinned version, drawn as its entry picture. With `animated`, one GIF of its entry picture in motion. */
+export type SlackPreviewRequest = { kind: 'slack-preview'; diagramJson: string; animated?: boolean }
 /** A card: the stock picture, or a public copy framed with its author. */
 export type CardDrawing = { stock: boolean; diagram?: unknown; author?: string }
 export type CardRequest = CardDrawing | SlackPreviewRequest
@@ -35,7 +35,10 @@ const REQUEST_MOST_BYTES = 2 * SHARE_MAX_BYTES + 1024
 
 export function answerCard(request: unknown): CardAnswer {
   if (typeof request !== 'object' || request === null) return { ok: false, reason: 'the request is not readable' }
-  if (isSlackPreview(request as CardRequest)) return previewAnswer((request as SlackPreviewRequest).diagramJson)
+  if (isSlackPreview(request as CardRequest)) {
+    const preview = request as SlackPreviewRequest
+    return previewAnswer(preview.diagramJson, preview.animated === true)
+  }
   if (typeof (request as CardDrawing).stock !== 'boolean') return { ok: false, reason: 'the request is not readable' }
   const { stock, diagram, author } = request as CardDrawing
   const name = cleanAuthorName(author)
@@ -47,13 +50,30 @@ export function answerCard(request: unknown): CardAnswer {
   }
 }
 
-function previewAnswer(diagramJson: unknown): CardAnswer {
+function previewAnswer(diagramJson: unknown, animated: boolean): CardAnswer {
   if (typeof diagramJson !== 'string') return { ok: false, reason: 'the request is not readable' }
   try {
-    const picture = previewPicture(diagramJson)
-    if (!picture) return { ok: false, reason: 'the picture could not be drawn' }
     // The picture the service drew before the worker did: the light theme, DejaVu Sans, and no more than Slack's block.
     const previewFont = createRequire(import.meta.url).resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')
+    if (animated) {
+      // The GIF the service drew before the worker did: twenty-four frames at 640 pixels wide, one palette.
+      const scene = previewScene(diagramJson)
+      if (!scene) return { ok: false, reason: 'the picture could not be drawn' }
+      const code: import('../gifenc.ts').GifEncoderLibrary = createRequire(import.meta.url)('gifenc')
+      const encoder = code.GIFEncoder()
+      let palette: number[][] | undefined
+      for (let frame = 0; frame < 24; frame++) {
+        const phase = frame / 24
+        const svg = scene.frame(0.36 + 0.14 * Math.sin(phase * Math.PI * 2), phase)
+        const { pixels, width, height } = new Resvg(svg, { fitTo: { mode: 'width', value: 640 }, font: { loadSystemFonts: false, fontFiles: [previewFont] } }).render()
+        palette ??= code.quantize(pixels, 128)
+        encoder.writeFrame(code.applyPalette(pixels, palette), width, height, { palette: frame === 0 ? palette : undefined, delay: 100, repeat: 1 })
+      }
+      encoder.finish()
+      return { ok: true, png: Buffer.from(encoder.bytes()).toString('base64'), peakRssBytes: peakResidentBytes() }
+    }
+    const picture = previewPicture(diagramJson)
+    if (!picture) return { ok: false, reason: 'the picture could not be drawn' }
     const zoom = Math.min(3, 1440 / picture.width, 1080 / picture.height)
     const png = new Resvg(picture.svg, { fitTo: { mode: 'zoom', value: zoom }, font: { loadSystemFonts: false, fontFiles: [previewFont] } }).render().asPng()
     return { ok: true, png: png.toString('base64'), peakRssBytes: peakResidentBytes() }
@@ -97,7 +117,7 @@ async function main(): Promise<void> {
   }
   let answer: CardAnswer
   try {
-    answer = answerCard(JSON.parse(Buffer.concat(chunks).toString('utf8').split('\n')[0] ?? 'null'))
+    answer = await answerCard(JSON.parse(Buffer.concat(chunks).toString('utf8').split('\n')[0] ?? 'null'))
   } catch {
     answer = { ok: false, reason: 'the request is not readable' }
   }

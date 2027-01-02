@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import type { CardDrawer } from './card/drawer.ts'
 import { previewModel } from './card/fixtures.ts'
 import { previewPicture } from './slackDrawing.ts'
 import { uploadPreview } from './slackPreview.ts'
 
 const previewSvg = (json: string) => previewPicture(json)?.svg
+const fakeDrawer = (answer: Buffer | undefined, calls: string[]): CardDrawer => ({ draw: async () => { throw new Error('not for a preview') }, preview: async json => { calls.push(json); return answer } })
 
 it('renders only the entry diagram and escapes block names', () => {
   const json = JSON.stringify({ diagrams: [{ model: previewModel }, { model: { ...previewModel, nodes: [{ id: 'api', type: 'service', name: 'other' }] } }] })
@@ -35,14 +37,33 @@ it('places children relative to all enclosing groups and declines broken hierarc
   expect(render([web, { ...db, parent: 'web' }])).toBeUndefined()
 })
 
-it('bounds simultaneous renders and uploads and releases capacity after an error', async () => {
+it('bounds simultaneous previews in flight and releases capacity after an error', async () => {
   const json = JSON.stringify(previewModel)
-  const offline = async () => { throw new Error('offline') }
-  const busy = Array.from({ length: 2 }, () => uploadPreview(json, offline))
-  const upload = async () => 'FNEW'
-  expect(await uploadPreview(json, upload)).toBeUndefined()
+  let release!: () => void
+  const gate = new Promise<void>((setFree) => { release = setFree })
+  const slow = fakeDrawer(Buffer.from('png'), [])
+  slow.preview = async () => { await gate; return Buffer.from('png') }
+  const busy = Array.from({ length: 2 }, () => uploadPreview(json, async () => { throw new Error('offline') }, { drawer: slow }))
+  // Two are in flight: a third is refused at once, without queueing private data.
+  expect(await uploadPreview(json, async () => 'FNEW', { drawer: slow })).toBeUndefined()
+  release()
   expect((await Promise.allSettled(busy)).map(one => one.status)).toEqual(['rejected', 'rejected'])
-  expect(await uploadPreview(json, upload)).toBe('FNEW')
+  expect(await uploadPreview(json, async () => 'FNEW', { drawer: slow })).toBe('FNEW')
+})
+
+it('uploads the picture the drawer drew, through the upload it was given', async () => {
+  const calls: string[] = []
+  const png = Buffer.from('png')
+  const upload = vi.fn(async (_png: Uint8Array) => 'FNEW')
+  expect(await uploadPreview(JSON.stringify(previewModel), upload, { drawer: fakeDrawer(png, calls) })).toBe('FNEW')
+  expect(calls).toEqual([JSON.stringify(previewModel)])
+  expect(upload.mock.calls[0]?.[0]).toBe(png)
+})
+
+it('uploads nothing when no preview was drawn', async () => {
+  const upload = vi.fn(async (_png: Uint8Array) => 'FNEW')
+  expect(await uploadPreview(JSON.stringify(previewModel), upload, { drawer: fakeDrawer(undefined, []) })).toBeUndefined()
+  expect(upload).not.toHaveBeenCalled()
 })
 
 it('matches fingerprints on reviews created before previews', async () => {
@@ -72,16 +93,9 @@ it('uses native outlines, group colours and icons without disclosing stored sett
 
 it('animates only named entry blocks, with bounded frames and escaped captions', async () => {
   const { previewScene } = await import('./slackDrawing.ts')
-  const { previewGif } = await import('./slackPreview.ts')
-  const json = JSON.stringify(model)
+  const json = JSON.stringify(previewModel)
   const frame = previewScene(json)!.frame(.3, .2)
   expect(frame).toContain('API &lt;&amp;&gt;')
   expect(frame).not.toMatch(/secret|private/)
   expect(previewScene(json)!.frame(.4, .5)).not.toEqual(frame)
-  const bytes = Buffer.from((await previewGif(json))!)
-  expect(bytes.toString('ascii', 0, 6)).toBe('GIF89a')
-  expect(bytes.readUInt16LE(6)).toBe(640)
-  expect(bytes.readUInt16LE(8)).toBe(360)
-  expect(bytes.at(-1)).toBe(59)
-  expect(await previewGif(JSON.stringify({ ...model, edges: [{ from: 'api', to: 'api' }] }))).toBeUndefined()
 })

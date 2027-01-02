@@ -167,7 +167,7 @@ function runChild(request: CardRequest, options: Resolved, signal?: AbortSignal)
  */
 export type CardDrawer = {
   draw(request: CardDrawing, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard>
-  preview(diagramJson: string, callOptions?: { signal?: AbortSignal }): Promise<Buffer | undefined>
+  preview(diagramJson: string, callOptions?: { signal?: AbortSignal; animated?: boolean }): Promise<Buffer | undefined>
 }
 
 // Bun accepts --max-old-space-size but does not enforce the V8 limit. Resolve Node
@@ -257,7 +257,7 @@ export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
       if (!(await acquireSlot(signal))) return undefined
       try {
         // Not held to a card's picture size cap: a preview keeps the size it had before the worker drew it.
-        const drawn = await runChild({ kind: 'slack-preview', diagramJson }, resolved, signal)
+        const drawn = await runChild({ kind: 'slack-preview', diagramJson, animated: callOptions?.animated === true }, resolved, signal)
         return drawn.ok && drawn.png.byteLength > 0 ? drawn.png : undefined
       } finally {
         releaseSlot()

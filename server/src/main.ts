@@ -30,6 +30,7 @@ import { signInNotice } from './signInNotice.ts'
 import { createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './routes/showcase.ts'
 import { renderShowcaseErrorPage, renderShowcaseInlineSvg, renderShowcasePage } from './showcasePage.ts'
 import { createShowcaseStore } from './showcaseStore.ts'
+import { theDrawer } from './card/lazy.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -153,20 +154,17 @@ const env: Omit<Env, 'clientAddress'> = {
   TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
   SHOWCASE: process.env.SHOWCASE === 'true'
     ? (() => {
-        // Lazily load the card drawer on first publish so startup never touches card/drawer.ts or card/stock.ts.
-        let drawerPromise: Promise<import('./card/drawer.ts').CardDrawer> | undefined
+        // The instance's one drawer loads on first publish, so startup never touches card/drawer.ts or card/stock.ts.
         let bareFn: (() => Uint8Array<ArrayBuffer>) | undefined
         const copyBytes = (buf: Buffer): Uint8Array<ArrayBuffer> => {
           const copy = new Uint8Array(new ArrayBuffer(buf.byteLength))
           copy.set(buf)
           return copy
         }
-        const getDrawer = () => {
-          drawerPromise ??= Promise.all([import('./card/drawer.ts'), import('./card/stock.ts')]).then(([drawerMod, stockMod]) => {
-            bareFn = () => copyBytes(stockMod.bareCardPng())
-            return drawerMod.cardDrawer()
-          })
-          return drawerPromise
+        const getDrawer = async () => {
+          const [drawer, stockMod] = await Promise.all([theDrawer(), import('./card/stock.ts')])
+          bareFn = () => copyBytes(stockMod.bareCardPng())
+          return drawer
         }
         return {
           enabled: true,
