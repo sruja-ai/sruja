@@ -7,6 +7,7 @@
   list-style: none;
 }
 .waiting-discussions__row {
+  position: relative;
   display: grid;
   gap: var(--space-4);
   width: 100%;
@@ -27,4 +28,33 @@
 .waiting-discussions__place {
   color: var(--ink-500);
   font-size: var(--text-s);
+}
+
+/* The words of the message that triggered the notice, kept to a few lines so a long question stays one row. */
+.waiting-discussions__preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* How the inbox marks a row: unseen news, and a question that still waits for an answer. */
+.notice-row__unread {
+  position: absolute;
+  top: var(--space-12);
+  right: var(--space-12);
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.notice-row__tag {
+  justify-self: start;
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }

@@ -10,7 +10,7 @@ import './version-review.css'
 
 /** The versions that wait for this person's decision, in the Library. It is left out for someone who is not signed in, or has no Workspace. */
 export function WaitingReviews() {
-  const { status, heard, refusal, refresh } = useWaitingReviews()
+  const { status, heard, refusal, at, refresh } = useWaitingReviews()
   const [openingKey, setOpeningKey] = useState<string | null>(null)
   if (status === 'signed-out' || refusal === 'team') return null
   const keyOf = (one: WaitingReview) => `${one.id} ${one.version}`
@@ -27,7 +27,7 @@ export function WaitingReviews() {
             <li key={keyOf(one)} className="share__row version-review__waiting">
               <span>
                 <strong>{one.title || one.id}</strong>, version {one.version}
-                <span className="discussion__place"> Asked by {one.askedBy}, <CommentTime at={one.askedAt} />{one.latestVersion > one.version ? `. Version ${one.latestVersion} is newer` : ''}</span>
+                <span className="discussion__place"> Asked by {one.askedBy}, {!at ? <CommentTime at={one.askedAt} /> : <CommentTime at={one.askedAt} relative now={at} />}{one.latestVersion > one.version ? `. Version ${one.latestVersion} is newer` : ''}</span>
               </span>
               <button
                 type="button" className="button" aria-disabled={openingKey !== null}

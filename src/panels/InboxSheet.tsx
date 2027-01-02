@@ -6,6 +6,7 @@ import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
 import { Dialog } from './Dialog.tsx'
 import { refreshNotices } from './followNotices.ts'
+import { NoticeRow } from './NoticeRow.tsx'
 import { SignInButtons } from './SignInButtons.tsx'
 import { useInboxReviews } from './useLinkReview.ts'
 import { openInboxReview } from './versionReviewOpen.ts'
@@ -26,6 +27,7 @@ export function InboxSheet() {
   const notices = useNotices((state) => state.notices)
   const read = useNotices((state) => state.read)
   const refusal = useNotices((state) => state.refusal)
+  const shownAt = useNotices((state) => state.shownAt)
   const reviews = useInboxReviews()
   const entries = collaborationInbox(reviews.heard?.waiting ?? [], notices, read)
   const reviewsMissing = reviews.refusal !== null && reviews.refusal !== 'team'
@@ -34,7 +36,7 @@ export function InboxSheet() {
     <Dialog title="Inbox" onClose={() => useUi.getState().setInbox(false)}>
       {entries.length > 0 && (
         <ul className="inbox__list">
-          {entries.map((entry) => <li key={entry.key}><InboxRow entry={entry} opening={openingKey !== null} onOpen={openEntry} setOpening={setOpeningKey} /></li>)}
+          {entries.map((entry) => <li key={entry.key}><InboxRow entry={entry} now={shownAt} reviewAt={reviews.at} opening={openingKey !== null} onOpen={openEntry} setOpening={setOpeningKey} /></li>)}
         </ul>
       )}
       {entries.length === 0 && reviews.status === 'loading' && <p className="inbox__state" role="status">Looking…</p>}
@@ -65,7 +67,7 @@ function openEntry(entry: InboxEntry, setOpening: (key: string | null) => void):
   void openInboxReview(entry.review).finally(() => setOpening(null))
 }
 
-function InboxRow({ entry, opening, onOpen, setOpening }: { entry: InboxEntry; opening: boolean; onOpen: (entry: InboxEntry, setOpening: (key: string | null) => void) => void; setOpening: (key: string | null) => void }) {
+function InboxRow({ entry, now, reviewAt, opening, onOpen, setOpening }: { entry: InboxEntry; now: number; reviewAt?: number; opening: boolean; onOpen: (entry: InboxEntry, setOpening: (key: string | null) => void) => void; setOpening: (key: string | null) => void }) {
   if (entry.kind === 'review') {
     const one = entry.review
     return (
@@ -80,26 +82,21 @@ function InboxRow({ entry, opening, onOpen, setOpening }: { entry: InboxEntry; o
       >
         <span className="inbox__kind">Review</span>
         <span className="inbox__what"><strong>{one.title || one.id}</strong>, version {one.version}</span>
-        <span className="inbox__place">Asked by {one.askedBy} · <CommentTime at={one.askedAt} /></span>
+        <span className="inbox__place">Asked by {one.askedBy} · {!reviewAt ? <CommentTime at={one.askedAt} /> : <CommentTime at={one.askedAt} relative now={reviewAt} />}</span>
         {one.note !== '' && <span className="inbox__note">{one.note}</span>}
       </button>
     )
   }
   const one = entry.notice
   return (
-    <button
-      type="button"
-      className="inbox__row"
-      onClick={() => {
+    <NoticeRow
+      notice={one}
+      now={now}
+      marks={{ unread: entry.unread, actionable: entry.actionable }}
+      onOpen={(one) => {
         useUi.getState().setInbox(false)
         useUi.getState().setDiscussion(true, { share: one.link, title: one.title, thread: one.thread })
       }}
-    >
-      {entry.unread && <span className="inbox__unread" role="img" aria-label="Unread" />}
-      <span className="inbox__kind">{one.kind === 'reply' ? 'Reply' : 'Question'}</span>
-      <span className="inbox__what"><strong>{one.title}</strong> · {one.words}</span>
-      <span className="inbox__place">{one.by} {one.kind === 'reply' ? 'replied' : 'asked a question'} · <CommentTime at={one.at} /></span>
-      {entry.actionable && <span className="inbox__tag">Waiting for your answer</span>}
-    </button>
+    />
   )
 }

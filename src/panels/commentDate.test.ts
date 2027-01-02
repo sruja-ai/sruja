@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commentDate } from './commentDate.ts'
+import { commentDate, relativeCommentDate } from './commentDate.ts'
 
 describe('commentDate', () => {
   it('returns the day and time in the language of the reader', () => {
@@ -29,4 +29,32 @@ describe('commentDate', () => {
       expect(commentDate(at)).toBeNull()
     },
   )
+})
+
+describe('relativeCommentDate', () => {
+  const NOW = Date.parse('2026-12-20T12:00:00.000Z')
+  const MINUTE = 60_000
+  const ago = (ms: number) => new Date(NOW - ms).toISOString()
+
+  it.each([
+    [0, 'just now'],
+    [59_000, 'just now'],
+    [MINUTE, '1m ago'],
+    [59 * MINUTE, '59m ago'],
+    [60 * MINUTE, '1h ago'],
+    [23 * 60 * MINUTE, '23h ago'],
+    [24 * 60 * MINUTE, '1d ago'],
+    [6 * 24 * 60 * MINUTE, '6d ago'],
+  ])('says "%s" for a message written %j ms before', (ms, expected) => {
+    expect(relativeCommentDate(ago(ms), NOW)).toBe(expected)
+  })
+
+  it('says the date and time once a week has gone by', () => {
+    const at = '2026-12-13T10:15:00.000Z'
+    expect(relativeCommentDate(at, NOW)).toBe(commentDate(at))
+  })
+
+  it.each(['', 'last Tuesday', '2026-02-30T12:00:00Z'])('returns null for "%s", which is no timestamp', (at) => {
+    expect(relativeCommentDate(at, NOW)).toBeNull()
+  })
 })

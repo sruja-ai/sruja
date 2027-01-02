@@ -9,6 +9,8 @@ type NoticesState = {
   notices: readonly Notice[]
   /** How many messages of each thread were marked as read, so a list asked for before that does not bring them back. */
   read: ReadonlyMap<string, number>
+  /** The moment this list was heard, so the ages in it are said by one clock. 0 while nothing was heard. */
+  shownAt: number
   /** Why the last ask was refused, when the answer said the notices are gone and not that the service could not be reached. */
   refusal: Refusal | null
   show: (notices: readonly Notice[], refusal?: Refusal | null) => void
@@ -22,13 +24,14 @@ const unread = (notices: readonly Notice[], read: ReadonlyMap<string, number>) =
 export const useNotices = create<NoticesState>((set) => ({
   notices: [],
   read: new Map(),
+  shownAt: 0,
   refusal: null,
-  show: (notices, refusal = null) => set((state) => ({ notices: unread(notices, state.read), refusal })),
+  show: (notices, refusal = null) => set((state) => ({ notices: unread(notices, state.read), refusal, shownAt: Date.now() })),
   markRead: (threads) =>
     set((state) => {
       const read = new Map(state.read)
       for (const { id, messages } of threads) read.set(id, Math.max(messages, read.get(id) ?? 0))
       return { read, notices: unread(state.notices, read) }
     }),
-  clear: () => set({ notices: [], read: new Map(), refusal: null }),
+  clear: () => set({ notices: [], read: new Map(), shownAt: 0, refusal: null }),
 }))

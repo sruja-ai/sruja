@@ -15,6 +15,7 @@ vi.mock('./versionReviewOpen.ts', () => ({ openWaitingReview }))
 import { WaitingReviews } from './WaitingReviews.tsx'
 
 const panel = panelTest(() => renderToStaticMarkup(<WaitingReviews />), { nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).split(/<[^>]+>/).join('').trim() })
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const waiting = (version: number, more: Partial<WaitingReview> = {}): WaitingReview => ({
   id: 'abcdefghijklmnop', title: 'Orders', version, latestVersion: version, askedBy: 'ana@acme.example', askedAt: '2026-12-20T10:00:00.000Z', note: '', ...more,
 })
@@ -30,9 +31,13 @@ beforeEach(() => {
 })
 
 it('lists what waits, says when a newer version is out, and opens one at a time', () => {
-  const html = show({ status: 'ready', refusal: null, heard: { waiting: [waiting(1, { latestVersion: 3, note: 'Before Friday' }), waiting(2)], more: false } })
+  const html = show({ status: 'ready', refusal: null, at: Date.parse('2026-12-20T10:05:00.000Z'), heard: { waiting: [waiting(1, { latestVersion: 3, note: 'Before Friday' }), waiting(2)], more: false } })
   expect(html).toContain('Version 3 is newer')
   expect(html).toContain('Before Friday')
+  expect(words(html)).toContain('5m ago')
+  const raw = panel.draw()
+  const exact = new Date('2026-12-20T10:00:00.000Z').toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  expect(raw).toContain(`aria-label="${exact}"`)
   expect(panel.click('Review version 1 of Orders')).toContain('Opening version 1…')
   panel.click('Review version 2 of Orders')
   expect(openWaitingReview).toHaveBeenCalledOnce()

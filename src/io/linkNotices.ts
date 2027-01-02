@@ -3,7 +3,8 @@ export type NoticeKind = 'question' | 'reply'
 
 /**
  * One discussion that waits for the person. `by` and `at` are of the message they were told of last, and `messages` is
- * how many the thread held with it: 3 is the third message, the question itself being the first.
+ * how many the thread held with it: 3 is the third message, the question itself being the first. `preview` is that
+ * message's words, as one short plain line; an older service answers without it.
  */
 export type Notice = {
   link: string
@@ -11,6 +12,7 @@ export type Notice = {
   thread: string
   kind: NoticeKind
   words: string
+  preview?: string
   by: string
   at: string
   messages: number
@@ -24,3 +26,6 @@ export type NoticesRead = { threads: { id: string; messages: number }[] }
 
 /** The most threads that wait for one person, and the most one request marks as read. */
 export const NOTICE_LIMIT = 50
+
+/** The most code points a notice's preview holds, ellipsis included. */
+export const NOTICE_PREVIEW_MAX = 140
