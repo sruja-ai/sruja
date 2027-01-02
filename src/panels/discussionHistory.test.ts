@@ -59,6 +59,27 @@ it('shows one account nothing of another', () => {
   expect(readHistory().map((one) => one.thread)).toEqual(['t9'])
 })
 
+it('keeps an account\'s history when another account reads in the same tab', () => {
+  recordReadThreads([entry({ thread: 't1' })])
+  authIs(ben)
+  recordReadThreads([entry({ thread: 't2' })])
+  authIs(ana)
+  expect(readHistory().map((one) => one.thread)).toEqual(['t1'])
+  authIs(ben)
+  expect(readHistory().map((one) => one.thread)).toEqual(['t2'])
+})
+
+it('keeps the two sign-ins of the same person apart, the way drafts are kept', () => {
+  const github: SignedIn = { ...ana, hd: null, provider: 'github', personalGithub: true }
+  recordReadThreads([entry({ thread: 't1' })])
+  authIs(github)
+  recordReadThreads([entry({ thread: 't2' })])
+  authIs(ana)
+  expect(readHistory().map((one) => one.thread)).toEqual(['t1'])
+  authIs(github)
+  expect(readHistory().map((one) => one.thread)).toEqual(['t2'])
+})
+
 it('reads nothing from storage that cannot be trusted', () => {
   sessionStorage.setItem('sruja:discussionHistory', 'not json')
   expect(readHistory()).toEqual([])

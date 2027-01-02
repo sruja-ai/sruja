@@ -825,7 +825,7 @@
                 "at": "2026-12-27T16:19:40.452Z"
               },
               "inbox": {
-                "origin": "human",
+                "origin": "inferred",
                 "actor": "GLM 5.3 Flash",
                 "tool": "src/panels/discussionHistory.ts",
                 "at": "2027-01-02T16:35:00.000Z"

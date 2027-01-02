@@ -92,7 +92,9 @@ async function questionAndReply(browser, url, service) {
     await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ben')
     await anaInbox.waitFor({ state: 'detached' })
     await ana.page.getByRole('button', { name: 'Inbox' }).click()
-    await ana.page.getByRole('dialog', { name: 'Inbox' }).getByText('Recently read').waitFor({ state: 'detached' })
+    const benView = ana.page.getByRole('dialog', { name: 'Inbox' })
+    await benView.getByText('Nothing waits for you.').waitFor()
+    assert.equal(await benView.getByText('Recently read').count(), 0, 'Ben was shown Ana\'s recently read discussions')
     await ana.page.keyboard.press('Escape')
     await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ana')
     await ana.page.getByRole('button', { name: 'Inbox' }).click()
@@ -152,6 +154,7 @@ async function questionAndReply(browser, url, service) {
     await ledgerRow.focus()
     await ledgerRow.press('Enter')
     await ben.discussion.waitFor()
+    await ben.discussion.getByText(/Ask the owner to add you as a reader/i).waitFor({ timeout: 10_000 })
     await ben.page.keyboard.press('Escape')
 
     // With everything read, the inbox says so, and the bell goes quiet.

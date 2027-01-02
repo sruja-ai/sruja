@@ -4,11 +4,11 @@ import { currentDraftOwner } from './discussionDrafts.ts'
 
 /*
  * The discussions this person read, which they can come back to after the service has stopped holding their notices. The
- * service deletes a notice once it is read, so this store is the only memory of where a person just was. It stays in this
- * tab's session storage for the sign-in that read them — so it survives closing the inbox and reloading the page, and
- * dies with the tab — and holds the thread's ids, the diagram title, the place the question was asked about and the
- * moment of the activity: never any message text, and nothing here is sent to the service. At most 20 threads for 30
- * days, cut every time they are written or read.
+ * service deletes a notice once it is read, so this store is the only memory of where a person just was. Each sign-in
+ * keeps its own slot in this tab's session storage — Google and GitHub of the same person apart, like drafts — so it
+ * survives closing the inbox and reloading the page, and dies with the tab. A row holds the thread's ids, the diagram
+ * title, the place the question was asked about and the moment of the activity: never any message text, and nothing here
+ * is sent to the service. At most 20 threads for 30 days per sign-in, cut every time they are written or read.
  */
 
 const HISTORY_KEY = 'sruja:discussionHistory'
@@ -24,12 +24,15 @@ const placeOf = (one: HistoryEntry) => `${one.link}:${one.thread}`
 const isEntry = (value: unknown): value is HistoryEntry =>
   isRecord(value) && [value.link, value.thread, value.title, value.words, value.at].every(isText) && isNumber(value.messages)
 
+/** The slot of one sign-in, named by the owner: another account, or the other provider's sign-in of the same person, gets a slot of its own. */
+const historyKeyOf = (owner: string): string => `${HISTORY_KEY}:${owner}`
+
 /** The rows this sign-in kept, read back and left as they stand; nothing where nobody is signed in or the storage cannot be read. */
 const keptOf = (): HistoryEntry[] => {
   const owner = currentDraftOwner()
   if (owner === undefined) return []
   try {
-    const kept: unknown = JSON.parse(tabStorage()?.getItem(HISTORY_KEY) ?? 'null')
+    const kept: unknown = JSON.parse(tabStorage()?.getItem(historyKeyOf(owner)) ?? 'null')
     const rows = isRecord(kept) && kept.uid === owner && Array.isArray(kept.threads) ? kept.threads : []
     return rows.filter(isEntry)
   } catch {
@@ -39,7 +42,7 @@ const keptOf = (): HistoryEntry[] => {
 
 const store = (owner: string, threads: HistoryEntry[]): void => {
   try {
-    tabStorage()?.setItem(HISTORY_KEY, JSON.stringify({ uid: owner, threads }))
+    tabStorage()?.setItem(historyKeyOf(owner), JSON.stringify({ uid: owner, threads }))
   } catch {
     // Full or closed storage: the history stands as it was, and the reading of discussions is not disturbed.
   }
