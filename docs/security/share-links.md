@@ -62,9 +62,10 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   verified `hd` claim and copied onto their Firebase user at `POST /me/session`. Never from the part of the email
   after `@`. Older links and new links without an audience choice are open to that Workspace.
 - **Named readers.** The owner can restrict a link from its first publish or later. Only the owner,
-  publishers who accepted and named readers in that Workspace can read it or its history. An invitation
+  publishers who accepted and named readers can read it or its history. An invitation
   or ownership offer alone gives no access. The service refuses a link if it cannot read its audience.
-- **Verified addresses.** The owner of a Workspace link names up to 100 addresses in that Workspace. The first account to read with
+- **External review.** The owner of a named link can explicitly grant readers access in the same transaction as a version review request. The grant checks the access revision. An external reader needs a fresh verified Google sign-in with a matching Workspace domain or a personal Gmail identity. Their verified address must still match after account binding. They can read versions and reviews and decide on their assignments. They cannot publish, manage access, use team discussion or connect Slack. Remove external readers before switching to Workspace access.
+- **Verified addresses.** A link can have up to 100 named readers. For Workspace members, the first account to read with
   a matching verified address keeps that place, even if its address changes. Seeing the link in the
   directory or a watch list also counts. A later holder of the address gets no rights from that grant.
   When the owner hands the link over, their account stays on the reader list.
@@ -72,7 +73,7 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   request, including directory counts, team names, page results and watch summaries. Remove both reader
   and publisher rights if someone has both. Earlier downloads, copies and messages cannot be recalled.
   The owner can see who changed access and when for the last 150 changes.
-- **Team feedback.** Everyone who can read the link can see its threads, including earlier messages
+- **Team feedback.** Every teammate who can read the link can see its threads, including earlier messages
   from people who have lost access. Those people lose their view at once. Writers need a verified
   address. Readers see the address and time of each message. They can also see up to 25 recent
   task events per thread, including previous task text, owners, due dates and verification notes.

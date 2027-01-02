@@ -260,3 +260,18 @@ it('requires a matching Workspace for company addresses and rechecks removal whi
   })
   expect((await read(false)).status).toBe(403)
 })
+
+it('does not treat an external reader as a Workspace member on an in-flight open', async () => {
+  const { call, records, made } = await pilot()
+  const email = 'visitor@gmail.com'
+  const access = (change: unknown) => call('ana', first, change, '/access')
+  const grantRevision = (await access({ action: 'set-audience', audience: 'named' })).body.revision
+  expect((await call('ana', first, { action: 'request', linkMadeAt: made, version: 1, reviewers: [email], grantRevision }, '/review')).status).toBe(201)
+  const seen = records.setLastSeen.bind(records)
+  vi.spyOn(records, 'setLastSeen').mockImplementationOnce(async (...args) => {
+    expect((await access({ action: 'remove-reader', email })).status).toBe(200)
+    expect((await access({ action: 'set-audience', audience: 'workspace' })).status).toBe(200)
+    return seen(...args)
+  })
+  expect((await call('visitor', first, undefined, '', 'GET', 'gmail.com')).status).toBe(403)
+})

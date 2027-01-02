@@ -163,7 +163,7 @@ export async function teamOpen(request: Request, env: Env, name: string, record:
   }
   // Opening the link counts the newest version as seen. The store says nothing for someone who does not watch it.
   const seen = await env.RECORDS!.setLastSeen(name, access.who.uid, access.record.version ?? 1, access.record)
-  if (!seen) return reply(403, allowed, { error: 'restricted' })
+  if (!seen || !(await stillAdmitted(env, access, now))) return reply(403, allowed, { error: 'restricted' })
   return reply(200, allowed, {
     diagram,
     ...(new URL(request.url).searchParams.get('view') === 'portfolio' ? { linkMadeAt: access.record.createdAt.toISOString() } : {}),
