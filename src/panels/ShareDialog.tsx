@@ -182,7 +182,8 @@ function ShareForm() {
   const make = async () => {
     if (sheet.check === 'asking') return
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
-    const made = await useDiagrams.getState().share(proof, window.location.href, sheet.includeEvidence)
+    // A send that cannot finish (a sign-in that would not refresh, a dead line) stands the sheet back up instead of leaving it busy.
+    const made = await useDiagrams.getState().share(proof, window.location.href, sheet.includeEvidence).catch(() => ({ ok: false as const, reason: 'no-answer' as const }))
     // The proof was good for that ask. The check asks again wherever it is still on show.
     setProof(null)
     setAsks((asks) => asks + 1)

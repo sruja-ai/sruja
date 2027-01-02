@@ -556,6 +556,19 @@ it('asks a signed-in person for no check and makes the link at once', async () =
   expect(bearer).toBe('Bearer ana')
 })
 
+it('leaves the sheet free to try again when the send throws', async () => {
+  signIn('ana')
+  useUi.setState({ sharing: true })
+  await vi.waitFor(() => {
+    draw()
+    expect(panel.button('Make a link').disabled).toBe(false)
+  })
+  vi.spyOn(useDiagrams.getState(), 'share').mockRejectedValue(new TypeError('no line'))
+  click('Make a link')
+  await see('The share service did not answer. Nothing was sent.')
+  expect(panel.button('Make a link').disabled).toBe(false)
+})
+
 /** Opens Publish on version 1 and publishes after someone else has published version 2. */
 async function publishOntoNewer() {
   keepBaseFor('ana')
