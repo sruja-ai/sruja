@@ -2,14 +2,14 @@ import type { ShareDb, ShareTransaction } from './shareDb.ts'
 import type { LinkIdentity, ShareRecord } from './records.ts'
 import type { SlackInstall } from './slackProvider.ts'
 import { isLive, isSameOwner, readJson } from './shareDocs.ts'
-import { readSlack, readSlackPending, SLACK_CONNECT_FOR, SLACK_SCOPES, type SlackInstallation } from './slackRules.ts'
+import { readSlack, readSlackPending, SLACK_CONNECT_FOR, slackScopes, type SlackInstallation } from './slackRules.ts'
 
 const bytes = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0))
 const encode = (value: Uint8Array) => btoa(String.fromCharCode(...value))
 const text = new TextEncoder()
 const lifetime = 30 * 86400_000
-type Grant = { id: string; teamId: string; teamName: string; token: string }
-type Settings = { appId: string; pairs: string; key: string }
+type Grant = { id: string; teamId: string; teamName: string; previews: boolean; token: string }
+type Settings = { appId: string; pairs: string; key: string; previews?: boolean }
 export type SlackWorkspaces = ReturnType<typeof slackWorkspaces>
 
 /** The operator invites verified Workspace domains. Neither the browser nor an email suffix chooses the Slack team. */
@@ -24,6 +24,7 @@ function invited(pairs: string) {
 }
 
 export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Date = () => new Date()) {
+  const scopes = slackScopes(settings.previews)
   const teams = invited(settings.pairs)
   const app = settings.appId
   if (!/^A[A-Z0-9]{2,63}$/.test(app) || !/^[A-Za-z0-9+/]{43}=$/.test(settings.key)) throw new Error('Invalid Slack app or token key')
@@ -45,18 +46,18 @@ export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Da
       typeof until !== 'number' || !Number.isSafeInteger(until) || until <= now.getTime()) return null
     const additionalData = context(link.teamDomain, teamId, id, until)
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv), additionalData }, await key, bytes(ciphertext))
-    return { id, teamId, teamName, token: new TextDecoder().decode(plain) }
+    return { id, teamId, teamName, previews: data.previews === true, token: new TextDecoder().decode(plain) }
   }
 
   function binding(grant: Grant, by: string, now: Date): SlackInstallation {
     return { id: crypto.randomUUID(), grantId: grant.id, teamId: grant.teamId, teamName: grant.teamName,
-      scopes: [...SLACK_SCOPES], by, at: now.toISOString() }
+      scopes: slackScopes(grant.previews), by, at: now.toISOString() }
   }
 
   /** Install and bind the first link atomically. Concurrent OAuth finishes cannot replace a live grant. */
   async function install(tx: ShareTransaction, link: LinkIdentity, bot: SlackInstall, now: Date, started: string) {
-    if (!link.teamDomain || teamFor(link) !== bot.teamId || !SLACK_SCOPES.every(scope => bot.scopes.includes(scope)) ||
-      bot.scopes.length !== SLACK_SCOPES.length) return null
+    if (!link.teamDomain || teamFor(link) !== bot.teamId || !scopes.every(scope => bot.scopes.includes(scope)) ||
+      bot.scopes.length !== scopes.length) return null
     const existing = (await tx.get(doc(bot.teamId))).data?.()
     if (existing && ((typeof existing.until === 'number' && existing.until > now.getTime()) ||
       (typeof existing.revokedAt === 'number' && existing.revokedAt >= Math.floor(Date.parse(started) / 1000)))) return null
@@ -66,8 +67,8 @@ export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Da
     const additionalData = context(link.teamDomain, bot.teamId, id, until)
     const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, await key, text.encode(bot.token))
     await tx.set(doc(bot.teamId), { app, id, domain: link.teamDomain, teamId: bot.teamId, teamName: bot.teamName,
-      ciphertext: encode(new Uint8Array(encrypted)), iv: encode(iv), installedAt: now.getTime(), until, expiresAt: new Date(until) })
-    return binding({ ...bot, id }, link.ownerUid, now)
+      previews: !!settings.previews, ciphertext: encode(new Uint8Array(encrypted)), iv: encode(iv), installedAt: now.getTime(), until, expiresAt: new Date(until) })
+    return binding({ ...bot, id, previews: !!settings.previews }, link.ownerUid, now)
   }
 
   /** The caller verified this owner's membership using this exact grant before starting the transaction. */
@@ -99,5 +100,5 @@ export function slackWorkspaces(db: ShareDb, settings: Settings, clock: () => Da
       await tx.set(ref, { revokedAt, expiresAt: new Date(clock().getTime() + SLACK_CONNECT_FOR) })
     })
   }
-  return { app, teamFor, install, read, attach, remove }
+  return { app, scopes, teamFor, install, read, attach, remove }
 }

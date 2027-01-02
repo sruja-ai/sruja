@@ -1,9 +1,9 @@
 import { reviewBlocks } from '../slackCard.ts'
 import { attachWorkspace } from './slackWorkspace.ts'
 import { mayPublish } from '../accessRules.ts'
-import { corsOf, readToLimit, reply, type Allowed } from '../http.ts'
+import { corsOf, faultText, readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord, SlackSettlement } from '../records.ts'
-import { linkInState, readSlackConnect, readSlackFinish, readSlackNotice, slackRecipientOf, slackWorkspaceOf, slackInstalledBy, SLACK_SCOPES, stateOf, type SlackPending } from '../slackRules.ts'
+import { linkInState, readSlackConnect, readSlackFinish, readSlackNotice, slackRecipientOf, slackWorkspaceOf, slackInstalledBy, stateOf, type SlackPending } from '../slackRules.ts'
 import type { Env } from '../service.ts'
 import { reviewNoticeLink, reviewNoticeMessage } from '../words.ts'
 import { verifiedPerson } from './reader.ts'
@@ -121,6 +121,7 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   const provider = env.SLACK
   const workspaces = records.slackWorkspaces
   const invitedTeam = workspaces?.teamFor(link)
+  const previews = workspaces?.scopes.includes('files:write')
   const owner = who.uid === link.ownerUid
   if (workspaces && (!invitedTeam || !person.email || !person.email.toLowerCase().endsWith('@' + link.teamDomain))) {
     return reply(404, allowed, { error: 'none' })
@@ -132,8 +133,9 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     if (workspaces) {
       const grant = await workspaces.read(link, new Date(now))
       if (!grant || link.slack?.grantId !== grant.id || link.slack.teamId !== grant.teamId || link.slack.revoked || !slackInstalledBy(link.slack, link.ownerUid)) {
-        return reply(200, allowed, { connected: false, revoked: !!link.slack, ...(grant && owner ? { available: grant.teamName } : {}) })
+        return reply(200, allowed, { connected: false, ...(previews && !grant ? { requestsFiles: true } : {}), revoked: !!link.slack, ...(grant && owner ? { available: grant.teamName } : {}) })
       }
+      if (previews && grant.previews) return reply(200, allowed, { ...connectionOf(link), previews: true })
     }
     return reply(200, allowed, connectionOf(link))
   }
@@ -174,6 +176,7 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     if (outcome === null) return reply(503, allowed, { error: 'unknown' })
     if (outcome !== 'ok') return ownerWriteRefusal(outcome, allowed)
     const url = new URL(provider.authorizeUrl(pending.redirect, pending.state))
+    if (workspaces) url.searchParams.set('scope', workspaces.scopes.join(','))
     if (invitedTeam) url.searchParams.set('team', invitedTeam)
     return reply(200, allowed, { url: url.href })
   }
@@ -198,7 +201,7 @@ export async function teamSlack(request: Request, env: Env, name: string, record
         : reply(400, allowed, { error: 'slack-refused' })
     }
     // When the connect named an expected workspace (explicitly or when reconnecting a revoked link), Slack must confirm that exact workspace.
-    if (workspaces && (installed.scopes.length !== SLACK_SCOPES.length || !SLACK_SCOPES.every(scope => installed.scopes.includes(scope)))) {
+    if (workspaces && (installed.scopes.length !== workspaces.scopes.length || !workspaces.scopes.every(scope => installed.scopes.includes(scope)))) {
       await dropPending()
       return reply(409, allowed, { error: 'slack-scope' })
     }
@@ -273,17 +276,39 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   }
   // Everything the claim stood on is read once more, right before the post: a workspace disconnected, a reader taken off, a reviewer
   // replaced or an owner changed while Slack was finding the person stops the message here.
-  if (!(await records.recheckSlackNotice(link, person, asked, claimed).catch(() => false))) {
+  const current = () => records.recheckSlackNotice(link, person, asked, claimed).catch(() => false)
+  if (!await current()) {
     await settle({ state: 'failed' })
     return reply(409, allowed, { error: 'slack-withdrawn' })
   }
   const url = reviewNoticeLink(appOf(env), name, asked.version, claimed.linkMadeAt)
   const target = env.SLACK_INTERACTIONS && workspaces && env.REVIEW_WRITES ? [name, asked.version, claimed.claimId].join('.') : undefined
-  const sent = await provider.postDirect(claimed.token, recipient.id, reviewNoticeMessage(asked.version, url), reviewBlocks(asked.version, url, target))
+  let file: string | undefined
+  const upload = provider.uploadPrivate
+  if (claimed.previewJson && upload) {
+    try {
+      const { uploadPreview } = await import('../slackPreview.ts')
+      file = await uploadPreview(claimed.previewJson, png => upload(claimed.token, png, current))
+    } catch (error) {
+      // A renderer or file outage cannot have sent a DM. Keep the link available, and leave a trace of what was lost.
+      console.error('slack preview fault', faultText(error))
+    }
+    if (!await current()) {
+      await settle({ state: 'failed' })
+      return reply(409, allowed, { error: 'slack-withdrawn' })
+    }
+  }
+  const post = () => provider.postDirect(claimed.token, recipient.id, reviewNoticeMessage(asked.version, url), reviewBlocks(asked.version, url, target, file))
     .catch(() => ({ ok: false as const, reason: 'uncertain' as const }))
+  let sent = await post()
+  // Only a definitive block rejection is safe to retry. A timeout may have delivered the card.
+  if (file && !sent.ok && sent.reason === 'failed' && sent.error === 'invalid_blocks' && await current()) {
+    file = undefined
+    sent = await post()
+  }
   if (sent.ok) {
     await settle({ state: 'sent', ts: sent.ts, ...(target && sent.ts ? { recipient: recipient.id } : {}) })
-    return reply(200, allowed, { state: 'sent' })
+    return reply(200, allowed, { state: 'sent', ...(asked.preview ? { preview: !!file } : {}) })
   }
   await settle({ state: sent.reason === 'limited' ? 'failed' : sent.reason })
   if (sent.reason === 'revoked') { await revoke(); return reply(409, allowed, { error: 'slack-revoked' }) }

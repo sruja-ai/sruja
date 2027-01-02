@@ -11,6 +11,7 @@ export function slackPilot(db: ShareDb, env: Record<string, string | undefined>)
     throw new Error('Slack requires HTTPS service and editor origins')
   }
   const workspaces = slackWorkspaces(db, {
+    previews: env.SLACK_PREVIEWS === 'true',
     appId: env.SLACK_APP_ID ?? '', pairs: env.SLACK_PILOT_WORKSPACES ?? '', key: env.SLACK_TOKEN_KEY ?? '',
   })
   const events = slackEvents(workspaces, env.SLACK_SIGNING_SECRET ?? '')

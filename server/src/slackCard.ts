@@ -1,12 +1,13 @@
-/** A version link, never the private title, reviewer roster, diagram or notes. */
+/** A version link, with an optional private Slack file reference. */
 const plain = (text: string) => ({ type: 'plain_text', text, emoji: false })
 export const labels = { approve: 'Approve', changes: 'Request changes', comment: 'Comment' }
 export type SlackAction = keyof typeof labels
 
-export function reviewBlocks(version: number, url: string, target?: string) {
+export function reviewBlocks(version: number, url: string, target?: string, file?: string) {
   return [
     { type: 'header', text: plain('Architecture review') },
     { type: 'section', text: { type: 'mrkdwn', text: `*Version ${version}*  •  Private review\n<${url.replaceAll('&', '&amp;')}|Open diagram in Sruja>`, verbatim: true } },
+    ...(file ? [{ type: 'image', slack_file: { id: file }, alt_text: `Architecture diagram for version ${version}. Open in Sruja for details.` }] : []),
     ...(target ? [
       { type: 'context', elements: [plain('Open the diagram first to enable Slack actions for this version.')] },
       { type: 'actions', elements: Object.entries(labels).map(([action, label]) => ({

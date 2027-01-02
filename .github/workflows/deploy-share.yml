@@ -14,6 +14,16 @@ on:
       # Keep test-only pushes in Check and out of Cloud Run.
       - '!server/src/**/*.test.ts'
       - '!server/test/**'
+      # The share service bundles the editor's exporter for private Slack previews.
+      - 'bun.lock'
+      - 'cli/src/packs.ts'
+      - 'src/styles/tokens.css'
+      - 'src/canvas/iconSet.ts'
+      - 'src/canvas/factState.ts'
+      - 'src/canvas/manualRouting.ts'
+      - 'src/canvas/rout*.ts'
+      - 'src/io/exportSvg*.ts'
+      - 'src/io/drawn*.ts'
       - 'src/io/assistantPrompt.ts'
       - 'src/io/directoryEntry.ts'
       - 'src/io/hostedDraft.ts'
@@ -27,6 +37,8 @@ on:
       - 'src/packs/**'
       - 'src/rules/**'
       - 'src/canvas/bandLabels.ts'
+      # Keep editor test-only pushes in Check and out of Cloud Run, as with the service's own tests.
+      - '!src/**/*.test.ts'
   # Apply workflow-only or configuration changes explicitly without a service code
   # change: run it by hand from the Actions tab. Only main can deploy; see the job condition.
   workflow_dispatch:
@@ -62,6 +74,8 @@ jobs:
       - name: Test the service
         working-directory: server
         run: |
+          # Match the editor dependencies used by native Slack preview tests before a deploy.
+          bun install --cwd .. --frozen-lockfile --production --ignore-scripts
           bun install --frozen-lockfile
           bunx --package firebase-tools@15.40.0 firebase emulators:exec --only firestore --project demo-sruja-bun 'bun run test'
 

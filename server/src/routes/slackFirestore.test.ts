@@ -7,7 +7,7 @@ import { shareRecords } from '../shareRecords.ts'
 import { slackWorkspaces } from '../slackWorkspaces.ts'
 import type { SlackProvider } from '../slackProvider.ts'
 
-const DIAGRAM = { version: 1, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
+const DIAGRAM = { version: 1, layout: { shop: { x: 0, y: 0, w: 200, h: 72 } }, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
 const TOKEN = 'xoxb-fake-token'
 
 it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, sends and settles a Slack notice in Firestore once under concurrent senders, keeping the installation through a publish', async () => {
@@ -15,13 +15,15 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
   const id = crypto.randomUUID().replaceAll('-', '').slice(0, 16)
   const link = `/s/${id}`
   const made = new Date(Date.UTC(2026, 11, 24))
+  let uploads = 0
   const posts: string[] = []
   let post = 'ok'
   const provider: SlackProvider = {
     authorizeUrl: (redirect, state) => `https://slack.com/oauth/v2/authorize?state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,
-    install: async () => ({ teamId: 'TACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'], authedUserId: 'USANA0001' }),
+    install: async () => ({ teamId: 'TACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email', 'files:write'], authedUserId: 'USANA0001' }),
     // The owner's own address is looked up at the finish, and the reviewer's at the notice.
     lookupByEmail: async (_token, email) => ({ ok: true, user: { id: email.startsWith('sana') ? 'USANA0001' : 'UBEN0001', team_id: 'TACME', profile: { email } } }),
+    uploadPrivate: async () => { uploads++; return 'FTEST' },
     postDirect: async (_token, userId, text) => {
       posts.push(`${userId}:${text}`)
       return post === 'ok' ? { ok: true, ts: '1' } : { ok: false, reason: post as 'uncertain' }
@@ -30,7 +32,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
   const store = firestoreShareDb(db)
   const appId = 'A' + id.toUpperCase()
   const grant = db.collection('slackWorkspaces').doc(appId + '-TACME')
-  const workspaces = slackWorkspaces(store, { appId, pairs: 'example.org=TACME', key: btoa('x'.repeat(32)) }, () => made)
+  const workspaces = slackWorkspaces(store, { appId, previews: true, pairs: 'example.org=TACME', key: btoa('x'.repeat(32)) }, () => made)
   const env: Env = {
     RECORDS: shareRecords(store, () => made, workspaces), REVIEW_WRITES: true, SLACK_NOTIFY: true, SLACK: provider,
     SLACK_CALLBACK_ORIGIN: 'https://share.example', APP_ORIGIN: 'https://app.example', clientAddress: () => '192.0.2.1',
@@ -66,7 +68,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect(finished.status).toBe(200)
     expect(finished.text).not.toContain(TOKEN)
     const stored = (await linkDoc.get()).data()!
-    expect(JSON.parse(String(stored.slack))).toMatchObject({ teamId: 'TACME', teamName: 'Acme', grantId: expect.any(String), by: 'sana', scopes: ['chat:write', 'users:read', 'users:read.email'] })
+    expect(JSON.parse(String(stored.slack))).toMatchObject({ teamId: 'TACME', teamName: 'Acme', grantId: expect.any(String), by: 'sana', scopes: ['chat:write', 'users:read', 'users:read.email', 'files:write'] })
     expect(JSON.parse(String(stored.slack)).id).toMatch(/^[0-9a-f-]{36}$/)
     const encrypted = (await grant.get()).data()
     expect(encrypted?.ciphertext).toEqual(expect.any(String))
@@ -74,7 +76,9 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect(stored.slackPending).toBeUndefined()
 
     // Five senders at once: one claim lands, one message goes, and the rest are told what became of it.
-    const five = await Promise.all(Array.from({ length: 5 }, () => call('sana', 'POST', '/slack', notice(1))))
+    const five = await Promise.all(Array.from({ length: 5 }, () => call('sana', 'POST', '/slack', { ...notice(1), preview: true })))
+    expect(uploads).toBe(1)
+    expect(five.some(one => one.body.preview === true)).toBe(true)
     expect(posts).toHaveLength(1)
     expect(posts[0]).toBe(`UBEN0001:Please review version 1 in Sruja: https://app.example/#s=${id}&v=1&m=${encodeURIComponent(made.toISOString())}`)
     expect(five.filter((one) => one.body.state === 'sent' && one.body.duplicate === undefined)).toHaveLength(1)
