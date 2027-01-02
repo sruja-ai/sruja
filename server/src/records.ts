@@ -119,7 +119,7 @@ export type SlackRefusal =
   | { error: 'review-role' | 'review-missing' | 'slack-none' | 'slack-scope' | 'reviewer-gone' | 'reviewer-decided' | 'reviewer-shut-out' }
   | { error: 'slack-duplicate'; state: 'sent' | 'uncertain' | 'sending'; at: string }
 /** How a claimed notice ended, as the review document keeps it. */
-export type SlackSettlement = { state: 'sent' | 'failed' | 'uncertain' | 'revoked'; ts?: string }
+export type SlackSettlement = { recipient?: string; state: 'sent' | 'failed' | 'uncertain' | 'revoked'; ts?: string }
 
 export type ShareStore = {
   slackWorkspaces?: import('./slackWorkspaces.ts').SlackWorkspaces

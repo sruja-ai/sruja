@@ -245,3 +245,14 @@ it('requires the current verified Firebase primary address for a Teams recipient
     expect(await verify('ben', 'ben@example.com')).toBe(false)
   }
 })
+
+it('rejects a delegated review after Firebase revocation or when the cutoff cannot be verified', async () => {
+  const same = { providerData: [{ providerId: 'google.com', uid: 'current' }],
+    customClaims: { hd: 'example.com', hdSub: 'current', googleEmail: 'ben@example.com' } }
+  const verify = sessionDeps('client-id').verifyTeamsRecipientAddress
+  auth.getUser.mockResolvedValue({ ...same, tokensValidAfterTime: new Date(100000).toUTCString() })
+  expect(await verify('ben', 'ben@example.com', 99)).toBe(false)
+  expect(await verify('ben', 'ben@example.com', 101)).toBe(true)
+  auth.getUser.mockResolvedValue(same)
+  expect(await verify('ben', 'ben@example.com', 101)).toBe(false)
+})

@@ -331,6 +331,7 @@ and cost at most one small document read beyond the link's own record. (#1002)
 | `GET /s/<name>/slack` | For people who may ask for a review: the Slack workspace the owner connected to this link, or that none is. Never its token. |
 | `POST /s/<name>/slack` | `{"action":"connect"}` (owner): start Slack OAuth for the invited workspace. `{"action":"use-workspace"}` (owner) checks membership and connects a previously installed workspace. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |
 | `DELETE /s/<name>/slack` | Disconnect this link only (owner). |
+| `POST /slack/interactions` | Optional signed Slack buttons and form submissions. Requires `SLACK_ACTIONS=true`, Slack notifications and review writes. |
 | `POST /slack/events` | Verify Slack’s signature over the raw body and process URL verification, uninstall and bot token revocation. |
 | `GET /slack/callback` | The fixed page Slack sends the browser back to after a connect. It exchanges nothing: it checks the one-time `state` and redirects the code and state to the app fragment so the owner finishes from their own session. |
 
@@ -939,9 +940,9 @@ Before setting it, the editor that understands control of the drawing must be pu
 ### Private Slack notification of a review
 
 A publisher who has asked for the review of a version can tell one of its reviewers privately in Slack. Nothing is
-sent without that press, for that reviewer; no channel is posted to; no email is sent; and the decision is made in Sruja.
-The message is the version number and a link to that exact version, `#s=<id>&v=<version>&m=<linkMadeAt>`, and nothing
-else: no diagram data, note or address. This is separate from the chat channels above, which are told of every publish.
+sent without that press. Sruja sends no email and never posts the card to a channel.
+The card links to the exact version with `#s=<id>&v=<version>&m=<linkMadeAt>`. It excludes diagram data, notes and addresses.
+[Optional actions](../docs/sharing-deploy.md#the-slack-app-for-private-review-notifications-optional) require an assigned reviewer to enable that version in Sruja with a fresh Google session. The signed-in reviewer posts `{"action":"slack-actions","version":1,"linkMadeAt":"…","enable":true}` to the review route. Send false to disable. This is separate from the chat channels above, which are told of every publish.
 
 **The Slack app.** Make one Slack app with a bot token and these three scopes, and no more:
 
@@ -952,8 +953,8 @@ else: no diagram data, note or address. This is separate from the chat channels 
 | `users:read` | Nothing of its own. Slack's page for `users:read.email` says that scope *must be requested at the same time as* `users:read`, so it is asked for with it. |
 
 `users:read` on its own would let an app list the people of a workspace (`users.list`, `users.info`) and their
-presence. Sruja never calls a method of it: the service speaks to Slack in three places only, the code exchange,
-`users.lookupByEmail` and `chat.postMessage`, and the tests pin those addresses. A workspace admin who reads the install
+presence. Sruja never calls a method of it: the service uses the code exchange,
+`users.lookupByEmail`, `chat.postMessage` and optionally `views.open`. Tests pin those addresses. A workspace admin who reads the install
 screen will see *View people in a workspace* beside the two permissions the feature needs; that is the cost of the address
 lookup, and the owner should know it before connecting. The list of scopes is written as Slack's guidance writes it,
 comma-separated, and the scopes Slack says it granted are kept with the installation. The hosted service requires exactly those three scopes.

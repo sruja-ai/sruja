@@ -308,10 +308,14 @@ credentials, changing settings or deploying. Use a development workspace control
    ten minutes. The Slack user finishing OAuth must be the Sruja link owner. If only admins can
    install, have an invited admin connect a synthetic team link they own first. Other owners then
    choose **Use workspace**.
-7. Verify **Notify in Slack** sends one private message without a preview. Publish version 2 and
+7. Verify **Notify in Slack** sends one private version card without a diagram image. Publish version 2 and
    open the first message to confirm it still selects version 1. Have a second owner choose
    **Use workspace** on a different link. Confirm no OAuth prompt and no message on connection.
    Test disconnect, denied access, uninstall, and fresh opt-in after reinstall.
+
+**Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `node scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
+
+Set `SLACK_ACTIONS=false` to stop interactions and send link-only cards. This preserves saved decisions and comments. To invalidate outstanding permissions before reactivating, wait 24 hours or disconnect the affected links.
 
 **Verify retention and callback logging before activation.** Check every log sink that routes Cloud Run
 requests, including any organization exports. The following example adds a narrow exclusion for OAuth

@@ -1,3 +1,4 @@
+import { reviewBlocks } from '../slackCard.ts'
 import { attachWorkspace } from './slackWorkspace.ts'
 import { mayPublish } from '../accessRules.ts'
 import { corsOf, readToLimit, reply, type Allowed } from '../http.ts'
@@ -276,10 +277,12 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     await settle({ state: 'failed' })
     return reply(409, allowed, { error: 'slack-withdrawn' })
   }
-  const sent = await provider.postDirect(claimed.token, recipient.id, reviewNoticeMessage(asked.version, reviewNoticeLink(appOf(env), name, asked.version, claimed.linkMadeAt)))
+  const url = reviewNoticeLink(appOf(env), name, asked.version, claimed.linkMadeAt)
+  const target = env.SLACK_INTERACTIONS && workspaces && env.REVIEW_WRITES ? [name, asked.version, claimed.claimId].join('.') : undefined
+  const sent = await provider.postDirect(claimed.token, recipient.id, reviewNoticeMessage(asked.version, url), reviewBlocks(asked.version, url, target))
     .catch(() => ({ ok: false as const, reason: 'uncertain' as const }))
   if (sent.ok) {
-    await settle({ state: 'sent', ts: sent.ts })
+    await settle({ state: 'sent', ts: sent.ts, ...(target && sent.ts ? { recipient: recipient.id } : {}) })
     return reply(200, allowed, { state: 'sent' })
   }
   await settle({ state: sent.reason === 'limited' ? 'failed' : sent.reason })
