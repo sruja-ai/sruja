@@ -2,6 +2,8 @@ import type { Policy } from '../rules/policyFormat.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import type { BlockShapes } from './blockShapes.ts'
 import type { DiagramLevel } from './levels.ts'
+import type { RequirementExcerpt } from './requirementTypes.ts'
+export type { RequirementExcerpt }
 /** A value that can live in the JSON file. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 
@@ -292,6 +294,12 @@ export type Model = {
   overview?: OverviewMeta
   /** Architecture decisions kept beside what they were about (roadmap #172). Left out when there are none. */
   decisions?: Decision[]
+  /**
+   * Requirement excerpts copied from a document kept elsewhere (spike for #1551), pinned to the blocks
+   * they speak about. THROWAWAY PROTOTYPE for the three-arm validation test: nothing in the app edits
+   * these yet, and a shared copy leaves them out. Left out when there are none.
+   */
+  requirements?: RequirementExcerpt[]
   /**
    * The bindings of accepted decisions to the pairs of stable ids they speak about (#1124): which one service
    * may reach straight into which one database. Kept exactly as the file carries them; read them only through

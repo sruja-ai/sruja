@@ -4,7 +4,7 @@ import { importDiagram, type ImportResult } from '../io/importExport.ts'
 import { fetchShare, fetchTeamShare, fetchTeamVersion, isLinkMadeAt, shareRefusalReason, type OpenedLink } from '../io/share.ts'
 import { decryptShare } from '../io/shareCrypto.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
-import { bindOriginTo, setOrigin } from './teamLinks.ts'
+import { bindOriginTo, setLinkOrigin, setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { tellNotOpened } from './watchForInput.ts'
 import type { DiagramsContext } from './diagrams.ts'
@@ -128,7 +128,8 @@ export async function openSharedLink(ctx: DiagramsContext, link: OpenedLink, cle
   }
   // What was shared names its diagram. What does not is opened as "Untitled diagram", as an empty app is.
   const title = result.name || UNTITLED_DIAGRAM
-  const summary = await ctx.importMany(result, title, ' from a shared link', isHeard)
+  // The copy came through a link, so where it is read, what the link leaves out is said — as a team link's copy says it.
+  const summary = await ctx.importMany(result, title, ' from a shared link', isHeard, false, (id) => setLinkOrigin(id, ctx.storage()))
   if (summary === null) {
     if (isHeard()) tellNotOpened('The link')
     return

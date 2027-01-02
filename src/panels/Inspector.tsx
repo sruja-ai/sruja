@@ -19,6 +19,7 @@ import { useChallengeProgress } from './challengeProgress.ts'
 
 const FlowsPanel = lazyPart(() => import('./FlowsPanel.tsx').then(part => ({ default: part.FlowsPanel })))
 const ChangesPanel = lazyPart(() => import('./ChangesPanel.tsx').then(part => ({ default: part.ChangesPanel })))
+const ReviewContext = lazyPart(() => import('./ReviewContext.tsx').then(part => ({ default: part.ReviewContext })))
 
 /** The right-hand panel: the properties of what is selected, the challenge, the review questions, the layers and the scenarios. */
 export function Inspector({ insideMenuShown = false, deploymentResult }: { insideMenuShown?: boolean; deploymentResult?: DeploymentResult } = {}) {
@@ -69,8 +70,9 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
 
   // The review stands first: it is the app's reason to exist. The layers live in the diagram's own
   // page, with nothing selected, where they belong to the drawing rather than to a thing on it.
-  const rest: { id: 'challenge' | 'properties' | 'review' | 'flows'; label: string; badge?: number }[] = [
+  const rest: { id: 'challenge' | 'properties' | 'review' | 'context' | 'flows'; label: string; badge?: number }[] = [
     { id: 'review', label: 'Review', badge: openQuestions },
+    { id: 'context', label: 'Context' },
     { id: 'properties', label: picked ? 'Properties' : 'Diagram settings' },
     { id: 'flows', label: 'Flows' },
   ]
@@ -125,6 +127,8 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
           <ChallengePanel />
         ) : shown === 'review' ? (
           <>{deploymentResult && <DeploymentReview {...deploymentResult} />}<Findings /></>
+        ) : shown === 'context' ? (
+          <Suspense fallback="Opening context…"><ReviewContext /></Suspense>
         ) : shown === 'flows' ? (
           <Suspense fallback="Opening flows…"><FlowsPanel /></Suspense>
         ) : (

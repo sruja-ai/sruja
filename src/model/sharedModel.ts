@@ -1,6 +1,7 @@
 import { isConfirmed, isPartialSource, needsConfirmation, withNormalizedEvidenceKeys } from './evidence.ts'
 import { withoutExternalLinks } from './externalLinks.ts'
 import { withoutLinkedSystems } from './linkedSystems.ts'
+import { withoutRequirementExcerpts } from './requirementExcerpts.ts'
 import { withReadableResourceMatches } from './resourceMatches.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from './types.ts'
 
@@ -34,7 +35,7 @@ export type SharedWith = 'anyone' | 'workspace'
  */
 export function sharedModel(full: Model, includeEvidence: boolean, readers: SharedWith = 'anyone'): Model {
   // A diagram that was never opened here goes as it was kept, so its saved matches are checked on the way out.
-  const model = withReadableResourceMatches(withoutExternalLinks(readers === 'workspace' ? full : withoutLinkedSystems(full)))
+  const model = withReadableResourceMatches(withoutRequirementExcerpts(withoutExternalLinks(readers === 'workspace' ? full : withoutLinkedSystems(full))))
   if (includeEvidence) return model
   const { policyRecords: _dropped, ...rest } = withNormalizedEvidenceKeys(model)
   return {

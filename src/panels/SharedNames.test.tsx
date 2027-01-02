@@ -43,6 +43,19 @@ it('names those in the records of policy checks only when evidence goes too', as
   expect(said(true)).toBe('')
 })
 
+it('warns that decision prose and ADR links travel with the link', async () => {
+  await useDiagrams.getState().importModel(drawing(), 'Orders')
+  const decisions: Model['decisions'] = [
+    { id: 'd1', target: 'svc1', statement: 'Keep a read replica.', status: 'accepted', link: 'https://example.com/adr/12' },
+  ]
+  useDiagram.setState({ model: drawing({ decisions }) })
+  const said = renderToStaticMarkup(<SharedNames includeEvidence={false} />)
+  expect(said).toContain('Decision prose and ADR links go with the link')
+  expect(said).toContain('whoever opens it can read them')
+  useDiagram.setState({ model: drawing() })
+  expect(renderToStaticMarkup(<SharedNames includeEvidence={false} />)).toBe('')
+})
+
 it('says that evidence and decisions are left out only when there are some and evidence is not included', async () => {
   await useDiagrams.getState().importModel(drawing(), 'Orders')
   const said = (includeEvidence: boolean) => renderToStaticMarkup(<EvidenceOption sheet={{ includeEvidence, doing: 'nothing' } as ShareSheet} actions={{} as ShareActions} />)
