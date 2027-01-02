@@ -2,6 +2,36 @@
  * Built strictly on the design tokens defined in site/home.css.
  */
 
+/* Mirror the editor palette without pulling the application bundle into the site. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #eceef3;
+    --ink-soft: #c3c8d3;
+    --panel: #1c1f26;
+    --canvas: #14161b;
+    --line: #39404d;
+    --indigo: #9aabf7;
+    --indigo-deep: #b4c1ff;
+    --indigo-soft: #303851;
+    --on-indigo: #0f1218;
+    --amber-ink: #ffd797;
+    --amber-soft: #503710;
+  }
+  .docs-brand img { filter: brightness(0) invert(1); }
+  .docs-body .docs-code { background: var(--canvas); }
+  .docs-body .docs-copy-btn:hover { color: var(--on-indigo); }
+  .docs-body .skip { color: var(--panel); }
+}
+
+.docs-bookmark { display: inline-block; scroll-margin-top: 100px; }
+.docs-article img {
+  margin: 8px auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.docs-article img[src$="/review-question.png"] { width: min(100%, 360px); }
+
 /* Long guides can span tens of screens. Jump straight to the requested section. */
 html:has(.docs-body) { scroll-behavior: auto; }
 

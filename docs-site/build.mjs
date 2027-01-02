@@ -192,6 +192,12 @@ export async function buildDocs({ repoRoot = DEFAULT_REPO_ROOT, outDir, standalo
     } else {
       const rendered = renderMarkdown(raw, page.source, context)
       contentHtml = rendered.html
+      // A renamed section may still be linked from an older release or bookmark.
+      for (const [oldId, newId] of Object.entries(page.previousSections ?? {})) {
+        if (rendered.headings.some((heading) => heading.id === oldId)) continue
+        const target = `id="${escapeHtml(newId)}">`
+        contentHtml = contentHtml.replace(target, () => `${target}<span id="${escapeHtml(oldId)}" class="docs-bookmark"></span>`)
+      }
       headings = rendered.headings
       sections = rendered.sections
       for (const [srcRel, fileName] of rendered.images) {

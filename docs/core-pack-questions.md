@@ -2,7 +2,7 @@
 
 Open **Review** and find the wording on your question card below. **Strength** tells you how urgent the question is. The [type of finding](concepts.md#review-results) determines whether it can fail a check in continuous integration (CI).
 
-Forty-eight questions, from thirty-nine rules, cover the core pack. A rule can ask the same question at different strengths depending on what the diagram shows.
+Forty-nine questions, from thirty-nine rules, cover the core pack. A rule can ask the same question at different strengths depending on what the diagram shows.
 
 ## Checks that can fail CI
 
@@ -14,7 +14,7 @@ These five checks are **invariants**. A violated or unverified finding makes `sr
 | Consider | What happens if this call takes longer than its caller waits? | The timeout per attempt multiplied by the number of attempts exceeds even the longest caller timeout. Check both timeouts and the retry count. |
 | Consider | What happens if every call behind this takes as long as it promises? | The stated latency targets on a chain of calls add up to more than the upstream target. Review the longest path. Only calls that wait and have known targets contribute. |
 | High | Who may reach straight into this database? | A decision limits database access to one service. Another service reads or writes directly, or Sruja cannot verify the operation. Check the binding and the connection. |
-| Consider | Has a person checked this value? | A person has not confirmed an inferred or generated value. Check its source before confirming. Changing the value or reconnecting an endpoint clears the confirmation. |
+| Consider | Has a person checked this value? | Evidence for a block or connection is still inferred, generated or marked as uncertain. Verify the source and confirm the value. Changing the value or moving a connection endpoint can clear confirmation. |
 
 ## Timeouts and retries
 
@@ -23,7 +23,7 @@ These and all remaining questions are **advisory**. Even a High advisory leaves 
 | Strength | Question | When it appears |
 | --- | --- | --- |
 | High | What happens when the downstream hangs? | A call, read, write or use has a timeout of zero and does not start at a job. |
-| Consider | What happens when the downstream hangs? | A call, read, write or use has no timeout set, or a job makes the request without a positive timeout. |
+| Consider | What happens when the downstream hangs? | A call, read, write or use has no timeout set. This includes jobs. A job with an explicit zero timeout does not trigger this question. |
 | High | What happens when this stream stalls? | A stream involving a service or job has a timeout of zero. |
 | Consider | What happens when this stream stalls? | A stream involving a service or job has no timeout set. |
 | Consider | What happens when retries pile onto a struggling dependency? | A connection that retries with no circuit breaker. |
@@ -43,7 +43,8 @@ Check how requests keep moving if an instance or a region fails.
 | Consider | What happens to its state when an instance dies? | A service keeps state across multiple instances. |
 | Consider | What moves traffic to the standby when this region fails? | Blocks in two regions have the same name. Review each copy. |
 | Consider | How much data is lost when one region takes over from the other? | A connection links data stores in different regions. |
-| High | What happens when the peak arrives and it has one instance? | A block has a peak request rate and one instance. With autoscaling, check what capacity it guarantees. |
+| High | What happens when the peak arrives and it has one instance? | One instance serves the specified peak request rate without autoscaling. |
+| Consider | What happens when the peak arrives and it has one instance? | One instance serves the specified peak rate with autoscaling enabled. Check the minimum number of instances. |
 | High | How does it meet its availability target with one copy? | A block has an availability target but only one instance or replica. |
 
 ## Databases, storage and caching

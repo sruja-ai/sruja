@@ -55,9 +55,10 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'design/editor',
+    previousTitleId: 'user-guide',
     group: 'Design',
     navLabel: 'Editor guide',
-    title: 'User guide',
+    title: 'Editor guide',
     description:
       'Every task in the Sruja editor with steps and keyboard shortcuts, imports, sharing, scenarios, policies and local projects.',
     source: 'docs/guide.md',
@@ -137,6 +138,10 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'reference/cli',
+    previousSections: {
+      'maintainer-setup-for-npm': 'public-npm-installation',
+      'not-in-this-slice': 'current-limits',
+    },
     group: 'Reference',
     navLabel: 'CLI and MCP commands',
     title: 'Headless review: CLI and MCP reference',

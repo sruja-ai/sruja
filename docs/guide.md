@@ -1,10 +1,8 @@
-# User guide
+# Editor guide
 
-What the app can do, how sharing works and how to set up Google Drive. New here? Begin with [Getting started](#getting-started).
+Start a diagram, review the connections and save a copy. For a guided example, [follow one checkout request](first-review.md).
 
 ## Getting started
-
-The [first review guide](first-review.md) walks through a first review. These steps show the shortest path from an empty canvas to a useful finding.
 
 1. **Start with a sample or your system.** On an empty canvas, choose **Open an example** or **Import existing system**. To browse other examples, open **Sruja — Library → Examples**. To draw from scratch, choose **Add a block**.
 2. **Draw the flow.** Add a block from the canvas catalogue or start typing on the canvas. Drag from a block’s connection dot to another block, or press `Shift+L` and choose both blocks with the keyboard. Click a block or connection to edit its properties.
@@ -17,16 +15,22 @@ Use **Undo** (`Ctrl/Cmd+Z`) if an edit is wrong. **Help** at the bottom of the w
 
 ### Draw and edit
 
+To connect two blocks, hover over the source until the dots appear. Drag a dot onto the destination block. The arrow points toward the destination. In this example, Orders calls Payments.
+
+![The connection starts at the highlighted dot on the right edge of Orders and ends on the Payments block.](images/editor-connect.png)
+
 - **Add a block:** Use **Add a block** on the canvas. Search by name, drag a result onto the canvas, or open **Browse categories** for starters, recent blocks and suggestions. **Likely next** offers connected blocks with a reason; **Start from a piece** or a starter on an empty canvas gives you a starting design.
-- **Connect blocks:** Drag from the source block’s dot to the destination. With nothing selected, `Shift+L` lets you choose both ends with the keyboard.
+- **Connect with the keyboard:** With nothing selected, `Shift+L` lets you choose both ends with the keyboard.
 - **Change a block’s type:** Select it, then choose **Properties → Change type**. Review which settings will be removed and the listed connections before **Apply type**. Position, notes and connections stay; Undo restores the type and settings.
 - **Describe a connection:** Select it and choose under **What it does** whether it calls, sends, takes, reads, writes, streams, uses, depends on or implements. The sentence under **Joins** explains the arrow and appears on the line unless you label it. **Protocol** describes how it is carried. Dashed means the sender does not wait; dotted means **Unspecified**. Dependencies and implementations have no timeout or protocol because nothing travels on them. Narrow gaps wrap the label or place it over the blocks.
 - **Set retry and timeout behavior:** Select a connection and set **Retries** to the number of extra attempts, and **Timeout** to how long a call waits. Mark a call safe to repeat only when repeating it cannot cause a second effect. See [the retry walkthrough](retry-walkthrough.md).
 - **Draw common system parts:** Use **Add a block → Browse categories** for people, scheduled work and file stores. **Likely next** suggests connected blocks and explains each suggestion.
 - **Rename or annotate:** Select a block and press `F2` to rename it, or add a note. Drag any edge or corner to resize it.
-- **Select and arrange:** Shift-click blocks or press `Shift+B` and drag a box. `Ctrl/Cmd+A` selects everything. Choose **Align left** or **Align top** from the right-click menu, or right-click for order, lock and copy actions. Choose **Group** to group blocks; drag a block into or out of a group. Select a group and press `Ctrl/Cmd+Shift+G` or choose **Ungroup** to remove the group while keeping its contents. Set its Kind to Region, Zone, Project, Network, Team or Group.
+- **Select and arrange.** Shift-click blocks or press `Shift+B` and drag a box. `Ctrl/Cmd+A` selects everything. Right-click to align, reorder, lock or copy the selection.
+- **Group blocks.** Select the blocks and press `Ctrl/Cmd+G`. Drag a block into or out of the group. Set the group’s kind to Region, Zone, Project, Network, Team or Group.
+- **Ungroup blocks.** Select a group and press `Ctrl/Cmd+Shift+G` or choose **Ungroup** to keep the blocks and remove their group.
 - **Show layers:** In **Diagram settings → Layers**, use the eye control to highlight a layer. Use **More** to show or hide layer bands and the mini-map. **Layers** offers one-click layers from an enabled pack when the diagram does not have them yet.
-- **Inspect connections:** Select a block and use its connection indicators to see what it connects to. If blocks overlap, the status bar reports the count; open **Review** and choose **Move apart**.
+- **Inspect connections:** Select a block and use its connection indicators to see what it connects to. If blocks overlap, click the overlap count in the status bar. In **Review**, choose **Move apart**.
 - **Move around the canvas:** Press `Shift+H` for the hand tool, then drag the canvas to pan. Press `1` or choose **Fit all** to fit the diagram; `Shift+M` opens or hides the system map.
 - **Undo or delete:** Undo and redo with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` (or `Ctrl/Cmd+Y`). Select an item and press Delete or Backspace to remove it.
 
