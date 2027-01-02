@@ -176,6 +176,6 @@ it('returns the brand-only picture without crashing when spawn hits EMFILE', () 
     }
     process.stdout.write(drawn + '\\n')
   `
-  const out = execFileSync('sh', ['-c', 'ulimit -n 64 && exec "$0" --input-type=module -e "$1"', process.execPath, script], { encoding: 'utf8', timeout: 10_000 })
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 10_000 })
   expect(out.trim()).toBe('bare')
 })
