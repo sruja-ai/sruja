@@ -21,3 +21,10 @@ docker run --rm --network "container:$id" --entrypoint bun "$1" --no-install -e 
 '
 docker stop --timeout 10 "$id" >/dev/null
 test "$(docker inspect -f '{{.State.ExitCode}}' "$id")" = 0
+# The Bun parent must be able to launch the heap-limited Node child, load the
+# native rasteriser and render the requested picture without the bare fallback.
+docker run --rm --network none --memory 256m --entrypoint bun "$1" --no-install -e '
+  import { cardDrawer } from "./src/card/drawer.ts"
+  const card = await cardDrawer().draw({ stock: true })
+  if (card.drawn !== "stock") throw Error("Card worker failed to render")
+'

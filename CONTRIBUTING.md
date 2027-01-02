@@ -19,7 +19,7 @@ git switch -c my-change upstream/main --no-track
 
 For a docs-only change, skip the app setup and [check your changes](#choose-local-checks-by-risk).
 Use [Bun](https://bun.sh/) at the version in `.bun-version` for installs, builds, the source CLI and the share service.
-Keep Node 26 or newer for V8 coverage, Node-specific tools and the published CLI checks.
+Keep Node 26 or newer for the heap-limited card renderer, V8 coverage, Node-specific tools and the published CLI checks.
 Use `bun run test` to run Vitest. The command `bun test` selects Bun's own test runner.
 
 ```sh
