@@ -18,16 +18,16 @@ const token = 'xoxb-test-only'
 const secret = 'test-signing-secret'
 const domain = 'example.org'
 const use = { action: 'use-workspace' }
-const diagram = { version: 1, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
+const diagram = { version: 1, layout: { shop: { x: 0, y: 0, w: 200, h: 80 } }, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
 
-async function pilot(interactive = false) {
+async function pilot(interactive = false, previews = false) {
   const db = aFakeDb()
   let now = Date.UTC(2027, 0, 1)
   const made = new Date(now).toISOString()
   const clock = () => new Date(now)
-  const workspaces = slackWorkspaces(db, settings, clock)
+  const workspaces = slackWorkspaces(db, { ...settings, previews }, clock)
   const grant = db.collection('slackWorkspaces').doc('ATEST-TTEST')
-  const install: SlackInstall = { teamId: 'TTEST', teamName: 'Acme', scopes: [...SLACK_SCOPES], token, authedUserId: 'UANA' }
+  const install: SlackInstall = { teamId: 'TTEST', teamName: 'Acme', scopes: [...SLACK_SCOPES, ...(previews ? ['files:write'] : [])], token, authedUserId: 'UANA' }
   const provider: SlackProvider = {
     authorizeUrl: (_, state) => 'https://slack.com/oauth/v2/authorize?state=' + state,
     install: vi.fn(async () => install),
@@ -571,5 +571,59 @@ it('rejects a non-add-on callback and ignores Workspace installation events', as
   expect((await send({ type: 'CARD_CLICKED', common: { invokedFunction: 'approve' } })).status).toBe(400)
   for (const field of ['addedToSpacePayload', 'removedFromSpacePayload']) {
     expect(await (await send({ chat: { [field]: {} } })).json()).toEqual({})
+  }
+})
+
+async function previewPilot(previews = true) {
+  const setup = await pilot(true, previews)
+  const { call, connect, provider, made } = setup
+  expect((await connect()).status).toBe(200)
+  const version = { linkMadeAt: made, version: 1 }
+  const reviewer = 'ben@example.org'
+  expect((await call('ana', first, { ...version, action: 'request', reviewers: [reviewer] }, '/review')).status).toBe(201)
+  const notify = (preview: unknown = true) => call('ana', first, { ...version, action: 'notify', reviewer, preview, diagram: 'draft' })
+  const upload = vi.fn(async (_token: string, _png: Uint8Array): Promise<string | undefined> => 'FPRIVATE')
+  provider.uploadPrivate = upload
+  return { ...setup, notify, upload }
+}
+
+it('renders the retained version even after the head changes and suppresses duplicate uploads and messages', async () => {
+  const { db, notify, upload, provider } = await previewPilot()
+  await db.runTransaction(async tx => { await tx.update(db.collection('shares').doc(first), { version: 2, diagramJson: '{"nodes":[]}' }) })
+  expect((await notify()).body).toEqual({ state: 'sent', preview: true })
+  const { previewPng } = await import('../slackPreview.ts')
+  expect(upload.mock.calls[0]?.[1]).toEqual(previewPng(JSON.stringify(diagram)))
+  expect(JSON.stringify(vi.mocked(provider.postDirect).mock.calls)).toContain('FPRIVATE')
+  expect((await notify()).body.duplicate).toBe(true)
+  expect(upload).toHaveBeenCalledTimes(1)
+  expect(provider.postDirect).toHaveBeenCalledTimes(1)
+})
+
+it('requires both the operator gate and an explicit per-send boolean', async () => {
+  for (const enabled of [true, false]) {
+    const { notify, upload, provider } = await previewPilot(enabled)
+    expect((await notify(enabled ? 'true' : true)).body.state).toBe('sent')
+    expect(upload).not.toHaveBeenCalled()
+    expect(JSON.stringify(vi.mocked(provider.postDirect).mock.calls)).not.toContain('slack_file')
+  }
+})
+
+it('stops before posting after a workspace is removed during upload', async () => {
+  const { notify, upload, provider, uninstall } = await previewPilot()
+  upload.mockImplementationOnce(async () => { await uninstall(); return 'FPRIVATE' })
+  expect((await notify()).body.error).toBe('slack-withdrawn')
+  expect(provider.postDirect).not.toHaveBeenCalled()
+})
+
+it('falls back to the link on upload failure or definite rejection, never on ambiguous delivery', async () => {
+  for (const fault of ['upload', 'invalid_blocks', 'timeout']) {
+    const { notify, upload, provider } = await previewPilot()
+    const post = vi.mocked(provider.postDirect)
+    if (fault === 'upload') upload.mockRejectedValueOnce(new Error('timeout'))
+    else post.mockResolvedValueOnce(fault === 'timeout' ? { ok: false, reason: 'uncertain' } : { ok: false, reason: 'failed', error: fault })
+    expect((await notify()).body).toEqual(fault === 'timeout' ? { state: 'uncertain' } : { state: 'sent', preview: false })
+    expect((await notify()).body.duplicate).toBe(true)
+    expect(post).toHaveBeenCalledTimes(fault === 'invalid_blocks' ? 2 : 1)
+    if (fault !== 'timeout') expect(JSON.stringify(post.mock.lastCall)).not.toContain('slack_file')
   }
 })

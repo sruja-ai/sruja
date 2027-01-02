@@ -17,6 +17,8 @@ const APP = 'https://app.example'
 /** Run the production provider against a local Slack API fixture. */
 const fakeSlack = () => {
   const posts = []
+  let length = 0
+  const upload = 'https://files.slack.com/upload/v1/synthetic'
   const provider = slackProvider({ clientId: '123.456', clientSecret: 'fake-secret', appId: 'ASMOKE' }, async (url, init) => {
     const request = new Request(url, init)
     if (url === 'https://slack.com/api/oauth.v2.access') {
@@ -24,11 +26,27 @@ const fakeSlack = () => {
       assert.equal(form.get('redirect_uri'), SERVICE + '/slack/callback')
       assert.equal(form.get('code'), '1.2.3')
       return Response.json({
-        ok: true, app_id: 'ASMOKE', access_token: TOKEN, scope: 'chat:write,users:read,users:read.email',
+        ok: true, app_id: 'ASMOKE', access_token: TOKEN, scope: 'chat:write,users:read,users:read.email,files:write',
         team: { id: 'T000SMOKE', name: 'Acme' }, authed_user: { id: 'UANA1' },
       })
     }
+    if (url === upload) {
+      assert.equal(request.headers.get('Authorization'), null)
+      assert.equal(request.redirect, 'manual')
+      const bytes = Buffer.from(await request.arrayBuffer())
+      assert.equal(bytes.length, length)
+      assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+      return new Response('OK')
+    }
     assert.equal(request.headers.get('Authorization'), 'Bearer ' + TOKEN)
+    if (url.endsWith('/files.getUploadURLExternal')) {
+      length = Number((await request.formData()).get('length'))
+      return Response.json({ ok: true, upload_url: upload, file_id: 'FPRIVATE' })
+    }
+    if (url.endsWith('/files.completeUploadExternal')) {
+      assert.deepEqual(await request.json(), { files: [{ id: 'FPRIVATE' }] })
+      return Response.json({ ok: true, files: [{ id: 'FPRIVATE' }] })
+    }
     if (url.startsWith('https://slack.com/api/users.lookupByEmail?')) {
       const email = new URL(url).searchParams.get('email')
       const id = email === BEN ? 'UBEN1' : email === `ana@${DOMAIN}` ? 'UANA1' : null
@@ -147,18 +165,24 @@ async function connectAndNotify(browser, url, service, slack) {
     assert.equal(await slackBlock.getByText('Finish in the Slack window').count(), 0)
     assert.equal(slack.posts.length, 0)
 
-    // One private message, with the exact version link and nothing else; a second ask is not offered.
+    // One private message with the pinned link and an explicitly requested preview; a second ask is not offered.
     const made = (await (await service.request(`${SERVICE}/s/${LINK}/review`, { headers: { Authorization: 'Bearer ana' } })).json()).linkMadeAt
     const delivery = card.getByRole('combobox', { name: /Send private review cards/ })
     await card.getByRole('button', { name: `Notify ${BEN} in Google Chat` }).waitFor()
     await delivery.selectOption('slack')
     await card.getByRole('button', { name: `Notify ${BEN} in Slack`, exact: true }).waitFor()
+    const preview = card.getByRole('checkbox', { name: /Include a diagram preview/ })
+    assert.equal(await preview.isChecked(), false)
+    await preview.check()
     await delivery.selectOption('both')
+    assert.equal(await preview.isChecked(), false)
+    await preview.check()
     assert.equal(slack.chat.length, 0)
     const notify = card.getByRole('button', { name: `Notify ${BEN} in Slack and Google Chat` })
     await ana.act(notify)
     await card.getByText('Google Chat: sent', { exact: true }).waitFor()
     assert.equal(slack.chat.length, 1)
+    assert.ok(!JSON.stringify(slack.chat[0]).includes('FPRIVATE'))
     assert.ok(JSON.stringify(slack.chat[0]).includes(`${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`))
     const actions = slack.posts[0].blocks.find(block => block.type === 'actions')
     const target = actions.elements[0].value
@@ -166,7 +190,7 @@ async function connectAndNotify(browser, url, service, slack) {
     assert.deepEqual(actions.elements.map(button => button.text.text), ['Approve', 'Request changes', 'Comment'])
     assert.deepEqual(slack.posts, [{
       channel: 'UBEN1', text: `Please review version 1 in Sruja: ${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`,
-      blocks: reviewBlocks(1, `${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`, target),
+      blocks: reviewBlocks(1, `${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`, target, 'FPRIVATE'),
       unfurl_links: false, unfurl_media: false,
     }])
     await card.getByText('Slack: sent', { exact: true }).waitFor()
@@ -321,7 +345,7 @@ export async function checkSlackNotify(browser) {
     const { slackInteractions } = await vite.ssrLoadModule('/server/src/slackInteractions.ts')
     const createPilot = () => {
       const db = aFakeDb()
-      const workspaces = slackWorkspaces(db, { appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
+      const workspaces = slackWorkspaces(db, { previews: true, appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
       return startService(vite, FIRST, { RECORDS: shareRecords(db, undefined, workspaces), SLACK_NOTIFY: true,
         CHAT_REVIEWS: chatReviews(db, {
           authenticate: async () => false,

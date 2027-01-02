@@ -1,4 +1,4 @@
-import { SLACK_SCOPES } from '../server/src/slackRules.ts'
+import { slackScopes } from '../server/src/slackRules.ts'
 
 // Only the public service origin belongs in this file. Do not print rejected input.
 const origin = process.env.SLACK_CALLBACK_ORIGIN?.trim().replace(/\/+$/, '')
@@ -15,7 +15,7 @@ if (!origin || !URL.canParse(origin) || !origin.startsWith('https://') || new UR
     },
     oauth_config: {
       redirect_urls: [`${origin}/slack/callback`],
-      scopes: { bot: SLACK_SCOPES },
+      scopes: { bot: slackScopes(process.argv.includes('--previews')) },
     },
     settings: {
       org_deploy_enabled: false, socket_mode_enabled: false, token_rotation_enabled: false,

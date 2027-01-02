@@ -20,7 +20,7 @@ const pendingIn = (data: Record<string, unknown>) => readSlackPending(readJson(d
 const ranOut = (pending: { at: string }, now: Date) => now.getTime() - Date.parse(pending.at) > SLACK_CONNECT_FOR
 
 /** What the link and the review still say about telling this reviewer, as they are in the transaction. */
-type Due = { doc: ShareDoc; review: StoredReview; email: string; generation: number; installation: SlackInstallation; token: string }
+type Due = { previewJson?: string; doc: ShareDoc; review: StoredReview; email: string; generation: number; installation: SlackInstallation; token: string }
 
 /**
  * Everything a notice needs to stand, read in the transaction that read the link as it is now: the sender may publish, the link
@@ -40,7 +40,8 @@ async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord
   if (!liveReview(current, row, now)) return { error: 'review-missing' }
   const review = JSON.parse(String(row.review)) as StoredReview
   // The version's own copy must still be kept: a link to one that left the history opens nothing.
-  if (!(await publishedVersionOf(db, tx, current.id, current, asked.version))) return { error: 'review-missing' }
+  const snapshot = await publishedVersionOf(db, tx, current.id, current, asked.version)
+  if (!snapshot) return { error: 'review-missing' }
   const email = asked.reviewer
   if (workspaces && !email.endsWith('@' + current.teamDomain) &&
     !(current.access?.audience === 'named' && current.access.readers.some(one => one.external && one.email === email))) return { error: 'reviewer-shut-out' }
@@ -55,7 +56,8 @@ async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord
     ? (grant && grant.id === installation.grantId && grant.teamId === installation.teamId ? grant.token : undefined)
     : installation.token
   if (!token) return { error: 'slack-none' }
-  return { doc, review, email, generation: generationOf(review, email), installation, token }
+  const previewJson = asked.preview && grant?.previews && workspaces?.scopes.includes('files:write') ? snapshot.diagramJson : undefined
+  return { doc, review, email, previewJson, generation: generationOf(review, email), installation, token }
 }
 
 export function slackRecords(db: ShareDb, clock: () => Date = () => new Date(), slackWorkspaces?: SlackWorkspaces) {
@@ -153,7 +155,7 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date(), 
           notified: { ...(due.review.notified ?? {}), [due.email]: entry },
           notifiedByWorkspace: { ...(due.review.notifiedByWorkspace ?? {}), [historyKey]: entry },
         }))
-        return { claimId, slackId: due.installation.id, token: due.token, teamId: due.installation.teamId, email: due.email, generation: due.generation, linkMadeAt: current.createdAt.toISOString(), version: asked.version }
+        return { ...(due.previewJson ? { previewJson: due.previewJson } : {}), claimId, slackId: due.installation.id, token: due.token, teamId: due.installation.teamId, email: due.email, generation: due.generation, linkMadeAt: current.createdAt.toISOString(), version: asked.version }
       })
     },
     async recheckSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest, claim: SlackClaim): Promise<boolean> {
@@ -161,7 +163,7 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date(), 
         const due = await noticeDue(tx, db, current, sender, asked, now, slackWorkspaces)
         if ('error' in due) return false
         // The claim itself: still the one waiting, made under the installation and workspace that are there now, for this generation of the place.
-        if (due.installation.id !== claim.slackId || due.installation.teamId !== claim.teamId) return false
+        if (due.previewJson !== claim.previewJson || due.installation.id !== claim.slackId || due.installation.teamId !== claim.teamId) return false
         const entry = noticeEntryFor(due.review, claim.teamId, due.email, claim.generation)
         return entry !== undefined && entry.claimId === claim.claimId && entry.slackId === claim.slackId && entry.teamId === claim.teamId && entry.state === 'pending' && entry.generation === claim.generation && due.generation === claim.generation
       })

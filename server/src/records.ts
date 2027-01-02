@@ -113,7 +113,7 @@ export type FeedbackResult = { tasks: (TaskSummary & { thread: string })[] } | L
 export type ReviewResult = LinkReview | ReviewReceipt | { error: 'review-missing' | 'review-role' | 'review-exists' | 'reviewers' | 'reviews-full' }
 
 /** A notice to one reviewer that was claimed for sending: the token to send with, and everything the claim is keyed by. */
-export type SlackClaim = { claimId: string; slackId: string; token: string; teamId: string; email: string; generation: number; linkMadeAt: string; version: number }
+export type SlackClaim = { previewJson?: string; claimId: string; slackId: string; token: string; teamId: string; email: string; generation: number; linkMadeAt: string; version: number }
 /** Why nothing is sent. `slack-duplicate` says what became of the earlier notice to this assignment, which is not sent again. */
 export type SlackRefusal =
   | { error: 'review-role' | 'review-missing' | 'slack-none' | 'slack-scope' | 'reviewer-gone' | 'reviewer-decided' | 'reviewer-shut-out' }
