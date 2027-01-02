@@ -490,6 +490,55 @@ Public pages (`GET /d/<id>`, `GET /d/<id>/card.png`), publish/withdraw/copy/open
 6. Public pages load zero scripts and zero analytics trackers (`script-src 'none'; connect-src 'none'`, `Referrer-Policy: no-referrer`). Stored inline SVGs carry `svgVersion` so renderer updates automatically re-render from the authoritative validated JSON payload.
 7. Remember the GitHub sign-in distinction: `#1549` skips Turnstile for confirmed GitHub sign-ins on *sealed* links, while `#1495` keeps Turnstile required for GitHub sign-ins when publishing a *public page*. `POST /showcase/pages` requires explicit `{ diagram, creditConfirmed: true, creditName? }` confirmation (never inferred from email).
 
+### Rehearse the website publish with the `/d/**` rule (#1491)
+
+Before #1500, use **Rehearse hosting** on a preview channel. The job rejects the reserved `live` channel
+and uses only `hosting:channel:deploy`, which cannot publish to either live site. The two builds and
+temporary config stay together under `$RUNNER_TEMP`. Firebase Auth domain sync is disabled.
+
+1. The production trust condition rejects manual runs. As a maintainer, set the project ID and update
+   the `github-app` provider by hand to allow this workflow as well as the existing push job.
+
+   ```sh
+   export PROJECT_ID=your-project
+   export REPO=sruja-ai/sruja
+
+   gcloud iam workload-identity-pools providers update-oidc github \
+     --location=global --project="$PROJECT_ID" --workload-identity-pool=github-app \
+     --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main' && has(assertion.environment) && assertion.environment=='app-hosting' && ((assertion.workflow_ref=='$REPO/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push') || (assertion.workflow_ref=='$REPO/.github/workflows/rehearse-hosting.yml@refs/heads/main' && assertion.event_name=='workflow_dispatch'))"
+   ```
+
+2. Dispatch **Rehearse hosting** on `main` with `with_rule` on only after Check has published the main tip.
+   The job checks that the latest successful main push matches the dispatched commit.
+   Keep `SHOWCASE` off during rehearsal. With it on, page OPTIONS returns 204 and verification fails.
+3. Read the deployment failure. Bind a custom role containing only the missing permission to
+   `sruja-app-publisher` on the `sruja-share` service, or use the narrowest predefined role
+   containing it. Record the role and permission names below. Never record credentials.
+4. Rerun until it passes and record the passing run link below in a follow-up docs commit.
+5. On the same channel, turn `with_rule` off to revert only the rule. Then turn it on again for a
+   marketing-only publish with the rule present. Both runs must pass.
+6. Check the table from `scripts/verify-hosting-preview.mjs`. Marketing responses must match
+   `https://sruja.ai` in status, content type, redirect path and body bytes, including 404s.
+   The job also compares the three configured security headers on `/` and `/home.css`.
+   With the rule off, the diagram page GET must match live too.
+   With the rule on and `SHOWCASE` off, `OPTIONS /d/<id>` and `GET /d/<id>/card.png` must return
+   404 JSON `{"error":"unknown"}`. A browser GET of the page must return the service's neutral
+   HTML 404 with `noindex`, distinct from the marketing 404. Any mismatch fails the job.
+   The channels and their URLs expire automatically.
+
+Once #1491 and #1500 are finished, narrow the `github-app` condition back to the production-only expression in [`docs/app-hosting.md`](app-hosting.md).
+
+```sh
+gcloud iam workload-identity-pools providers update-oidc github \
+  --location=global --project="$PROJECT_ID" --workload-identity-pool=github-app \
+  --attribute-condition="assertion.repository=='sruja-ai/sruja' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='sruja-ai/sruja/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push' && has(assertion.environment) && assertion.environment=='app-hosting'"
+```
+
+#### Record
+
+- Missing permission and role: to be recorded after the first run
+- Passing run: to be recorded after the first run
+
 ## Card drawing image and measurements
 
 The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licence (`OFL.txt`) and
