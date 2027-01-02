@@ -63,7 +63,10 @@ function RequestForm({ share, linkMadeAt, latestVersion, place, onClose }: Props
 
   const write = (part: Partial<Request>) => {
     const next = { ...request, ...part }
-    if (part.people !== undefined) setConsent('')
+    if (part.people !== undefined) {
+      setConsent('')
+      setTrouble(null)
+    }
     setRequest(next)
     keepDiscussionDraft(place, next.people === '' && next.note === '' ? '' : JSON.stringify(next))
   }
@@ -83,29 +86,29 @@ function RequestForm({ share, linkMadeAt, latestVersion, place, onClose }: Props
     <form className="discussion__write version-review__form" aria-label={`Ask for a review of version ${version}`} onSubmit={(event) => { event.preventDefault(); submit() }}>
       <label className="field__label" htmlFor={`${id}-people`}>Who should review version {version}?</label>
       <textarea
-        ref={peopleBox} id={`${id}-people`} className="text-input text-area" rows={2} value={request.people} readOnly={sending} inputMode="email" autoCapitalize="none" spellCheck={false}
+        ref={peopleBox} id={`${id}-people`} className="text-input text-area" rows={1} value={request.people} readOnly={sending} inputMode="email" autoCapitalize="none" spellCheck={false}
         aria-describedby={`${id}-help ${id}-trouble`} onChange={(event) => write({ people: event.target.value })}
       />
       <p id={`${id}-help`} className="share__note">
-        Enter up to 10 emails, separated by commas or spaces. Everyone listed must approve. Leave out yourself and the publisher.
+        Up to 10 emails, separated by commas. Everyone listed must approve.
       </p>
       {needsGrant && <label className="review-grant">
         <input name="grant-review-access" type="checkbox" disabled={sending} checked={consent === scope} onChange={event => setConsent(event.target.checked ? scope : '')} />
         <span><strong>{external ? 'Grant access outside your Workspace' : 'Grant reader access'}</strong>
           <span>{missing.join(', ')}</span>
-          These readers can see past and future versions, review notes and decisions until removed or the link expires.
-          {external && ' External readers must sign in with Google.'}
+          Includes past and future versions, review notes and decisions until removal or expiry.
+          {external && ' Use Gmail or a matching Google Workspace account.'}
         </span>
       </label>}
       {owned?.audience === 'workspace' && reviewers.some(email => email.includes('@') && !email.endsWith('@' + self?.hd)) &&
         <p className="share__note is-warning">For external reviewers, choose Limit to named people in Link settings first.</p>}
       <label className="field__label" htmlFor={`${id}-note`}>Note for the reviewers (optional)</label>
-      <textarea id={`${id}-note`} className="text-input text-area" rows={2} value={request.note} readOnly={sending} onChange={(event) => write({ note: event.target.value })} />
-      <p className="share__note">No email is sent. After saving, copy the review link{import.meta.env.VITE_SLACK_NOTIFY === '1' && ' or notify a reviewer in Slack'}.</p>
+      <textarea id={`${id}-note`} className="text-input text-area" rows={1} value={request.note} readOnly={sending} onChange={(event) => write({ note: event.target.value })} />
+      <p className="share__note">No email is sent. Share the link{import.meta.env.VITE_SLACK_NOTIFY === '1' && ' or send a Slack DM'} after saving.</p>
       {latestVersion !== version && <p className="share__note is-warning" role="status">Version {latestVersion} has been published since you opened this form. You are asking about version {version}. Cancel to ask about the newer one.</p>}
       <p ref={warning} id={`${id}-trouble`} className="share__note is-warning" role="status">{trouble}</p>
       <div className="discussion__buttons">
-        <button type="submit" className="button button--primary" disabled={needsGrant && consent !== scope} aria-disabled={sending || (needsGrant && consent !== scope)}>{sending ? 'Saving…' : needsGrant ? 'Grant access and request review' : 'Ask for the review'}</button>
+        <button type="submit" className="button button--primary" disabled={needsGrant && consent !== scope} aria-disabled={sending || (needsGrant && consent !== scope)}>{sending ? 'Sending…' : needsGrant ? 'Grant access and request review' : 'Ask for the review'}</button>
         <button type="button" className="button" aria-disabled={sending} onClick={() => {
           if (sending) return
           keepDiscussionDraft(place, '')

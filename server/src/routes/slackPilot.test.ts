@@ -40,11 +40,11 @@ async function pilot() {
     SLACK_CALLBACK_ORIGIN: 'https://share.example', REVIEW_WRITES: true, SLACK_NOTIFY: true,
     clientAddress: () => '192.0.2.1', SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
   }
-  async function call(uid: string, id: string, body?: unknown, path = '/slack', method = body ? 'POST' : 'GET', hd = domain) {
+  async function call(uid: string, id: string, body?: unknown, path = '/slack', method = body ? 'POST' : 'GET', hd = domain, personal = hd === 'gmail.com') {
     const request = new Request('https://share.example/s/' + id + path, {
       method, headers: { Authorization: 'Bearer ' + uid, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     })
-    const who = { uid, email: uid + '@' + hd, emailVerified: true, ...(hd === 'gmail.com' ? { personalGoogle: true } : { hd }), authTime: now / 1000, signInProvider: 'google.com' }
+    const who = { uid, email: uid + '@' + hd, emailVerified: true, ...(personal ? { personalGoogle: true } : { hd }), authTime: now / 1000, signInProvider: 'google.com' }
     const res = await answer(request, { ...env, verifyFirebase: async () => who }, () => now)
     const text = await res.text()
     expect(text).not.toContain(token)
@@ -69,7 +69,7 @@ async function pilot() {
     }), env, () => now)
   }
   const uninstall = () => event({ type: 'app_uninstalled' })
-  return { call, connect, publish, provider, install, grant, event, uninstall, made, tick: (ms = 2000) => { now += ms } }
+  return { call, records: env.RECORDS!, connect, publish, provider, install, grant, event, uninstall, made, tick: (ms = 2000) => { now += ms } }
 }
 
 it('requires an unambiguous invitation, HTTPS and separate credentials', () => {
@@ -207,7 +207,10 @@ it('grants named access atomically, sends one private notice and checks the boun
   expect((await ask(revision)).status).toBe(201)
   expect(provider.postDirect).not.toHaveBeenCalled()
   expect((await audience('workspace')).status).toBe(403)
+  for (const action of ['invite', 'offer']) expect((await access({ action, email: reviewer })).status).toBe(403)
   expect((await visitor('')).status).toBe(200)
+  expect((await visitor('/versions/1')).status).toBe(200)
+  expect((await visitor('/versions')).status).toBe(200)
   expect((await visitor('/access')).body.part).toBe('reader')
   expect((await visitor('/review')).body.canRequest).toBe(false)
   expect((await visitor('/slack')).status).toBeGreaterThanOrEqual(400)
@@ -239,4 +242,21 @@ it('cancels delivery when a named external reader is removed during Slack lookup
   }
   expect((await call('ana', first, { ...version, action: 'notify', reviewer })).status).toBe(409)
   expect(provider.postDirect).not.toHaveBeenCalled()
+})
+
+it('requires a matching Workspace for company addresses and rechecks removal while reading a pinned version', async () => {
+  const { call, records, made } = await pilot()
+  const email = 'visitor@other.example'
+  const grantRevision = (await call('ana', first, { action: 'set-audience', audience: 'named' }, '/access')).body.revision
+  expect((await call('ana', first, { action: 'request', linkMadeAt: made, version: 1, reviewers: [email], grantRevision }, '/review')).status).toBe(201)
+  const read = (personal: boolean) => call('visitor', first, undefined, '/versions/1', 'GET', 'other.example', personal)
+  expect((await read(true)).status).toBe(403)
+  expect((await read(false)).status).toBe(200)
+  const versions = records.versions.bind(records)
+  vi.spyOn(records, 'versions').mockImplementationOnce(async (id, link) => {
+    const loaded = await versions(id, link)
+    await call('ana', first, { action: 'remove-reader', email }, '/access')
+    return loaded
+  })
+  expect((await read(false)).status).toBe(403)
 })

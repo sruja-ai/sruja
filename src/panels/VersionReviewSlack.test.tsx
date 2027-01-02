@@ -284,7 +284,10 @@ describe('VersionReviewSlack', () => {
     // Nothing is offered or said, and both stay on the page empty for a screen reader: the sheet takes them out of the flow while they are.
     expect(publisher.draw()).toContain('version-review-slack__actions"></div>')
     expect(publisher.draw()).toContain('role="status"></p>')
-    const decided = panelTest(() => renderToStaticMarkup(<VersionReviewSlack share={SHARE} linkMadeAt={MADE} version={2} reviewers={[]} owner />))
+    const setup = panelTest(() => renderToStaticMarkup(<VersionReviewSlack share={SHARE} linkMadeAt={MADE} version={2} reviewers={[]} owner />))
+    setup.reset()
+    expect(textOf(setup.draw())).not.toContain('Everyone asked has decided')
+    const decided = panelTest(() => renderToStaticMarkup(<VersionReviewSlack share={SHARE} linkMadeAt={MADE} version={2} reviewers={reviewers.filter(one => one.decision)} owner />))
     decided.reset()
     expect(textOf(decided.draw())).toContain('Everyone asked has decided, so there is nobody left to tell')
   })

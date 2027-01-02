@@ -231,6 +231,7 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
     if (!EMAIL.test(email) || (email === self && asked.action !== 'remove')) return refused('bad-request')
     const known = access.publishers.find((one) => one.email === email)
     if (asked.action === 'remove') return known ? changed('removed', { publishers: without(email) }, email) : refused('nothing-open')
+    if (access.readers.some(one => one.external && one.email === email)) return refused('not-allowed')
     // Only a page from before named readers asks this. It did not say that the person would have to be named first.
     if (needsReader(access, email)) return refused('changed')
     if (asked.action === 'offer') return changed('offered', { offer: { email, by: self, since: at } }, email)

@@ -27,7 +27,7 @@ export function externalReader(link: ReadableLink, who: Who, at: number): boolea
   const email = verifiedPerson(who).email.toLowerCase()
   const domain = email.split('@')[1]
   return !!link.teamDomain && !link.personalTeam && !!domain && domain !== link.teamDomain &&
-    who.signInProvider === 'google.com' && (who.personalGoogle === true || who.hd === domain) &&
+    who.signInProvider === 'google.com' && (domain === 'gmail.com' ? who.personalGoogle === true : who.hd === domain) &&
     signInIsFresh(who, at) && link.access?.audience === 'named' &&
     link.access.readers.some(one => one.external === true && one.email === email && (!one.uid || one.uid === who.uid))
 }

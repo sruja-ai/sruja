@@ -110,3 +110,20 @@
   height: 1.125rem;
   accent-color: var(--accent-strong);
 }
+.version-review__summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-8);
+  align-items: center;
+}
+.version-review__summary .button {
+  justify-self: end;
+  grid-column: 2;
+}
+.version-review__form .text-area {
+  min-height: var(--space-44);
+}
+.version-review__form .version-review-slack {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-12);
+}

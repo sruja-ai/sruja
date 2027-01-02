@@ -134,6 +134,9 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
 
   return (
     <section className="version-review-handoff" aria-label={`Share version ${version} for review`}>
+      {import.meta.env.VITE_SLACK_NOTIFY === '1' && slackShown && (
+        <VersionReviewSlack share={share} linkMadeAt={linkMadeAt} version={version} reviewers={reviewers} owner={access.heard?.part === 'owner'} />
+      )}
       <p className="version-review-handoff__heading">Share version {version} for review</p>
       {state.kind === 'ready' && (
         <p className="share__note">
@@ -162,9 +165,6 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
       <p className={statusIsWarning ? 'share__note is-warning' : 'share__note'} role="status">
         {statusText}
       </p>
-      {import.meta.env.VITE_SLACK_NOTIFY === '1' && slackShown && (
-        <VersionReviewSlack share={share} linkMadeAt={linkMadeAt} version={version} reviewers={reviewers} owner={access.heard?.part === 'owner'} />
-      )}
       {import.meta.env.VITE_TEAMS_NOTIFY === '1' && teamsShown && (
         <VersionReviewTeams
           share={share}

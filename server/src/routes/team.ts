@@ -76,6 +76,16 @@ export async function teamHead(request: Request, env: Env, record: ShareRecord |
   })
 }
 
+// Recheck the external grant after loading a version or history, including removal during the read.
+async function stillAdmitted(env: Env, { record, who }: Exclude<TeamAccess, Response>, now: () => number) {
+  if (matchesTeam(record, who, now())) return true
+  const current = await env.RECORDS!.get(record.id, 'summary')
+  const at = now()
+  return current?.mode === 'team' && current.createdAt.getTime() === record.createdAt.getTime() &&
+    current.expiresAt.getTime() > at && externalReader(current, who, at) &&
+    current.access?.readers.some(one => one.external && one.uid === who.uid && one.email === who.email?.toLowerCase())
+}
+
 // The whole history of a team link: when each version was published, by whom, and what it said — never a diagram body.
 export async function teamVersions(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed, true)
@@ -83,6 +93,7 @@ export async function teamVersions(request: Request, env: Env, name: string, rec
   if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   // A publish after this snapshot could have followed a revocation.
   const history = (await env.RECORDS!.versions(name, access.record)).filter((one) => one.n <= (access.record.version ?? 1))
+  if (!(await stillAdmitted(env, access, now))) return reply(403, allowed, { error: 'restricted' })
   return reply(200, allowed, {
     versions: history.map((version) => ({
       n: version.n,
@@ -103,6 +114,7 @@ export async function teamOneVersion(request: Request, env: Env, name: string, o
   if (old > (access.record.version ?? 1)) return reply(404, allowed, { error: 'none' })
   const published = (await env.RECORDS!.versions(name, access.record)).find((version) => version.n === old)
   if (!published) return reply(404, allowed, { error: 'none' })
+  if (!(await stillAdmitted(env, access, now))) return reply(403, allowed, { error: 'restricted' })
   let diagram: unknown = null
   try {
     diagram = JSON.parse(published.diagramJson)
