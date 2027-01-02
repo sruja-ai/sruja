@@ -13,7 +13,7 @@ at the end of the window, whichever comes first.
    and run this from the repository root after installing dependencies.
 
    ```sh
-   npm run -s cli -- questions architecture/system.json
+   bun run --silent cli questions architecture/system.json
    ```
 
 2. Spend up to two minutes looking for one question that changes your plan.
@@ -27,7 +27,7 @@ at the end of the window, whichever comes first.
 
    ```sh
    base=$(git merge-base origin/main HEAD) &&
-     npm run -s cli -- diff --base "$base" architecture/system.json
+     bun run --silent cli diff --base "$base" architecture/system.json
    ```
 
    An unchanged drawing tells you only that the model stayed the same.
@@ -89,7 +89,7 @@ in this dry run. The other five remain open.
 Reproduce the table at that revision with the installed dependencies.
 
 ```sh
-npm run -s cli -- questions --json architecture/system.json
+bun run --silent cli questions --json architecture/system.json
 ```
 
 Count `questions` by `kind` and inspect the `blocking` array for each diagram.

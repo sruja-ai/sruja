@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { build, type Plugin } from 'vite'
 import { TEST_RUNNER_EXCLUDES } from './scripts/testRunnerExcludes.ts'
+import { testWorkerLimit } from './scripts/testWorkers.ts'
 
 // Only modules reachable by static imports from an entry belong in startup JS.
 // Two lazy sheets sharing a helper should not pull it into the first load.
@@ -162,6 +163,7 @@ export default defineConfig({
     // threads reuses worker threads across files (~35% less CPU time than spawning 199 child processes)
     // without vmThreads' cross-realm instanceof caveats.
     pool: 'threads',
+    maxWorkers: testWorkerLimit(),
     css: {
       // Two tests read the style sheets as text, to hold the wording and the colours to what they
       // should be. Left to itself, the test runner hands an imported style sheet back empty.
@@ -171,12 +173,12 @@ export default defineConfig({
       // What counts as covered (issue #322): the production code of the page, the CLI and the
       // repo's own scripts. What is left out, each with the reason: test files, which are the
       // measure and not the thing measured; the browser walks and the fixture the acceptance
-      // walks start from, which run under their own Playwright commands (npm run smoke:*,
-      // npm run acceptance:*), so this runner can never cover them and counting them puts a
+      // walks start from, which run under their own Playwright commands (bun run smoke:*,
+      // bun run acceptance:*), so this runner can never cover them and counting them puts a
       // permanent zero in the aggregate no test could answer — the seed fixtures those walks
       // build on (perf-seed.mjs, and the map and review seeds in it) stay counted, a unit test
       // beside each covers part of them; and the share service, which has its own run
-      // (npm run coverage:server). Any other file no test touches still counts, at zero, so the
+      // (bun run coverage:server). Any other file no test touches still counts, at zero, so the
       // number cannot be raised by narrowing the scope beyond what is named here.
       include: ['src/**/*.{ts,tsx}', 'cli/src/**/*.ts', 'scripts/**/*.{ts,mjs}'],
       exclude: [

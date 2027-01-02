@@ -1,4 +1,4 @@
-// VITE_SHARE_SERVICE=https://mock.invalid npm run dev -- --port 5370
+// VITE_SHARE_SERVICE=https://mock.invalid bun run dev --port 5370
 // No external service calls. Turnstile and both drawing responses are simulated.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'

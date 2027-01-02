@@ -9,11 +9,11 @@ For a one-off review of an existing diagram, you can [connect an agent over MCP]
 - **Claude Code or Codex**. Use the local marketplace from a Sruja checkout or a build your team hosts.
 - **Gemini CLI**. [Install the extension](#install-in-gemini-cli) from its repository or link a local build.
 
-To build locally, use Node.js 26 or later. Run these commands at the root of the Sruja repository.
+Build with Bun. The plugin runs on Node.js 26 or later. Run these commands at the root of the Sruja repository.
 
 ```sh
-npm install
-npm run build:plugins
+bun install --frozen-lockfile
+bun run build:plugins
 ```
 
 This writes the Claude Code and Codex plugins (and their marketplaces) plus the

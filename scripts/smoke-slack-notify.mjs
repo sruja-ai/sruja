@@ -1,4 +1,4 @@
-// Run with VITE_VERSION_REVIEW=1 VITE_SLACK_NOTIFY=1 node scripts/smoke-slack-notify.mjs, or as part of smoke:chromium. The owner
+// Run with VITE_VERSION_REVIEW=1 VITE_SLACK_NOTIFY=1 bun scripts/smoke-slack-notify.mjs, or as part of smoke:chromium. The owner
 // connects a link to a Slack workspace, tells one reviewer privately, and finds the copy fallback still there. Slack is stood in
 // for: nothing leaves this machine, and the token never reaches the browser.
 import assert from 'node:assert/strict'
@@ -363,7 +363,7 @@ export async function checkSlackNotify(browser) {
   }
 }
 
-// Run on its own: node scripts/smoke-slack-notify.mjs
+// Run on its own: bun scripts/smoke-slack-notify.mjs
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { chromium } = await import('playwright')
   const browser = await chromium.launch()

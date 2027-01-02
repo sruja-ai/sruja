@@ -150,7 +150,12 @@ function runChild(request: CardRequest, options: Resolved): Promise<Outcome> {
 /** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
 export type CardDrawer = { draw(request: CardRequest): Promise<DrawnCard> }
 
-/** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
+// Bun accepts --max-old-space-size but does not enforce the V8 limit. Resolve Node
+// in the parent so the worker can still start with an empty environment except MALLOC_ARENA_MAX.
+declare const Bun: { which(name: string): string | null }
+const cardRuntime = typeof Bun === 'undefined' ? process.execPath : Bun.which('node')
+
+/** Draw in a separate, heap-limited process. Missing runtimes use the existing bare-card fallback. */
 export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
   const resolved: Resolved = {
     timeMs: options.timeMs ?? CARD_LIMITS.timeMs,
@@ -160,7 +165,7 @@ export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
     maxWaiting: options.maxWaiting ?? MAX_WAITING,
     pollMs: options.pollMs ?? POLL_MS,
     worker: options.worker ?? WORKER,
-    execPath: options.execPath ?? process.execPath,
+    execPath: options.execPath ?? cardRuntime ?? '',
     rssOf: options.rssOf ?? residentOfLinux,
   }
   // The line: each caller waits for the one before it, and lets the next go when done.

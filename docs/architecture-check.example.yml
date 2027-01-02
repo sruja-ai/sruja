@@ -35,6 +35,10 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.5.0'
+          no-cache: true
       - name: Compare the changed diagram files
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -52,9 +56,10 @@ jobs:
             fail "the comparison tool could not be fetched at commit $TOOL_COMMIT; no diagram was compared."
           fi
           [ "$(git -C "$TOOL" rev-parse HEAD)" = "$TOOL_COMMIT" ] || fail "the fetched comparison tool is not commit $TOOL_COMMIT; no diagram was compared."
-          # Only the runtime dependencies, and no package install script runs.
-          if ! ( cd "$TOOL" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/npm-ci.log" 2>&1 ); then
-            cat "$RUNNER_TEMP/npm-ci.log" >&2
+          # Bun reads package-lock.json at the original pin and bun.lock at newer pins.
+          # Install only runtime dependencies and never run package install scripts.
+          if ! ( cd "$TOOL" && bun install --production --frozen-lockfile --ignore-scripts > "$RUNNER_TEMP/bun-install.log" 2>&1 ); then
+            cat "$RUNNER_TEMP/bun-install.log" >&2
             fail "the comparison tool could not be installed; no diagram was compared."
           fi
           if ! node "$TOOL/cli/src/main.ts" architecture-check "origin/$BASE_REF" > "$SUMMARY"; then

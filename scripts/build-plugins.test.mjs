@@ -12,7 +12,7 @@ import pkg from '../package.json' with { type: 'json' }
 const run = promisify(execFile)
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
-/** A build as the npm script makes it, in a folder of this test's own. */
+/** A build as the Bun script makes it, in a folder of this test's own. */
 let built
 /** One plugin copied out of the repository, so no `node_modules` of this checkout can answer for it. */
 let elsewhere
@@ -116,7 +116,7 @@ describe('the plugin build', () => {
     expect(packages.map((entry) => entry.name).sort()).toEqual(['ajv', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 'require-from-string'])
     // One file for the tool itself, with no assets folder beside it: the tool is reached through cli/sruja.js alone.
     // The editor beside it is what the local link serves, and nothing else reaches it.
-    expect(await readdir(join(built, 'codex/sruja/cli'))).toEqual(['editor', 'package.json', 'sruja.js'])
+    expect((await readdir(join(built, 'codex/sruja/cli'))).sort()).toEqual(['editor', 'package.json', 'sruja.js'])
     expect(JSON.parse(await readFile(join(built, 'codex/sruja/cli/editor/files.json'), 'utf8')).files).toEqual(expect.arrayContaining(['index.html']))
     const page = await readFile(join(built, 'codex/sruja/cli/editor/index.html'), 'utf8')
     // The checklist opens only on click. Hosted metadata, scripts and resource URLs must still be absent.

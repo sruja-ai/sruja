@@ -1,4 +1,4 @@
-// Run with VITE_VERSION_REVIEW=1 VITE_TEAMS_NOTIFY=1 node scripts/smoke-teams-notify.mjs.
+// Run with VITE_VERSION_REVIEW=1 VITE_TEAMS_NOTIFY=1 bun scripts/smoke-teams-notify.mjs.
 // Mocks Entra OAuth and Bot Connector REST delivery locally on desktop (1440x900) and phone (390x844).
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'

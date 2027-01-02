@@ -9,9 +9,8 @@ const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8')
 const ENTRIES = ['server/src/main.ts', 'server/src/card/drawer.ts', 'server/src/card/worker.ts']
 
 /**
- * What `entry` loads when it runs: the files, relative to the repository root, and the npm packages
- * it names. An `import type` is left out, because Node removes it. `import { type A }` counts: Node
- * still loads that file. A package the service does not draw with is not loaded until a card is asked for.
+ * Collect the files and packages loaded by each entry. A top-level `import type` is erased.
+ * Count inline type imports conservatively so the image includes every runtime dependency.
  */
 function loadedFrom(entry: string): { files: string[]; packages: string[] } {
   const files = new Set<string>()
@@ -71,10 +70,18 @@ it('loads the rasteriser only in the worker, never where the service starts', ()
   expect(loadedFrom('server/src/card/worker.ts').packages).toEqual(['@resvg/resvg-js'])
 })
 
-// The moving `26-slim` tag would let upstream changes into the image unreviewed, so every stage pins one digest.
-it('builds every image stage from the same pinned digest of node:26-slim', () => {
+// A moving image tag would let upstream changes into the image unreviewed, so every stage pins one digest.
+it('pins the isolated Node renderer and both Bun stages and runs as the unprivileged Bun user', () => {
   const fromLines = read('server/Dockerfile').match(/^FROM.*$/gm) ?? []
-  const digestOf = (line: string) => line.match(/^FROM node:26-slim@(sha256:[0-9a-f]{64})( AS build)?$/)?.[1]
+  const version = read('.bun-version').trim()
+  const image = 'FROM oven/bun:' + version + '-slim@'
+  const digestOf = (line: string) => line.startsWith(image)
+    ? line.slice(image.length).match(/^(sha256:[0-9a-f]{64})( AS build)?$/)?.[1] : undefined
+  expect(read('server/Dockerfile')).toContain('bun install --production --frozen-lockfile')
+  expect(read('server/Dockerfile')).toMatch(/\nUSER bun\n/)
+  expect(read('server/Dockerfile')).toContain('CMD ["bun", "--no-install", "src/main.ts"]')
+  expect(fromLines.shift()).toMatch(/^FROM node:26-slim@sha256:[0-9a-f]{64} AS card-runtime$/)
+  expect(read('server/Dockerfile')).toContain('COPY --from=card-runtime /usr/local/bin/node /usr/local/bin/node')
   const digests = fromLines.map(digestOf)
   expect(digests).toHaveLength(2)
   expect(digests[0]).toBeTypeOf('string')

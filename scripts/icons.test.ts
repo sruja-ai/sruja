@@ -5,7 +5,7 @@ import { render, renderIcons, renderOgImage } from './icons.ts'
 import type { Rendered } from './icons.ts'
 
 /*
- * The icons a browser and a phone ask for are rendered from two drawings by "npm run icons", and kept in public/ as they are,
+ * The icons a browser and a phone ask for are rendered from two drawings by "bun run icons", and kept in public/ as they are,
  * since a browser fetches them without running anything. This holds what is kept to what the drawings say, so the two cannot
  * drift apart unnoticed, and holds each file to what asks for it.
  */
@@ -39,7 +39,7 @@ describe('the icons a browser and a phone ask for', () => {
     expect(icons[1]!.images.map((image) => [image.width, image.height])).toEqual([[180, 180]])
   })
 
-  it('are kept in public/ as the drawings render them, so "npm run icons" is run after a drawing changes', () => {
+  it('are kept in public/ as the drawings render them, so "bun run icons" is run after a drawing changes', () => {
     for (const icon of icons) {
       const file = kept(icon.name)
       // A Windows icon file: six bytes of header, then sixteen for each image, the last four saying where the image starts.

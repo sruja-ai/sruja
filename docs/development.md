@@ -34,7 +34,7 @@ server/     The share service: one Cloud Run service in front of one private buc
 - What is on screen but not in the diagram (the selection, the open tab, the theme, messages) lives
   in a second store. It is never saved in the file and never in the history.
 - `model/`, `rules/` and `packs/` import nothing from React. They are plain TypeScript and pure
-  functions, tested in a node environment, and ready for an export format or an assistant later.
+  functions, tested in Vitest, and ready for an export format or an assistant later.
 
 ## Packages
 
@@ -54,4 +54,4 @@ Every package is here for one reason:
 | `oxlint` | Linting. [Tooling](decisions.md#tooling) says why. |
 | `@resvg/resvg-js` | Renders the icons from the drawings (dev dependency of the root app, none of it is in the browser bundle) and rasterises public diagram cards in the share service worker (pinned runtime dependency of `server/`, version `2.6.2`). |
 | `server/fonts/NotoSans-Regular.ttf` | Committed font for public diagram cards (Latin, Greek, Cyrillic). From `notofonts/noto-fonts` at commit `ffebf8c1ee449e544955a7e813c54f9b73848eac` (`hinted/ttf/NotoSans/NotoSans-Regular.ttf`, sha256 `b85c38ecea8a7cfb39c24e395a4007474fa5a4fc864f6ee33309eb4948d232d5`), SIL Open Font License 1.1 (`server/fonts/OFL.txt`, sha256 `0dab92d0544f7b233403f14b84a663bdbfa746982eda629e7f4f9ffe1b036feb`). By the owner's 2 January decision, cards are English-only for now and characters outside this font are omitted rather than shown as empty boxes. |
-| `npm` (in `server/`, installed separately) | Runs the share service from here, and its tests. |
+| Bun | Installs dependencies in the root and `server/` and runs the [local development commands](../CONTRIBUTING.md#set-up). |

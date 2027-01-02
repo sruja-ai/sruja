@@ -15,9 +15,10 @@ const repoRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const cliEntry = join(repoRoot, 'cli/src/main.ts')
 const examplesDir = join(repoRoot, 'examples')
 
+// The distributed helper runs on Node and its loader tests use Node module hooks.
 async function runCli(args, script = scriptPath, nodeArgs = []) {
   try {
-    const { stdout, stderr } = await execFileAsync(process.execPath, [...nodeArgs, script, ...args], {
+    const { stdout, stderr } = await execFileAsync('node', [...nodeArgs, script, ...args], {
       cwd: repoRoot,
     })
     return { code: 0, stdout, stderr }
@@ -103,7 +104,7 @@ describe('capabilities helper', () => {
     await withMissingImportMetaMain(async (nodeArgs, dir) => {
       const importer = join(dir, 'import-only.mjs')
       await writeFile(importer, `import { probeCapabilities } from ${JSON.stringify(scriptPath)}\nprocess.stdout.write(typeof probeCapabilities)\n`, 'utf8')
-      const { stdout, stderr } = await execFileAsync(process.execPath, [...nodeArgs, importer], { cwd: repoRoot })
+      const { stdout, stderr } = await execFileAsync('node', [...nodeArgs, importer], { cwd: repoRoot })
 
       assert.equal(stdout, 'function')
       assert.equal(stderr, '')

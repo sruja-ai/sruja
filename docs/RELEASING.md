@@ -25,7 +25,7 @@ The manifest starts at the root package version 0.1.0 and the bootstrap commit l
 
 - Compare user-facing changes with the [features page](../site/features/index.html) and [quick start](../site/docs/index.html). Check menu names, account requirements and what works locally.
 - For each feature release, add a dated highlight and a link to the tagged release in [What’s new](../site/whats-new/index.html). Describe one action a visitor can try. Keep unreleased changes out of the highlights.
-- Run `npm run build:home` and `npm test -- scripts/build-examples.test.mjs`. Check the relevant walkthrough on a phone and desktop.
+- Run `bun run build:home` and `bun run test scripts/build-examples.test.mjs`. Check the relevant walkthrough on a phone and desktop.
 
 ## Preserve the released examples
 
@@ -38,7 +38,7 @@ Use only public examples with synthetic data.
 Add a row to `FROZEN_FILES` in `src/io/releaseArchive.test.ts` for each new diagram.
 For a new input format, add its reader to `src/io/releaseInputs.test.ts`.
 Never edit an existing row or archived file. The required check rejects edits, renames and deletions
-even when a pull request also updates the expected blob id. Run `npm test` and investigate any
+even when a pull request also updates the expected blob id. Run `bun run test` and investigate any
 lost field before releasing another version.
 
 ## Publish the CLI package to npm

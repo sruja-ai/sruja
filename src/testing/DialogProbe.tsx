@@ -5,7 +5,7 @@ import { Dialog } from '../panels/Dialog.tsx'
  * The dialog the walk of the keys asks for. It marks nothing `data-first`, so the card itself takes
  * the focus first, and its controls are the cases the travel must answer: a link, a place to write,
  * and a button held disabled at the end — which is no stop at all, however near the end it stands.
- * Builds made for that walk (`VITE_SMOKE_DIALOG=1`, which `npm run smoke:dialog` makes) hold it,
+ * Builds made for that walk (`VITE_SMOKE_DIALOG=1`, which `bun run smoke:dialog` makes) hold it,
  * opened from the small button it sets on the page; any other build holds nothing.
  */
 export function DialogProbe() {

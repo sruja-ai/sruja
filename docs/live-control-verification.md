@@ -12,10 +12,10 @@ In another terminal run these checks.
 
 ```sh
 export FIRESTORE_EMULATOR_HOST=127.0.0.1:30973
-npm --prefix server test
-npx vitest run src/live
-node scripts/smoke-live-view.mjs
-node scripts/smoke-live-control.mjs
+bun run --cwd server test
+bun run test src/live
+bun scripts/smoke-live-view.mjs
+bun scripts/smoke-live-control.mjs
 ```
 
 The new walk starts two service instances with separate Firestore clients, a shared default links database and a separate live-sessions database in a unique emulator project. WebSocket connections alternate between instances. Sign-in and the team link are synthetic. Each engine uses isolated browser contexts for the owner and two readers, plus another connection as the first reader. The owner and second reader use 1440 × 900. The first reader uses a 390 × 844 touch viewport.

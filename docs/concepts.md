@@ -53,12 +53,12 @@ A **rule** describes what to check. A **test** runs a check against a particular
 
 In [Reporting reroute](examples/reporting-reroute.json), decision `d1` says only Payments may directly access Payments DB. The separate binding pairs that decision with Payments and Payments DB. The core database-access rule checks modeled connections against the pair. Reporting's direct read is one violated invariant finding. `check` exits 1. The written decision records the choice, the rule evaluates the binding and connection, and the finding is the result. The diagram describes intended design. A deployed service's route needs separate verification.
 
-To try these examples, clone the Sruja repository and run `npm ci` at its root with Node.js 26 or later. Then run each command from that same directory.
+To try these examples, clone the Sruja repository and run `bun install --frozen-lockfile` at its root with Bun. Then run each command from that same directory.
 
 | Command | Observed result |
 | --- | --- |
-| `npm run cli -- check docs/examples/reporting-reroute.json` | Exit 1. One violated invariant finding for Reporting's direct read, plus an advisory cache question. |
-| `npm run cli -- check docs/examples/team-archive/diagram.json` | Exit 0. Three advisory questions from the core pack and two custom policies. The restore question names both archives in one merged question. |
+| `bun run cli check docs/examples/reporting-reroute.json` | Exit 1. One violated invariant finding for Reporting's direct read, plus an advisory cache question. |
+| `bun run cli check docs/examples/team-archive/diagram.json` | Exit 0. Three advisory questions from the core pack and two custom policies. The restore question names both archives in one merged question. |
 
 These temporary copies of Reporting reroute show how the binding is checked.
 

@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node scripts/pre-commit.mjs
+exec bun scripts/pre-commit.mjs

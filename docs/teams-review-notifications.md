@@ -104,4 +104,4 @@ Do **not** deploy until a maintainer approves real tenant setup and credentials.
 
 - Unit tests: `server/src/teamsReviewRules.test.ts`, `server/src/teamsReviewTransport.test.ts`, `server/src/teamsReviewDelivery.test.ts`, `src/io/linkTeams.test.ts`, `src/panels/VersionReviewTeams.test.tsx`.
 - Firestore emulator integration test: `server/src/routes/teamsFirestore.test.ts` (connect, self-bind, 5 concurrent senders, uncertain dedup, publish preservation, disconnect + reinstall generation bump, mid-flight revocation during conversation creation, ownership transfer invalidation, cleanup on delete).
-- Playwright Chromium browser test (desktop `1440×900` + phone `390×844`): `VITE_VERSION_REVIEW=1 VITE_TEAMS_NOTIFY=1 node scripts/smoke-teams-notify.mjs`.
+- Playwright Chromium browser test (desktop `1440×900` + phone `390×844`): `VITE_VERSION_REVIEW=1 VITE_TEAMS_NOTIFY=1 bun scripts/smoke-teams-notify.mjs`.

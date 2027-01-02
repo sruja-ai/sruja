@@ -34,7 +34,15 @@ function checkedText(value: unknown, limit: number, warn: (problem: string) => v
 /** Whether these fields are small enough to keep. Values nested too deep to be written are not. */
 function areFieldsSmall(fields: [string, unknown][]): boolean {
   try {
-    return fields.length === 0 || JSON.stringify(fields, null, 2).length <= RESOURCE_EXTRA_LIMIT
+    // Every JSON container costs at least two characters. Stop before a deeply
+    // nested value makes the runtime build indentation or exhaust its stack.
+    let containers = 0
+    return fields.length === 0 || JSON.stringify(fields, (_key, value: unknown) => {
+      if (value !== null && typeof value === 'object' && ++containers * 2 > RESOURCE_EXTRA_LIMIT) {
+        throw new RangeError('Too many nested resource fields')
+      }
+      return value
+    }, 2).length <= RESOURCE_EXTRA_LIMIT
   } catch {
     return false
   }

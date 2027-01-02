@@ -4,11 +4,11 @@ Use the coding agent to inspect permitted source files and Sruja to explain the 
 
 ## Connect a project
 
-Clone the Sruja repository. From its root, build the local command-line tool with Node.js 26 or later.
+Clone the Sruja repository. From its root, build the local command-line tool with Bun. Run the compiled tool with Node.js 26 or later.
 
 ```sh
-npm ci
-npm run build:cli
+bun install --frozen-lockfile
+bun run build:cli
 ```
 
 In the project you want to design, set the absolute path to that build. Run the command for your client.

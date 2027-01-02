@@ -157,7 +157,7 @@ in all three.
 
 ## Checking a change
 
-`npm run check` holds the system: `system.test.ts` finds a colour, a weight, a line spacing, a
+`bun run check` holds the system: `system.test.ts` finds a colour, a weight, a line spacing, a
 space or a layer written by hand, a width asked about in another way, and an icon of another size.
 `tokens.test.ts` holds the themes together and keeps what carries words readable.
 

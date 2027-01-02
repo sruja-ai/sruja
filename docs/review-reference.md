@@ -6,13 +6,13 @@ Tested against source revision `9c189d9`. For shared terms and full detail, see
 
 ## Reproduce a check and a recovery
 
-Run these commands from the repository root with Node 26 or newer. Start with the failed
+Run these commands from the repository root with Bun. Start with the failed
 [`checkout-incident.json`](examples/checkout-incident.json) fixture.
 
 ### Check the incident
 
 ```sh
-npm run cli -- check \
+bun run cli check \
   docs/examples/checkout-incident.json
 ```
 
@@ -22,7 +22,7 @@ Orders twice, and Orders can retry Payments twice, so one request can reach Paym
 ### Check the repair
 
 ```sh
-npm run cli -- check \
+bun run cli check \
   docs/examples/checkout-fixed.json
 ```
 
@@ -31,11 +31,11 @@ This exits 0. Advisory questions can still appear. The fixed fixture removes ret
 ### Compare before and after
 
 ```sh
-npm run cli -- diff --gate \
+bun run cli diff --gate \
   docs/examples/checkout-incident.json \
   docs/examples/checkout-fixed.json
 
-npm run cli -- diff --gate \
+bun run cli diff --gate \
   docs/examples/checkout-fixed.json \
   docs/examples/checkout-incident.json
 ```
@@ -67,10 +67,10 @@ workdir=$(mktemp -d) || exit 1
 broken="$workdir/broken-diagram.json"
 recovered="$workdir/recovered-diagram.json"
 printf '{' > "$broken"
-npm run cli -- check "$broken" || test "$?" -eq 2
+bun run cli check "$broken" || test "$?" -eq 2
 
 cp docs/examples/checkout-fixed.json "$recovered"
-npm run cli -- check "$recovered"
+bun run cli check "$recovered"
 ```
 
 The malformed file is refused with exit 2 and reported as not JSON. The separate repaired copy

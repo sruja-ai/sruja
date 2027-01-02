@@ -1,14 +1,14 @@
 /*
  * A smoke test of a page that goes wrong while it is drawn, against a build made for the walk
- * (`npm run smoke:crash` builds it with the walk's ask built in): it serves that build, opens the
+ * (`bun run smoke:crash` builds it with the walk's ask built in): it serves that build, opens the
  * app on a seeded diagram, asks the page to go wrong on its next drawing, and draws one more block
  * first — an edit the 400 ms save is never to carry, the crash standing in its way. The net under
  * the page must stand in the place of everything else and offer the drawing as it stands on screen;
  * the download must carry the edit that was never saved; what was kept before the crash must stand
  * untouched; and the reload must start the page again on what was kept.
  *
- * Run `npm run smoke:crash` (it builds the walk's own build into dist-crash first). The browser is
- * Chromium unless `SMOKE_BROWSER` names another (`npx playwright install chromium`).
+ * Run `bun run smoke:crash` (it builds the walk's own build into dist-crash first). The browser is
+ * Chromium unless `SMOKE_BROWSER` names another (`bun run playwright install chromium`).
  */
 import assert from 'node:assert/strict'
 import { addCanvasBlock as addBlock } from './smoke-landing.mjs'

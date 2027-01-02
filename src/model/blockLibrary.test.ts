@@ -72,7 +72,7 @@ describe('reading a block library', () => {
     expect(await problemsOf(input)).not.toEqual([])
   })
 
-  it('keeps the published schema up to date (run "npm run schema")', () => {
+  it('keeps the published schema up to date (run "bun run schema")', () => {
     expect(published).toEqual(buildBlockLibrarySchema())
   })
 })

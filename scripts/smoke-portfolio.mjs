@@ -1,4 +1,4 @@
-// Run with VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs. The browser uses the share routes
+// Run with VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 bun scripts/smoke-portfolio.mjs. The browser uses the share routes
 // with synthetic identities and an in-memory store. No Firebase project is needed.
 import { checkAccessReview, routeMyLinks } from './smoke-access-review.mjs'
 import { checkAgendaReset, checkTaskAgenda } from './smoke-task-agenda.mjs'

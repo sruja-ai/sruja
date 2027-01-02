@@ -1,4 +1,4 @@
-// VITE_SHARE_SERVICE=https://share.example npm run dev -- --port 5288
+// VITE_SHARE_SERVICE=https://share.example bun run dev --port 5288
 // All non-local requests are intercepted. No credentials or billable calls.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
