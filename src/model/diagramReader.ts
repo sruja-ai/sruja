@@ -27,7 +27,7 @@ import { cleanDeployedMemory, cleanReviewBaseline } from './reviewMetadata.ts'
 import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import type { DiagramLevel } from './levels.ts'
-import type { EvidenceRecord, Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+import type { EvidenceRecord, Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, RequirementExcerpt } from './types.ts'
 
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { unsupportedVersionError } from './diagramVersion.ts'
@@ -293,9 +293,12 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   // The decisions the drawing keeps (roadmap #172), the well-shaped ones only.
   const decisions = cleanDecisions(diagram.decisions)
   if (decisions) model.decisions = decisions
-  // Requirement excerpts kept beside what they speak about (spike for #1551), the well-shaped ones only.
-  const requirements = cleanRequirementExcerpts(diagram.requirements)
+  // Requirement excerpts kept beside what they speak about (spike for #1551), the well-shaped ones read.
+  // Anything unreadable is kept exactly as it was written, shown nowhere, and said in the warnings, so a
+  // file is never silently rewritten here.
+  const requirements = cleanRequirementExcerpts(diagram.requirements, warnings)
   if (requirements) model.requirements = requirements
+  else if (diagram.requirements !== undefined) model.requirements = diagram.requirements as RequirementExcerpt[]
   const concerns = cleanConcerns(diagram.concerns, warnings)
   if (concerns) model.concerns = concerns
   const externalLinks = cleanExternalLinks(diagram.externalLinks, '', warnings)

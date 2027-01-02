@@ -16,16 +16,29 @@ const clean = (text: unknown): string | undefined => {
   return trimmed === '' ? undefined : trimmed
 }
 
-/** Normalizes excerpts as they come from a file: the well-shaped ones only, blanks dropped, `undefined` when none are left. */
-export function cleanRequirementExcerpts(raw: unknown): RequirementExcerpt[] | undefined {
-  if (!Array.isArray(raw)) return undefined
+/** Normalizes excerpts as they come from a file: the well-shaped ones only, every drop or rewrite said in `warnings`, `undefined` when none are left. */
+export function cleanRequirementExcerpts(raw: unknown, warnings: string[] = []): RequirementExcerpt[] | undefined {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw)) {
+    warnings.push('requirements: is not a list, so it is kept exactly as it was written and shown nowhere')
+    return undefined
+  }
   const out: RequirementExcerpt[] = []
   for (const one of raw) {
-    if (!one || typeof one !== 'object') continue
+    if (!one || typeof one !== 'object' || Array.isArray(one)) {
+      warnings.push('requirements: an entry that is not a record is left out')
+      continue
+    }
     const source = one as Record<string, unknown>
     const id = clean(source.id)
     const text = clean(source.text)
-    if (!id || !text) continue
+    if (!id || !text) {
+      warnings.push('requirements: an entry without an id or a text is left out')
+      continue
+    }
+    if (clean(source.sourceUrl) === undefined) warnings.push(`requirements "${id}": says no source it was copied from`)
+    if (clean(source.copiedAt) === undefined) warnings.push(`requirements "${id}": says no revision or date it was copied at`)
+    if (!Array.isArray(source.targets)) warnings.push(`requirements "${id}": targets is not a list, so it is read as naming no block`)
     const targets = Array.isArray(source.targets)
       ? source.targets.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
       : []
@@ -41,9 +54,11 @@ export function cleanRequirementExcerpts(raw: unknown): RequirementExcerpt[] | u
   return out.length === 0 ? undefined : out
 }
 
-/** The excerpts that name one target, in file order. */
+/** The excerpts that name one target, in file order. Stored models are not guaranteed to have been read through the cleaner, so anything unreadable is skipped, never a reason to fail. */
 export function excerptsAbout(model: Pick<Model, 'requirements'>, target: string): RequirementExcerpt[] {
-  return (model.requirements ?? []).filter((one) => one.targets.includes(target))
+  const list = model.requirements
+  if (!Array.isArray(list)) return []
+  return list.filter((one) => Array.isArray(one?.targets) && one.targets.includes(target))
 }
 
 /** The model without any excerpts, for a copy that leaves this browser: pasted requirement text can be private even when its address is stripped. */
