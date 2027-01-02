@@ -10,7 +10,9 @@ import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
 import { promiseGate } from '../testing/promiseGate.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
-import { followNotices, markThreadsRead, refreshNotices } from './followNotices.ts'
+import { followNotices, refreshNotices } from './followNotices.ts'
+// Marking what was shown lives next door, loaded only by the discussion sheet; its tests stay with the service and sign-in setup they share.
+import { markThreadsRead } from './markThreadsRead.ts'
 
 const recordReadThreads = vi.hoisted(() => vi.fn())
 vi.mock('./discussionHistory.ts', () => ({ recordReadThreads, readHistory: () => [] }))
