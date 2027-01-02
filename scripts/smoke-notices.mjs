@@ -52,21 +52,23 @@ async function questionAndReply(browser, url, service) {
   const ana = await join(browser, url, service, 'ana', false)
   const ben = await join(browser, url, service, 'ben', true)
   try {
-    // The owner is told of the question while another diagram is open, and one press opens it.
+    // The owner is told of the question while another diagram is open, and the bell's inbox opens it.
     await ana.reload()
-    await ana.act(ana.home(/2 discussions waiting for you$/))
-    const row = ana.library.getByRole('button', { name: /^ben@acme\.example asked a question about Ledger/ })
-    await ana.act(row)
+    await ana.page.getByRole('button', { name: 'Inbox — 2 waiting' }).click()
+    const inbox = ana.page.getByRole('dialog', { name: 'Inbox' })
+    await inbox.waitFor()
+    await inbox.getByRole('button', { name: /Ledger/ }).click()
     const thread = ana.discussion.locator('.discussion__thread').filter({ hasText: 'Who owns the ledger?' })
     await thread.waitFor()
     assert(await thread.evaluate((item) => item === document.activeElement), 'The thread asked for was not brought into view')
     assert.equal(await ana.discussion.getByRole('button', { name: 'Ask a question' }).count(), 0, 'A question could be asked about another diagram')
 
-    // Reading it takes that one off the list, also after a reload, and closing it goes back to the Library.
-    await row.waitFor({ state: 'detached' })
+    // Reading it there takes that one off the list, also after a reload, and the inbox closed behind the thread.
+    await inbox.waitFor({ state: 'detached' })
     await ana.page.keyboard.press('Escape')
+    await ana.act(ana.home(/1 discussion waiting for you$/))
     await ana.library.getByRole('button', { name: /^ben@acme\.example asked a question about Whole link/ }).waitFor()
-    assert.equal(await row.count(), 0, 'A thread that was read still waited')
+    assert.equal(await ana.library.getByRole('button', { name: /about Ledger/ }).count(), 0, 'A thread that was read still waited')
     await ana.page.keyboard.press('Escape')
     await ana.library.waitFor({ state: 'detached' })
     assert(await ana.home(/1 discussion waiting for you$/).evaluate((button) => button === document.activeElement), 'Closing the Library lost the focus')
@@ -100,6 +102,11 @@ async function questionAndReply(browser, url, service) {
     await ben.act(ben.home(/^Library — [^—]*$/))
     await ben.library.waitFor()
     assert.equal(await ben.library.getByText('Discussions waiting for you').count(), 0, 'A removed reader was still told of the discussion')
+
+    // With everything read, the inbox says so, and the bell goes quiet.
+    await ana.reload()
+    await ana.page.getByRole('button', { name: 'Inbox' }).click()
+    await ana.page.getByRole('dialog', { name: 'Inbox' }).getByText('Nothing waits for you.').waitFor()
     for (const { errors } of [ana, ben]) assert.deepEqual(errors, [])
   } finally {
     await ana.context.close()

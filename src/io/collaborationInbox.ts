@@ -51,7 +51,7 @@ const newestFirst = (a: InboxEntry, b: InboxEntry) => activity(b.at) - activity(
  * Combines the current account's waiting reviews and discussion notices into one list, newest activity first.
  *
  * The caller hands in only queues of the signed-in account. This function never sees accounts, so queues of two
- * accounts passed together would silently merge into one list that belongs to neither; scoping the queues, and
+ * accounts handed in together would silently merge into one list that belongs to neither; scoping the queues, and
  * clearing them on sign-out or account switching, stays the caller's duty on purpose.
  *
  * Reviews dedupe on link and version, notices on link and thread, keeping the entry with the newest activity, so a

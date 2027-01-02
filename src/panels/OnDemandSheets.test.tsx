@@ -72,7 +72,7 @@ describe('a sheet that is not in the first load', () => {
 it('closes the sheet it opens, for every sheet', async () => {
   const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
   // Team discussion and Version review are sheets only in a build with their switch on (onDemandSheets.ts).
-  useUi.setState({ customBlocks: true, exporting: true, sharing: true, checking: true, describing: true, importing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, linkingSystem: 'b', timeline: true, comparing: true, sequencing: true, discussion: true, versionReview: true })
+  useUi.setState({ customBlocks: true, exporting: true, sharing: true, checking: true, describing: true, importing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, linkingSystem: 'b', timeline: true, comparing: true, sequencing: true, discussion: true, versionReview: true, inbox: true })
   for (const sheet of ALL) {
     if (sheet.name === 'Illustrate') useUi.getState().setExporting(true, {})
     if (sheet.name === 'Export') useUi.getState().setExporting(true)

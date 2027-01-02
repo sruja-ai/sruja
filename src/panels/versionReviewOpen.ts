@@ -78,3 +78,9 @@ export async function openWaitingReview({ id, version }: Pick<WaitingReview, 'id
   const isShown = await openScannedVersion(id, version, current)
   if (isShown) useUi.getState().setVersionReview(true)
 }
+
+/** Opens a version that waits for this person, from the inbox, with its review in front of it. The inbox is closed in the end like any sheet that asked. */
+export async function openInboxReview({ id, version }: Pick<WaitingReview, 'id' | 'version'>): Promise<void> {
+  const isShown = await openFromSheet(id, version, (ui) => ui.inbox, (ui) => ui.setInbox(false))
+  if (isShown) useUi.getState().setVersionReview(true)
+}

@@ -1,0 +1,75 @@
+/* The inbox sheet: one list of what waits, every row opening what it names. Sizes and colours come from the tokens. */
+
+.inbox__list {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox__row {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.inbox__row:hover {
+  background: var(--panel-quiet);
+}
+
+.inbox__kind {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-400);
+}
+
+.inbox__unread {
+  position: absolute;
+  top: var(--space-12);
+  right: var(--space-12);
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.inbox__place {
+  font-size: var(--text-s);
+  color: var(--ink-400);
+}
+
+.inbox__note {
+  font-size: var(--text-s);
+  color: var(--ink-700);
+}
+
+.inbox__tag {
+  justify-self: start;
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.inbox__state {
+  margin: var(--space-8) 0 0;
+  color: var(--ink-700);
+}
+
+.inbox__state.is-warning {
+  display: grid;
+  gap: var(--space-6);
+  justify-items: start;
+  color: var(--ink-900);
+}
