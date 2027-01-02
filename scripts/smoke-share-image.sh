@@ -43,4 +43,7 @@ docker run --rm --network none --memory 256m --entrypoint bun "$1" --no-install 
   const png = drawn?.png
   if (!png || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw Error("Slack preview did not render")
   if (png.readUInt32BE(16) > 1440 || png.readUInt32BE(20) > 1080) throw Error("Slack preview is too large for its block")
+  const gif = (await cardDrawer().preview(JSON.stringify(model), { animated: true }))?.png
+  if (!gif || gif.subarray(0, 6).toString("ascii") !== "GIF89a") throw Error("Animated Slack preview did not render")
+  if (gif.readUInt16LE(6) !== 640) throw Error("Animated Slack preview is not its 640-pixel frame")
 '
