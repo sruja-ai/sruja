@@ -21,6 +21,7 @@ import { tellLeftOut, tellOverBlockLimit } from './importExport.ts'
 import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { landAt } from './landAt.ts'
+import { chatReviewTarget } from './shareAddress.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import type { Followed } from './followedLinks.ts'
 import { slackFinishIn } from './slackFinishAddress.ts'
@@ -91,14 +92,10 @@ export async function followPageLinks(address: { hash: string; search: string },
     let landed: Promise<void> | null = null
     const openedWith = (fileIds: readonly string[]) => {
       takeOutOfAddress(withoutExample(address.search), false)
-      // This callback also runs after a sign-in retry, only once the exact version has opened.
-      // The fragment selects a view. Permission still requires a separate reviewer action.
-      if (import.meta.env.VITE_VERSION_REVIEW === '1' && !talk && !hasFinding && link.key === null &&
-        link.version && link.linkMadeAt && fields.getAll('review').length === 1 && fields.get('review') === 'chat' && !linkTargetIn(hash)) {
-        useUi.setState({ versionReview: true, reviewTarget: {
-          share: link.id, version: link.version, linkMadeAt: link.linkMadeAt,
-          id: useDiagrams.getState().id,
-        } })
+      // Also runs after a sign-in retry, only once the exact version has opened.
+      if (import.meta.env.VITE_VERSION_REVIEW === '1' && !talk && !hasFinding) {
+        const target = chatReviewTarget(link, fields)
+        if (target) useUi.setState({ versionReview: true, reviewTarget: { ...target, id: useDiagrams.getState().id } })
       }
       if (!hasFinding) return
       // Resolve the imported ids before another opening can replace the file-to-local mapping.
