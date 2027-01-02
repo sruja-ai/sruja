@@ -47,13 +47,14 @@ async function join(browser, url, service, uid, phone, reviewHash) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
   page.setDefaultTimeout(20_000)
-  const person = { page, context, errors: [], writes: [], offline: false }
+  const person = { page, context, versionReads: 0, errors: [], writes: [], offline: false }
   page.on('pageerror', (error) => person.errors.push(error.message))
   await context.route('**/test-share/**', async (route) => {
     const asked = route.request()
     if (person.offline) return route.abort('failed')
     const path = asked.url().split('/test-share')[1]
     const isWrite = asked.method() !== 'GET'
+    if (!isWrite && path === '/s/' + LINK + '/versions/1') person.versionReads++
     if (isWrite && asked.frame().page() === page) person.writes.push(path)
     const answer = await service.request(SERVICE + path, {
       method: asked.method(), headers: { Authorization: asked.headers().authorization ?? '' }, ...(isWrite ? { body: asked.postData() } : {}),
@@ -207,6 +208,13 @@ async function connectAndNotify(browser, url, service, slack) {
         await ben.fits('Slack permission')
         await ben.act(ben.button('Disable Slack actions'))
         await ben.button('Enable Slack actions').waitFor()
+        await ben.act(ben.button('Open version 1'))
+        await ben.dialog.waitFor({ state: 'hidden' })
+        assert.equal(await ben.page.getByText(/The drawing changed/).count(), 0)
+        await ben.page.locator('.react-flow__node').filter({ hasText: 'Ledger' }).waitFor()
+        assert.equal(ben.versionReads, 1, 'Inspect the drawing already imported from the card')
+        await ben.open()
+        await ben.button('Enable Google Chat actions').waitFor()
         assert.deepEqual(ben.errors, [])
       } finally {
         await ben.context.close()

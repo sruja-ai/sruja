@@ -95,7 +95,10 @@ export async function followPageLinks(address: { hash: string; search: string },
       // The fragment selects a view. Permission still requires a separate reviewer action.
       if (import.meta.env.VITE_VERSION_REVIEW === '1' && !talk && !hasFinding && link.key === null &&
         link.version && link.linkMadeAt && fields.getAll('review').length === 1 && fields.get('review') === 'chat' && !linkTargetIn(hash)) {
-        useUi.setState({ versionReview: true, reviewTarget: { share: link.id, version: link.version, linkMadeAt: link.linkMadeAt } })
+        useUi.setState({ versionReview: true, reviewTarget: {
+          share: link.id, version: link.version, linkMadeAt: link.linkMadeAt,
+          id: useDiagrams.getState().id,
+        } })
       }
       if (!hasFinding) return
       // Resolve the imported ids before another opening can replace the file-to-local mapping.

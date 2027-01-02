@@ -48,7 +48,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('the version review of a team link', () => {
   it('limits a card to its original review and restores the full list on manual reopen', () => {
-    useUi.setState({ versionReview: true, reviewTarget: { share: LINK, version: 1, linkMadeAt: AT } })
+    useUi.setState({ versionReview: true, reviewTarget: { share: LINK, version: 1, linkMadeAt: AT, id: useDiagrams.getState().id } })
     const both = [review(2), review(1)]
     const opened = show(2, both)
     expect(opened).toContain('Open version 1')

@@ -67,7 +67,7 @@ export type SheetsSlice = {
   discussionThread: DiscussionThreadPlace | null
   /** Whether the reviews of the versions of the open diagram's team link are open. */
   versionReview: boolean
-  reviewTarget: { share: string; version: number; linkMadeAt: string } | null
+  reviewTarget: { share: string; version: number; linkMadeAt: string; id: string } | null
   /** Which tab CompareDialog opens on. */
   compareMode: CompareMode
   /** Whether the sheet for tidying the drawing is open. */
