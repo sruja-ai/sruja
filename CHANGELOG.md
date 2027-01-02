@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.28.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.27.0...sruja-v0.28.0) (2027-01-02)
+
+
+### Features
+
+* **app:** targeted requirement excerpts and a read-only Review Context briefing ([#1563](https://github.com/sruja-ai/sruja/issues/1563)) ([853c5c9](https://github.com/sruja-ai/sruja/commit/853c5c93d9ebb140d0fffb146020ca9c276e16ec))
+* **docs:** publish searchable guides and reference pages under /docs/ ([#1513](https://github.com/sruja-ai/sruja/issues/1513)) ([8460e03](https://github.com/sruja-ai/sruja/commit/8460e03de3fc29c42f0f73a7dbd37be30cbf9c2e))
+* **editor:** simplify navigation around Diagram, Review, Flows and Changes ([#1477](https://github.com/sruja-ai/sruja/issues/1477)) ([32d20a0](https://github.com/sruja-ai/sruja/commit/32d20a095f732f580e9287f8a1ea00b9e3616ee2))
+* **export:** illustrate diagrams, scenarios and stacked retries in SVG ([#1473](https://github.com/sruja-ai/sruja/issues/1473)) ([42f13e0](https://github.com/sruja-ai/sruja/commit/42f13e01cf2bef0a5d2cdd137b73b1bc09b8282d))
+* **hosting:** serve Slack and MCP on connect.sruja.ai ([#1479](https://github.com/sruja-ai/sruja/issues/1479)) ([fb60fd7](https://github.com/sruja-ai/sruja/commit/fb60fd7d76cd92f93515837b38346c63eaa654f5))
+* **inbox:** open waiting reviews and discussions from a top-bar inbox ([#1110](https://github.com/sruja-ai/sruja/issues/1110)) ([#1561](https://github.com/sruja-ai/sruja/issues/1561)) ([2ccf95e](https://github.com/sruja-ai/sruja/commit/2ccf95eb5acd684208c6864f3eff216e01418d48))
+* let signed-in people share a link without the human check ([#1549](https://github.com/sruja-ai/sruja/issues/1549)) ([245f96c](https://github.com/sruja-ai/sruja/commit/245f96c75557aaaa15a7475c294cf4f9ecbc6d3b))
+* **review:** grant named access and prepare Slack from the review form ([#1481](https://github.com/sruja-ai/sruja/issues/1481)) ([bbe5b26](https://github.com/sruja-ai/sruja/commit/bbe5b266e33fd685370c876bd1b567e1bc50222f))
+* **review:** send private version reviews through Google Chat, Slack or both ([#1517](https://github.com/sruja-ai/sruja/issues/1517)) ([fb0e352](https://github.com/sruja-ai/sruja/commit/fb0e352710d42e70c89508b051597d54e4ea3cae))
+* **reviews:** pilot private review messages with one Slack installation per workspace ([#1474](https://github.com/sruja-ai/sruja/issues/1474)) ([b5e5be3](https://github.com/sruja-ai/sruja/commit/b5e5be3bfde9cb3f326e734fbd5ecd4d1f75823d))
+* **review:** support multiple verified Workspaces with one Google Chat app ([#1539](https://github.com/sruja-ai/sruja/issues/1539)) ([7afe977](https://github.com/sruja-ai/sruja/commit/7afe9771db1dd534ea54793491c17c93b0906c14))
+* **server:** draw a diagram's card in the share service from the public copy ([#1541](https://github.com/sruja-ai/sruja/issues/1541)) ([4424977](https://github.com/sruja-ai/sruja/commit/4424977d7b4f87022dd11850646a359f87a54670))
+* **server:** publish, withdraw, report and open a copy behind SHOWCASE ([#1550](https://github.com/sruja-ai/sruja/issues/1550)) ([e1d0cfc](https://github.com/sruja-ai/sruja/commit/e1d0cfc16dac40975b465b55f236ed45ebf6f9b2))
+* **server:** serve a public page and its emergency controls behind SHOWCASE ([#1548](https://github.com/sruja-ai/sruja/issues/1548)) ([8bdad6b](https://github.com/sruja-ai/sruja/commit/8bdad6bca96f017a2a30f3b61d112f80331456c7))
+* **sharing:** add Viewer and Commenter roles and export version review history ([#1538](https://github.com/sruja-ai/sruja/issues/1538)) ([ad2fc9c](https://github.com/sruja-ai/sruja/commit/ad2fc9c27eee261776e07ee642f5a42dcb936b00))
+* **showcase:** build a strict public copy of a diagram ([#1503](https://github.com/sruja-ai/sruja/issues/1503)) ([9c189d9](https://github.com/sruja-ai/sruja/commit/9c189d9852f892ec7df3e77b4a22948f3433b962))
+* **slack:** add fail-closed self-service V1 with shared v2 credentials ([#1557](https://github.com/sruja-ai/sruja/issues/1557)) ([6e5ce13](https://github.com/sruja-ai/sruja/commit/6e5ce13e23263641adbc96db6aec2a029ffec106))
+* **slack:** add version review cards and optional approvals and comments ([#1515](https://github.com/sruja-ai/sruja/issues/1515)) ([12597cd](https://github.com/sruja-ai/sruja/commit/12597cd138a05af9e4e25f5306929c84fc241eb1))
+* **slack:** animate pinned reviews and open a read-only 3D overview ([#1540](https://github.com/sruja-ai/sruja/issues/1540)) ([e5c3044](https://github.com/sruja-ai/sruja/commit/e5c3044ebe132ec7f618820064473f9deba2e02e))
+* **slack:** include an opt-in private preview of the pinned review version ([#1518](https://github.com/sruja-ai/sruja/issues/1518)) ([8ae936c](https://github.com/sruja-ai/sruja/commit/8ae936c7410be2d91cdec5e76997daf9e3376dff))
+
+
+### Bug Fixes
+
+* **ci:** install the share service's dependencies before the browser walks ([#1552](https://github.com/sruja-ai/sruja/issues/1552)) ([4c60919](https://github.com/sruja-ai/sruja/commit/4c609192c49f352583eb4134dc7ee8f47414539f)), refs [#1518](https://github.com/sruja-ai/sruja/issues/1518)
+* **editor:** fit touch presentation steps and restore mobile navigation checks ([#1488](https://github.com/sruja-ai/sruja/issues/1488)) ([81c69f1](https://github.com/sruja-ai/sruja/commit/81c69f1fc57884437bd8038961a3847941243002))
+* **editor:** keep diagram and scenario titles readable and restore browser checks ([#1480](https://github.com/sruja-ai/sruja/issues/1480)) ([eb929da](https://github.com/sruja-ai/sruja/commit/eb929da6ff907275b275ba0c31eab25d7c3479a4))
+* **editor:** keep More visible after adding Illustrate ([#1478](https://github.com/sruja-ai/sruja/issues/1478)) ([4289d70](https://github.com/sruja-ai/sruja/commit/4289d703ebfcc59ed1e3044a962b946dff0560d9))
+* **editor:** keep the draft name field usable on short landscape screens ([70b6bb7](https://github.com/sruja-ai/sruja/commit/70b6bb78fea3dceb2dd9986f27396a22180703a5))
+* **editor:** preserve the draft name touch target in landscape ([#1487](https://github.com/sruja-ai/sruja/issues/1487)) ([70b6bb7](https://github.com/sruja-ai/sruja/commit/70b6bb78fea3dceb2dd9986f27396a22180703a5))
+* **editor:** preserve title space and update post-merge browser checks ([eb929da](https://github.com/sruja-ai/sruja/commit/eb929da6ff907275b275ba0c31eab25d7c3479a4))
+* **server:** run the EMFILE card test without a shell ([#1547](https://github.com/sruja-ai/sruja/issues/1547)) ([f53928c](https://github.com/sruja-ai/sruja/commit/f53928cdfee45701f606bd23e19ee2cf8fd09426))
+* **showcase:** make public pages inspectable, Unicode-safe, script-free, and credit-confirmed ([#1554](https://github.com/sruja-ai/sruja/issues/1554)) ([0436072](https://github.com/sruja-ai/sruja/commit/0436072d72e530173de48ee044cb53cb88dfe26b))
+* **showcase:** move public diagram URLs to /d/ prefix ([#1556](https://github.com/sruja-ai/sruja/issues/1556)) ([a535253](https://github.com/sruja-ai/sruja/commit/a535253c5e013cff9bcbdb811416bd26f7305711))
+* **smoke:** step back through the Context tab in the review properties walk ([#1569](https://github.com/sruja-ai/sruja/issues/1569)) ([0ffa37c](https://github.com/sruja-ai/sruja/commit/0ffa37c2df389d82aa2a7c5e8ca752ac7678fc06))
+* **smoke:** step through the Context tab in the keyboard review walk ([#1568](https://github.com/sruja-ai/sruja/issues/1568)) ([4f57b2a](https://github.com/sruja-ai/sruja/commit/4f57b2a1cda14583f9387044e287d6ee7bd774e7))
+
 ## [0.27.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.26.1...sruja-v0.27.0) (2027-01-01)
 
 
