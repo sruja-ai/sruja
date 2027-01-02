@@ -12,6 +12,7 @@
 | [company-extensions.md](company-extensions.md) | One worked example of custom blocks, a resource mapping and team policies used together |
 | [policies.md](policies.md) | Write design checks as JSON data, trace each check to its control owner, and keep evidence and decisions with the diagram |
 | [Retry walkthrough](retry-walkthrough.md) | Follow a checkout question from the editor to a failed CI check and verify the correction over MCP |
+| [Make a first architecture review](first-review.md) | Start with one checkout risk in the browser or check one flow in an existing repository |
 | [cli.md](cli.md) | The headless review: `check`, `questions`, `diff` and the MCP server, their exit codes and what they may read |
 | [Remote MCP](remote-mcp.md) | Authorize Claude Code or Codex to read one published diagram in the browser. |
 | [agent-plugin.md](agent-plugin.md) | The plugin for coding agents: install it in Claude Code or Codex, then ask the agent to map this project into `architecture/` |
