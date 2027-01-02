@@ -21,7 +21,8 @@ const NOTICES_REFUSED = 'The discussions could not be read just now.'
  * The inbox: what waits for the signed-in account in one list, newest first — versions to decide on and discussions with
  * a question or a reply. A review row opens the exact version, one at a time; a notice row opens its thread and clears
  * the notice only once the read went through. A question row says an answer is still owed. Once a thread was read, its
- * notice leaves the list like any read one — the service stops holding it then — until a newer reply brings it back.
+ * notice leaves the list like any read one — the service stops holding it then — until a newer reply brings it back, to
+ * the waiting rows alone and not also under recently read.
  * Someone with no Workspace is shown no reviews part at all, like in the Library.
  */
 export function InboxSheet() {
@@ -34,7 +35,7 @@ export function InboxSheet() {
   const entries = collaborationInbox(reviews.heard?.waiting ?? [], notices, read)
   const reviewsMissing = reviews.refusal !== null && reviews.refusal !== 'team'
   const answered = reviews.status !== 'loading' && (reviews.refusal === null || reviews.refusal === 'team') && refusal === null
-  const recent = readHistory()
+  const recent = readHistory().filter((one) => !entries.some((entry) => entry.kind === 'notice' && entry.notice.link === one.link && entry.notice.thread === one.thread))
   return (
     <Dialog title="Inbox" onClose={() => useUi.getState().setInbox(false)}>
       {entries.length > 0 && (

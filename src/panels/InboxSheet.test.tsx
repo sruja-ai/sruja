@@ -188,6 +188,15 @@ it('says nothing about recently read where there is none', () => {
   expect(panel.draw()).not.toContain('Recently read')
 })
 
+it('leaves out of recently read a thread that waits again', () => {
+  useNotices.getState().show([noticeRow('t1', LATE, { title: 'Payments', words: 'Ledger' })])
+  hear('ready', [])
+  readHistory.mockReturnValue([{ link: LINK, thread: 't1', title: 'Payments', words: 'Ledger', at: OLD, messages: 2 }])
+  const drawn = panel.draw()
+  expect((drawn.match(/waiting-discussions__row/g) ?? []).length).toBe(1)
+  expect(drawn).not.toContain('Recently read')
+})
+
 it('says there is nothing only after both queues answered', () => {
   hear('ready', [])
   expect(panel.draw()).toContain('Nothing waits for you.')
