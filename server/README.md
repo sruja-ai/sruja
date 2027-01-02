@@ -315,8 +315,8 @@ and cost at most one small document read beyond the link's own record. (#1002)
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
 | `POST /s/<name>/cancel` | Settle a first publish whose answer was lost. Returns `{"made":true}` when the caller owns a link under this name, and leaves it alone. Otherwise returns `{"made":false}`, and a first publish by the caller that arrives within a day is refused. |
 | `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. Everyone with access learns whether the link is for the Workspace or named people. Only the owner gets the readers, publishers, the open offer and the last 150 changes. |
-| `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
-| `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
+| `POST /s/<name>/access` | Change who may read, comment, publish or take ownership. See below. |
+| `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first, with `canComment: false` for read-only access. |
 | `GET /s/<name>/feedback?view=tasks` | Return `{tasks}` for authorized readers. Each open task includes only `thread`, `owner`, `due` and the original `version`. |
 | `POST /s/<name>/feedback` | Start a thread (201), reply, edit or verify a follow-up, resolve or reopen (200). Returns `{id}` for that thread. |
 | `GET /s/<name>/review` | The reviews of this link for the reader: which version is approved and by whom, every version a review was asked for, and what the reader themself may do. |
@@ -405,13 +405,15 @@ link is left out of the answer even where an earlier version left its fields beh
 
 The person who made a team link owns it. A link starts open to the Workspace unless its first publish
 includes `"audience": "named"`. Use `POST /s/<name>/access` to change it later. For example,
-`{"action":"add-reader","email":"ben@acme.example"}` names a reader and
+`{"revision":"…","change":{"action":"grant-role","role":"viewer","email":"ben@acme.example"}}` adds a Viewer and
 `{"action":"set-audience","audience":"named"}` restricts the link. Each change counts against the
 same limit per account as publisher invitations.
 
 | Action | Who | What it does |
 | --- | --- | --- |
 | `set-audience` with `audience` | Owner | Choose `workspace` or `named`. Both keep the reader list. |
+| `grant-role`, `set-role` with `email` and `role` | Owner | Grant or change `viewer` or `commenter` with the current revision. A change preserves the account binding. |
+| `add-viewers` with `emails` | Owner | Add new addresses as Viewers in one revision-checked change. Existing grants stay intact. |
 | `add-reader`, `remove-reader` with `email` | Owner | Add or remove one Workspace address. At most 100 readers. |
 | `add-readers` with `emails` | Owner | Send up to 100 addresses in one revision-checked change. An invalid address, stale revision or too many new readers cancels the whole change. |
 | `invite`, `remove` with `email` | Owner | Name a colleague as a publisher, or take that away. At most 100. |
@@ -419,6 +421,8 @@ same limit per account as publisher invitations.
 | `accept-invitation`, `decline-invitation` | The person invited | |
 | `accept-ownership`, `decline-ownership` | The person offered it | |
 | `leave` | A publisher | |
+
+Deploy role enforcement to all share service instances before releasing the picker. Older services allow discussion writes by every reader. Existing grants without a role and legacy `add-reader` and `add-readers` requests retain Commenter behavior. New clients use explicit roles. A Workspace member without a named grant can comment. An explicit Viewer grant restricts discussion writes for the bound account unless it also owns or publishes the link. Review assignments are independent of these roles.
 
 Roll out this service to every instance before growing a roster beyond 20. Earlier versions reject larger rosters.
 
@@ -462,14 +466,14 @@ offer is no longer open.
 
 ### Feedback on a version
 
-Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes. The `?view=` projections the portfolio and access scans use (`tasks`, `standing`, `assignments`) count against the account's read budget instead, described under [Reads are counted](#reads-are-counted).
+Commenters, accepted publishers and owners with verified addresses can write. The transaction rechecks discussion access for every write, including replies and updates to existing threads. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes. The `?view=` projections the portfolio and access scans use (`tasks`, `standing`, `assignments`) count against the account's read budget instead, described under [Reads are counted](#reads-are-counted).
 The service checks read rights again in the transaction. It takes the author and time from the sign-in
 and server clock. Removing read rights cuts off access at once. Other readers still see earlier messages.
 
 | POST body | Who can send it |
 | --- | --- |
-| `{"action":"start","linkMadeAt":"…","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A reader |
-| `{"action":"reply","id":"…","text":"For faster reads."}` | A reader |
+| `{"action":"start","linkMadeAt":"…","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A person with discussion write access |
+| `{"action":"reply","id":"…","text":"For faster reads."}` | A person with discussion write access |
 | `{"action":"resolve","id":"…"}` or `{"action":"reopen","id":"…"}` | The starter, owner or an accepted publisher |
 
 A thread starter, owner or accepted publisher can add a follow-up to an open thread with
@@ -543,7 +547,7 @@ or thread returns 409 `none`. The link itself may still be open.
 
 Each thread keeps its original version and anchor. `current` says whether that version is the latest.
 `inHistory` says whether its numbered copy can still be opened. A reused id in a later version
-does not move a thread. Readers can still reply after the version leaves history.
+does not move a thread. Commenters can still reply after the version leaves history.
 
 Firestore keeps one JSON string per thread under `shares/<name>/threads/<id>`. The link holds the
 thread ids so two writers cannot take the same last spot. Each thread has its link’s creation time

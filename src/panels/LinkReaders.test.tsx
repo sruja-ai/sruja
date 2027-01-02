@@ -87,7 +87,7 @@ it('shows both accounts after a handover and removes them together by address', 
   const accepted = await changeLinkAccess(made.id, { action: 'accept-ownership' }, 'ben')
   if (!accepted.ok || !accepted.value?.owned) throw new Error('Missing handover')
   const { owned } = accepted.value
-  expect(owned.readers).toEqual([{ email, bound: true }, { email, bound: true }])
+  expect(owned.readers).toEqual([{ email, bound: true }, { email, bound: true, role: 'viewer' }])
   const html = renderToStaticMarkup(<LinkAccessOwner owned={owned} busy={false} change={() => {}} />)
   expect(html).toContain('Removing this address removes both readers')
   expect(html.match(/aria-label="Remove both readers/g)).toHaveLength(1)
@@ -420,4 +420,12 @@ it('submits one reviewed batch to a restricted link and preserves the owner revi
   const html = renderToStaticMarkup(<LinkAccessOwner owned={batch.value.owned} busy={false} change={() => {}} />)
   expect(html).toContain('Find a reader')
   expect(html).toContain('100 of 100 readers')
+})
+
+it('labels legacy external grants as Viewer in link settings', () => {
+  const html = renderToStaticMarkup(<LinkAccessOwner owned={{
+    audience: 'named', readers: [{ email: 'outside@example.org', external: true, bound: true }], publishers: [], changes: [],
+  }} busy={false} change={() => {}} />)
+  expect(html).toMatch(/outside@example.org[^<]*External[^]*?Account linked<\/span><\/span><span class="share__note">Viewer<\/span>/)
+  expect(html).not.toContain('Role for outside@example.org')
 })

@@ -252,7 +252,11 @@ describe('reader rights and ownership', () => {
     await add(colleague.email)
     await change({ action: 'offer', email: reader.email })
     const accepted = await change({ action: 'accept-ownership' }, reader)
-    expect(accepted.body.owned).toMatchObject({ audience: 'named', readers: [{ email: colleague.email }, { email: owner.email, bound: true }] })
+    expect(accepted.body.owned).toMatchObject({ audience: 'named', readers: [{ email: colleague.email }, { email: owner.email, bound: true, role: 'viewer' }] })
+    expect(accepted.body.owned.changes.slice(0, 2)).toMatchObject([
+      { kind: 'took-over', by: reader.email },
+      { kind: 'named-reader', by: reader.email, who: owner.email, role: 'viewer' },
+    ])
     expect((await call(owner)).status).toBe(200)
     expect(await call({ ...owner, uid: 'new' })).toEqual(restricted)
     const link = (await records.get(ID))!

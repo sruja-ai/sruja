@@ -44,10 +44,10 @@ export function ReaderBatch({ readers, busy, change, personal, hasGithub = false
             setText(event.target.value)
           }} />
       </label>
-      <p className="share__note">{personal ? hasGithub ? 'Use the verified address each person signs in with, on Google or GitHub.' : 'Use verified Google account addresses.' : 'Use teammates’ addresses in your Workspace.'} Omit your own. Adding readers allows access to earlier versions and sends no email.</p>
+      <p className="share__note">{personal ? hasGithub ? 'Use the verified address each person signs in with, on Google or GitHub.' : 'Use verified Google account addresses.' : 'Use teammates’ addresses in your Workspace.'} Omit your own. Each person gets Viewer access, including earlier versions. No email is sent.</p>
       <p className="share__note" role="status">
         {confirmedAdded
-          ? `Added ${addedCount} ${addedCount === 1 ? 'reader' : 'readers'}. No email was sent — send them the link yourself.`
+          ? `Added ${addedCount} ${addedCount === 1 ? 'viewer' : 'viewers'}. No email was sent — send them the link yourself.`
           : invalid.length
             ? 'Check these addresses · ' + invalid.join(', ')
             : overflow
@@ -57,7 +57,7 @@ export function ReaderBatch({ readers, busy, change, personal, hasGithub = false
       {ready && (
         <div className="link-access__group">
           <p className="share__note">Confirm who will gain access (including earlier versions). No email is sent:</p>
-          <ul className="link-access__list" aria-label="New readers">
+          <ul className="link-access__list" aria-label="New viewers">
             {emails.map(email => <li key={email}>{email}</li>)}
           </ul>
         </div>
@@ -67,8 +67,8 @@ export function ReaderBatch({ readers, busy, change, personal, hasGithub = false
           if (!ready || busy) return
           setAddedCount(emails.length)
           setSubmitted(true)
-          change({ action: 'add-readers', emails })
-        }}>Add {emails.length} {emails.length === 1 ? 'reader' : 'readers'}</button>
+          change({ action: 'add-viewers', emails })
+        }}>Add {emails.length} {emails.length === 1 ? 'viewer' : 'viewers'}</button>
         <button className="button" type="button" disabled={busy || !text} onClick={() => {
           setSubmitted(false)
           setAddedCount(0)
@@ -80,7 +80,7 @@ export function ReaderBatch({ readers, busy, change, personal, hasGithub = false
   )
   return inline ? <div className="link-access__batch">{form}</div> : (
     <details className="link-access__batch">
-      <summary>Add multiple readers</summary>
+      <summary>Add multiple viewers</summary>
       {form}
     </details>
   )

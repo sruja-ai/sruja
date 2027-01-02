@@ -48,11 +48,13 @@ function ShareRoster({ owned }: { owned: OwnedAccess }) {
   const [search, setSearch] = useState('')
   const query = search.trim().toLowerCase()
   const isNamed = owned.audience === 'named'
-  const uniqueReaders = new Map<string, boolean>()
+  const uniqueReaders = new Map<string, { bound: boolean; role: string }>()
   for (const reader of owned.readers) {
-    uniqueReaders.set(reader.email, Boolean(uniqueReaders.get(reader.email) || reader.bound))
+    const prior = uniqueReaders.get(reader.email)
+    const role = reader.external || reader.role === 'viewer' ? 'Viewer' : 'Commenter'
+    uniqueReaders.set(reader.email, { bound: Boolean(prior?.bound || reader.bound), role: prior && prior.role !== role ? 'Multiple roles' : role })
   }
-  const allReaders = isNamed ? [...uniqueReaders.entries()].map(([email, bound]) => ({ email, bound })) : []
+  const allReaders = isNamed ? [...uniqueReaders.entries()].map(([email, status]) => ({ email, ...status })) : []
   const allPublishers = owned.publishers
   const matchedReaders = allReaders.filter((one) => one.email.toLowerCase().includes(query))
   const matchedPublishers = allPublishers.filter((one) => one.email.toLowerCase().includes(query))
@@ -87,7 +89,7 @@ function ShareRoster({ owned }: { owned: OwnedAccess }) {
               {shownReaders.map((one) => (
                 <li key={one.email} className="share__roster-row">
                   <span>{one.email}</span>
-                  <span className="share__note">{one.bound ? 'Account linked' : 'Account not linked yet'}</span>
+                  <span className="share__note">{one.role} · {one.bound ? 'Account linked' : 'Account not linked yet'}</span>
                 </li>
               ))}
             </ul>

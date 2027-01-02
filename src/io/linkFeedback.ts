@@ -43,5 +43,5 @@ export type FeedbackThread = {
   inHistory: boolean
 }
 
-export type LinkFeedback = { linkMadeAt: string; threads: FeedbackThread[] }
+export type LinkFeedback = { canComment?: boolean; linkMadeAt: string; threads: FeedbackThread[] }
 export type FeedbackReceipt = { id: string }
