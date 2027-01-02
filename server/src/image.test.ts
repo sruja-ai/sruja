@@ -29,6 +29,10 @@ it('copies every shared file the service loads into the image, and deploys when 
   const copied = [...read('server/Dockerfile').matchAll(/^COPY (src\/.+) \.\/shared\/io\/$/gm)].flatMap(([, files]) => files!.split(' '))
   expect(copied.sort()).toEqual(loaded)
   const watched = [...read('.github/workflows/deploy-share.yml').matchAll(/^ {6}- '([^']+)'$/gm)].map(([, file]) => file!)
+  for (const workflow of ['ci', 'deploy-share']) {
+    const job = read(`.github/workflows/${workflow}.yml`).split('working-directory: server')[1]
+    expect(job?.split('emulators:exec')[0]).toContain('npm ci --prefix .. --omit=dev')
+  }
   const drawing = sharedFilesLoaded('slackDrawing.ts')
   expect(drawing).toContain('src/io/exportSvgPicture.ts')
   expect(read('server/Dockerfile')).toContain('rolldown server/src/slackDrawing.ts')

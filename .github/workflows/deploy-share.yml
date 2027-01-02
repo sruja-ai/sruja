@@ -66,6 +66,8 @@ jobs:
       - name: Test the service
         working-directory: server
         run: |
+          # Match the editor dependencies used by native Slack preview tests in CI.
+          npm ci --prefix .. --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund
           npm ci --prefer-offline --no-audit --no-fund
           npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
 

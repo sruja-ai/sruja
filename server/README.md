@@ -947,7 +947,8 @@ With the [preview pilot](../docs/sharing-deploy.md#private-slack-diagram-preview
 `"preview": true` to one notify request. The service renders a PNG from the retained version in the claim.
 The preview uses the native light SVG exporter and bundled font for the entry diagram. It shows
 block and group names, icons, outlines, positions, routes and connection labels, including labels derived
-from interactions and protocols. The exporter may shorten text. Canvas notes, property summaries,
+from interactions and protocols. An opens marker shows when a block links to another diagram.
+The exporter may shorten text. Canvas notes, property summaries,
 evidence, comments and nested diagrams stay out of the image. Install root dependencies as well as
 server dependencies before running preview tests. The service image bundles the exporter at build time.
 The service rechecks the claim and retained content before transferring bytes, completing the file and posting.
