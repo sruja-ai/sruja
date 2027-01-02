@@ -526,8 +526,10 @@ Hosting service-agent binding.
    - If deployment fails, keep the exact blocking CLI error naming the permission and resource.
      Confirm the run used the publisher identity. Ignore debug-only errors and optional list
      denials that the CLI tolerates during backend discovery.
-   - If deployment succeeds but the `/d/**` probes fail, save each status and sanitized response
-     body. Check routing and `SHOWCASE` first. For an invocation denial, investigate the
+   - If deployment succeeds but the `/d/**` probes fail, save each probe's status,
+     content type and verifier failure reason from the job log. The verifier does not print
+     response bodies. Only if the body matters, fetch the preview probe URL by hand and keep
+     a sanitized excerpt. Check routing and `SHOWCASE` first. For an invocation denial, investigate the
      unauthenticated caller and `run.routes.invoke` on `sruja-share`. A probe failure alone
      cannot establish that the publisher lacked `run.services.get`. Stop and investigate
      any unresolved failure before continuing.
