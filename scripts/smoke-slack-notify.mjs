@@ -13,6 +13,7 @@ const FIRST = drawing([block('api', 'Orders API'), block('ledger', 'Ledger')], [
 const BEN = `ben@${DOMAIN}`
 const TOKEN = 'xoxb-smoke-token'
 const APP = 'https://app.example'
+const animated = process.env.SMOKE_ORBIT === '1'
 
 /** Run the production provider against a local Slack API fixture. */
 const fakeSlack = () => {
@@ -35,12 +36,15 @@ const fakeSlack = () => {
       assert.equal(request.redirect, 'manual')
       const bytes = Buffer.from(await request.arrayBuffer())
       assert.equal(bytes.length, length)
-      assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+      if (animated) assert.equal(bytes.subarray(0, 6).toString(), 'GIF89a')
+      else assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
       return new Response('OK')
     }
     assert.equal(request.headers.get('Authorization'), 'Bearer ' + TOKEN)
     if (url.endsWith('/files.getUploadURLExternal')) {
-      length = Number((await request.formData()).get('length'))
+      const form = await request.formData()
+      assert.equal(form.get('filename'), animated ? 'architecture.gif' : 'architecture.png')
+      length = Number(form.get('length'))
       return Response.json({ ok: true, upload_url: upload, file_id: 'FPRIVATE' })
     }
     if (url.endsWith('/files.completeUploadExternal')) {
@@ -99,7 +103,7 @@ async function join(browser, url, service, uid, phone, reviewHash) {
   })
   if (reviewHash) await page.addInitScript((who) => sessionStorage.setItem('smoke-user', who), uid)
   await page.goto(url + (reviewHash ?? '?example=orders'))
-  if (!reviewHash?.includes('&review=chat')) await resumeIfLanded(page)
+  if (!reviewHash?.includes('&review=chat') && !reviewHash?.includes('view=orbit')) await resumeIfLanded(page)
   if (!reviewHash) await page.evaluate((who) => { window.discussionSmoke.cameFromLink(); window.discussionSmoke.signIn(who) }, uid)
   person.dialog = page.getByRole('dialog', { name: 'Version review' })
   person.act = (control) => phone ? control.tap() : control.press('Enter')
@@ -182,9 +186,13 @@ async function connectAndNotify(browser, url, service, slack) {
     const preview = card.getByRole('checkbox', { name: /Include a diagram preview/ })
     assert.equal(await preview.isChecked(), false)
     await preview.check()
+    const motion = card.getByRole('checkbox', { name: /Send an animated/ })
+    await motion.check()
     await delivery.selectOption('both')
     assert.equal(await preview.isChecked(), false)
     await preview.check()
+    assert.equal(await motion.isChecked(), false)
+    if (animated) await motion.check()
     assert.equal(slack.chat.length, 0)
     const notify = card.getByRole('button', { name: `Notify ${BEN} in Slack and Google Chat` })
     await ana.act(notify)
@@ -198,7 +206,7 @@ async function connectAndNotify(browser, url, service, slack) {
     assert.deepEqual(actions.elements.map(button => button.text.text), ['Approve', 'Request changes', 'Comment'])
     assert.deepEqual(slack.posts, [{
       channel: 'UBEN1', text: `Please review version 1 in Sruja: ${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`,
-      blocks: reviewBlocks(1, `${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`, target, 'FPRIVATE'),
+      blocks: reviewBlocks(1, `${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`, target, 'FPRIVATE', animated),
       unfurl_links: false, unfurl_media: false,
     }])
     await card.getByText('Slack: sent', { exact: true }).waitFor()
@@ -212,8 +220,29 @@ async function connectAndNotify(browser, url, service, slack) {
     await ana.fits('desktop with Slack connected')
 
     for (const phone of [false, true]) {
-      const ben = await join(browser, url, service, 'ben', phone, new URL(slack.chat[0].cardsV2[0].card.sections[0].widgets[1].buttonList.buttons[0].onClick.openLink.url).hash)
+      const ben = await join(browser, url, service, 'ben', phone, new URL(slack.chat[0].cardsV2[0].card.sections[0].widgets[1].buttonList.buttons[0].onClick.openLink.url).hash + (animated ? '&view=orbit' : ''))
       try {
+        if (animated) {
+          const viewer = ben.page.getByRole('dialog', { name: '3D overview' })
+          await viewer.getByText('Version 1 · 3D overview').waitFor()
+          await viewer.getByRole('button', { name: 'Pause' }).click()
+          // Canvas shortcuts must leave the underlying diagram and sidebar alone.
+          const intercepted = await viewer.getByRole('button', { name: 'Play' }).evaluate(button =>
+            ['a', 'd', 'k', 'z'].filter(key => !button.dispatchEvent(new KeyboardEvent('keydown', {
+              key, ctrlKey: true, bubbles: true, cancelable: true,
+            }))))
+          assert.deepEqual(intercepted, [])
+          await viewer.getByLabel('Rotate').fill('45')
+          await viewer.getByLabel('Zoom').fill('2')
+          await viewer.getByLabel('Inspect block').selectOption('0')
+          await viewer.getByText(/Orders API → Ledger/).waitFor()
+          await viewer.getByRole('button', { name: 'Fit' }).click()
+          await viewer.locator('img').evaluate(img => img.decode())
+          if (process.env.SMOKE_SHOTS) await viewer.screenshot({ path: process.env.SMOKE_SHOTS + '/orbit-' + phone + '.png' })
+          if (phone) await viewer.getByRole('button', { name: 'Close' }).click()
+          else await ben.page.keyboard.press('Escape')
+          await viewer.waitFor({ state: 'hidden', timeout: 3000 })
+        }
         await ben.card(1).getByRole('button', { name: 'Enable Google Chat actions' }).waitFor({ timeout: 8000 })
         await ben.act(ben.button('Enable Google Chat actions'))
         await ben.button('Disable Google Chat actions').waitFor()

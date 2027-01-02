@@ -319,7 +319,12 @@ credentials, changing settings or deploying. Use a development workspace control
 Keep `SLACK_PREVIEWS` unset by default. This server flag applies to all invited pilot workspaces.
 The editor only offers the unchecked box when the service reports a capable installation.
 Each send needs a fresh selection. Slack can retain the visible block and group names, icons,
-connections and labels. Google Chat never receives the PNG.
+connections and labels. Google Chat never receives the PNG or GIF.
+The second unchecked option replaces the PNG with an animated 640 × 360 GIF. The simplified
+view shows up to 12 blocks and 24 connections, omitting groups, notes and edge captions.
+Self-loops and links to groups fall back to the standard link. Motion illustrates direction
+without measuring traffic. The 3D link opens the same authenticated version. Test with
+`SMOKE_ORBIT=1 bun scripts/smoke-slack-notify.mjs` before rollout.
 
 1. Obtain separate approval from the maintainer and workspace admin for file uploads, retention and reinstallation.
    Review the output of `bun scripts/slack-manifest.mjs --events --actions --previews` with the existing
@@ -330,7 +335,7 @@ connections and labels. Google Chat never receives the PNG.
    Existing grants stay link-only. A link disconnect does not replace the workspace grant.
    Arrange an approved reinstall after expiration or verified revocation and reconnect each affected link.
 3. In an approved test workspace, use a synthetic diagram and a consenting reviewer.
-   Check a default send and an opted-in send on separate assignments. Confirm a single DM, visible PNG,
+   Check a default send and an opted-in send on separate assignments. Confirm a single DM, visible PNG or GIF,
    pinned link after republishing, and unchanged review actions on desktop and mobile.
    Verify visibility from the recipient account and isolation from other members before wider rollout.
    Keep upload URLs, file contents and tokens out of logs.

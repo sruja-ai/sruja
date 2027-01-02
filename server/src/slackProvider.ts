@@ -25,7 +25,7 @@ export type SlackProvider = {
   authorizeUrl(redirectUri: string, state: string): string
   install(code: string, redirectUri: string): Promise<SlackInstall | SlackInstallRefused>
   lookupByEmail(token: string, email: string): Promise<SlackLookup>
-  uploadPrivate?(token: string, png: Uint8Array, current: () => Promise<boolean>): Promise<string | undefined>
+  uploadPrivate?(token: string, image: Uint8Array, current: () => Promise<boolean>): Promise<string | undefined>
   postDirect(token: string, userId: string, text: string, blocks?: unknown[]): Promise<SlackSend>
   openModal?(token: string, trigger: string, view: object): Promise<boolean>
 }
@@ -120,10 +120,10 @@ export function slackProvider(settings: SlackProviderSettings, post: Post = (url
       }, Math.min(timeoutMs, 2000))
       return sorted(answer, true).ok
     },
-    async uploadPrivate(token, png, current) {
+    async uploadPrivate(token, image, current) {
       const headers = bearer(token)
       const ticket = sorted(await ask(post, `${API}files.getUploadURLExternal`, {
-        method: 'POST', headers, body: new URLSearchParams({ filename: 'architecture.png', length: String(png.length) }),
+        method: 'POST', headers, body: new URLSearchParams({ filename: image[0] === 71 ? 'architecture.gif' : 'architecture.png', length: String(image.length) }),
       }, timeoutMs), false)
       if (!ticket.ok) return
       const { file_id: id, upload_url: url } = ticket.body
@@ -132,7 +132,7 @@ export function slackProvider(settings: SlackProviderSettings, post: Post = (url
       // The single-use URL needs no bearer token. Never follow a redirect with diagram bytes.
       const uploaded = await post(url, {
         method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
-        headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(png),
+        headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(image),
       })
       if (uploaded.status !== 200 || !await current()) return
       // No channel or initial comment. Only chat.postMessage may notify the reviewer.

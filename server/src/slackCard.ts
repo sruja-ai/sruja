@@ -3,11 +3,14 @@ const plain = (text: string) => ({ type: 'plain_text', text, emoji: false })
 export const labels = { approve: 'Approve', changes: 'Request changes', comment: 'Comment' }
 export type SlackAction = keyof typeof labels
 
-export function reviewBlocks(version: number, url: string, target?: string, file?: string) {
+export function reviewBlocks(version: number, url: string, target?: string, file?: string, animated = false) {
   return [
     { type: 'header', text: plain('Architecture review') },
     { type: 'section', text: { type: 'mrkdwn', text: `*Version ${version}*  •  Private review\n<${url.replaceAll('&', '&amp;')}|Open diagram in Sruja>`, verbatim: true } },
     ...(file ? [{ type: 'image', slack_file: { id: file }, alt_text: `Architecture diagram for version ${version}. Open in Sruja for details.` }] : []),
+    ...(file && animated ? [
+      { type: 'section', text: { type: 'mrkdwn', text: `<${url.replaceAll('&', '&amp;')}&amp;view=orbit|Explore in 3D> · Illustrative motion only`, verbatim: true } },
+    ] : []),
     ...(target ? [
       { type: 'context', elements: [plain('Open the diagram first to enable Slack actions for this version.')] },
       { type: 'actions', elements: Object.entries(labels).map(([action, label]) => ({

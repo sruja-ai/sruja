@@ -1,3 +1,4 @@
+import { reviewScene } from '../../src/io/reviewOrbit.ts'
 import { readFileSync } from 'node:fs'
 import { nodeRegistry } from '../../cli/src/packs.ts'
 import { svgPicture } from '../../src/io/exportSvgPicture.ts'
@@ -25,7 +26,7 @@ const colours: ExportColours = {
 
 // Project the pinned entry diagram onto visual fields only. Do not copy notes,
 // property summaries, evidence, nested diagrams, comments or policy records.
-export function previewPicture(json: string) {
+function projected(json: string) {
   const stored = JSON.parse(json)
   const source: Model = Array.isArray(stored.diagrams) && !Array.isArray(stored.nodes) ? stored.diagrams[0].model : stored
   if (source.version !== 1 || !Array.isArray(source.nodes) || !Array.isArray(source.edges) ||
@@ -71,6 +72,17 @@ export function previewPicture(json: string) {
     dismissed: [], packs: source.packs ?? [], blockShapes: source.blockShapes,
     blocks: source.blocks?.map(({ type, label, icon, colour, category, extends: base }) => ({ type, label, icon, colour, category, extends: base })),
   }
+  return model
+}
+
+export function previewScene(json: string) {
+  const model = projected(json)
+  return model && reviewScene(model)
+}
+
+export function previewPicture(json: string) {
+  const model = projected(json)
+  if (!model) return
   const picture = svgPicture(model, packsFor(model, registry), { look: 'light', scale: 1, statedOnly: true }, colours)
   if (!(picture.width > 0 && picture.width <= 2400 && picture.height > 0 && picture.height <= 1800)) return
   return picture

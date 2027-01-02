@@ -112,7 +112,7 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send private Slack and Google Chat review cards. An opt-in Slack preview transfers a PNG of the pinned version to Slack, where file retention is independent of Sruja access. Providers return review actions. Google Chat also sends installation events, help commands and notification preferences. Slack also sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
+            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send private Slack and Google Chat review cards. An opt-in Slack preview transfers a PNG or an explicitly selected animated GIF of the pinned version to Slack, where file retention is independent of Sruja access. Providers return review actions. Google Chat also sends installation events, help commands and notification preferences. Slack also sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
             "evidence": {
               "": {
                 "origin": "inferred",
