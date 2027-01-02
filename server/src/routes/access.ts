@@ -30,13 +30,18 @@ async function readRequest(request: Request): Promise<AccessRequest | AccessRequ
     // Bulk grants require the exact revision reviewed by the owner. Legacy single
     // requests keep their original size limit and cannot ask for batch changes.
     const batch = asked.change as { action?: unknown; emails?: unknown } | undefined
-    if (batch?.action === 'add-readers') {
+    if (batch?.action === 'add-readers' || batch?.action === 'add-viewers') {
       const emails = batch.emails
       if (typeof revision !== 'string' || !Array.isArray(emails) || !emails.length || emails.length > READER_LIMIT ||
         !emails.every(email => typeof email === 'string' && email.length <= 255)) return null
-      return { change: { action: 'add-readers', emails }, revision }
+      return { change: { action: batch.action, emails }, revision }
     }
     if (body.bytes.length > 1024) return null
+    if (batch?.action === 'grant-role' || batch?.action === 'set-role') {
+      const { role, email } = batch as { role?: unknown; email?: unknown }
+      if (typeof revision !== 'string' || typeof email !== 'string' || (role !== 'viewer' && role !== 'commenter')) return null
+      return { change: { action: batch.action, email, role }, revision }
+    }
     if (asked.change === undefined) return readChange(asked)
     if ((asked.change as { action?: unknown }).action === 'settle') return { change: { action: 'settle' } }
     const change = readChange(asked.change)

@@ -1,0 +1,84 @@
+import { resolve } from 'node:path'
+import { expect, it } from 'vitest'
+import { publicBytes } from '../../../src/io/publicDiagramFormat.ts'
+import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
+import { cardDrawer } from './drawer.ts'
+import type { DrawnCard } from './drawer.ts'
+import { drawableText } from './fonts.ts'
+import { measuredLines, preparedRequests } from './measure.ts'
+import { cardPacks } from './packs.ts'
+import { publicDiagramSvg } from './svg.ts'
+import type { CardRequest } from './worker.ts'
+
+const ROOT = resolve(import.meta.dirname, '../../..')
+
+type Line = { name: string; request: CardRequest }
+const prepared = (): Line[] => preparedRequests(ROOT).map((line) => JSON.parse(line) as Line)
+const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) })
+
+it('prepares a request for each bundled example, each limit of the copy and each kind of label', () => {
+  const lines = prepared()
+  const names = lines.map((line) => line.name)
+  expect(names).toContain('example: order-saga')
+  expect(names).toEqual(expect.arrayContaining(['limit: 200 blocks', 'limit: 300 connections', 'limit: position 100000', 'limit: bytes', 'limit: names 120', 'limit: layers and groups', 'label: latin', 'label: wide', 'stock']))
+  for (const { name, request } of lines) if (!request.stock) expect(readPublicDiagram(request.diagram, cardPacks), name).toMatchObject({ ok: true })
+})
+
+it('builds a copy close to the byte limit, and one at the position limit', () => {
+  const bytes = prepared().find((line) => line.name === 'limit: bytes')!
+  const size = publicBytes(JSON.stringify(bytes.request.diagram))
+  expect(size).toBeGreaterThan(200_000)
+  expect(size).toBeLessThanOrEqual(262_144)
+  const far = prepared().find((line) => line.name === 'limit: position 100000')!
+  const xs = (far.request.diagram as { nodes: { layout: { x: number } }[] }).nodes.map((node) => node.layout.x)
+  expect(Math.max(...xs.map(Math.abs))).toBe(100_000)
+})
+
+const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+const textOf = (svg: string, className: string) =>
+  [...svg.matchAll(new RegExp(`<text[^>]*class="${className}"[^>]*>([\\s\\S]*?)</text>`, 'g'))]
+    .map(([, inner]) => inner!.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
+
+it('shows the title, and the name of every block that has room, for each bundled example', () => {
+  const examples = prepared().filter((line) => line.name.startsWith('example: '))
+  expect(examples.length).toBeGreaterThan(10)
+  for (const { name, request } of examples) {
+    const diagram = readPublicDiagram(request.diagram, cardPacks)
+    if (!diagram.ok) throw new Error(name)
+    const card = publicDiagramSvg(diagram.diagram, { author: '', frame: true })
+    const firstTitleWord = xml(diagram.diagram.title.split(/\s+/)[0]!)
+    expect(textOf(card, 'card-title').join(' '), name).toContain(firstTitleWord)
+    // At the page's own size a block 29 or more high holds a line.
+    const page = publicDiagramSvg(diagram.diagram, { author: '', frame: false })
+    const blockNames = textOf(page, 'block-name').join(' ')
+    for (const node of diagram.diagram.nodes) {
+      if (drawableText(node.name) === '' || node.layout.h < 29 || node.type === 'group') continue
+      const firstNodeWord = xml(drawableText(node.name).trim().split(/\s+/)[0]!)
+      if (firstNodeWord === '') continue
+      expect(blockNames, `${name}: ${node.id} "${node.name}"`).toContain(firstNodeWord)
+    }
+  }
+})
+
+it('draws each prepared request to a 1200 by 630 picture under 300 kB', async () => {
+  const drawer = cardDrawer()
+  const lines = await measuredLines(prepared().map((line) => JSON.stringify(line)), drawer)
+  expect(lines).toHaveLength(prepared().length)
+  for (const line of lines) {
+    const report = JSON.parse(line) as { name: string; drawn: DrawnCard['drawn']; width: number; height: number; pngBytes: number }
+    expect([report.width, report.height], report.name).toEqual([1200, 630])
+    expect(report.pngBytes, report.name).toBeLessThan(300_000)
+    expect(report.pngBytes, report.name).toBeGreaterThan(1_000)
+    expect(report.drawn, report.name).toBe(report.name === 'stock' ? 'stock' : 'diagram')
+  }
+}, 120_000)
+
+it('reports the time, the peak memory and the size of each picture', async () => {
+  const lines = await measuredLines([JSON.stringify({ name: 'one', request: { stock: true, diagram: { title: 'Settlement' }, author: 'Ada' } })], cardDrawer())
+  const report = JSON.parse(lines[0]!) as { name: string; drawn: string; ms: number; peakRssBytes: number; pngBytes: number }
+  expect(report).toMatchObject({ name: 'one', drawn: 'stock' })
+  expect(report.ms).toBeGreaterThan(0)
+  expect(report.pngBytes).toBeGreaterThan(0)
+  expect(report.peakRssBytes).toBeGreaterThan(0)
+  expect(pngSize(Buffer.from(await cardDrawer().draw({ stock: true }).then((card) => card.png))).width).toBe(1200)
+})

@@ -103,7 +103,7 @@ function ico(images: readonly Rendered[]) {
 
 export type Icon = { name: string; bytes: Buffer; images: readonly Rendered[] }
 
-/** What "npm run icons" writes into public/: the icon of a browser's tab, and the icon a phone shows on its home screen. */
+/** What "bun run icons" writes into public/: the icon of a browser's tab, and the icon a phone shows on its home screen. */
 export function renderIcons(): Icon[] {
   const small = render('favicon-16.svg', 16)
   const tab = render('favicon.svg', 32)

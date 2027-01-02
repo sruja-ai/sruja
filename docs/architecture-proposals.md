@@ -4,11 +4,11 @@ Use the coding agent to inspect permitted source files and Sruja to explain the 
 
 ## Connect a project
 
-Build this checkout once with Node 26 or later.
+Clone the Sruja repository. From its root, build the local command-line tool with Bun. Run the compiled tool with Node.js 26 or later.
 
 ```sh
-npm ci
-npm run build:cli
+bun install --frozen-lockfile
+bun run build:cli
 ```
 
 In the project you want to design, set the absolute path to that build. Run the command for your client.
@@ -20,7 +20,10 @@ codex mcp add sruja-drafts -- node "$CLI" mcp --project "$PWD"
 claude mcp add --scope local sruja-drafts -- node "$CLI" mcp --project "$PWD"
 ```
 
-Start a new session. Codex registers this server across projects with access to this one project's architecture folder. Remove it with `codex mcp remove sruja-drafts` when finished. Claude's local registration applies in this project. Remove it with `claude mcp remove sruja-drafts -s local`.
+Start a new session and ask the agent to run `project_context`. It should list diagram paths and revisions. An empty result is fine for a new project. If you expected files, check the project path and its `architecture/` folder. If the result says `incomplete`, check the reported paths before assuming anything is missing.
+
+- **Codex** registers the server across projects. It still points to this project’s architecture folder. Remove it with `codex mcp remove sruja-drafts` when finished.
+- **Claude Code** uses a project-local registration. Remove it with `claude mcp remove sruja-drafts -s local`.
 
 ## Try a new system
 
@@ -52,7 +55,15 @@ Open the block's external links to view documentation or a database schema. Sruj
 
 > Compare our order handler and migrations with the Sruja orders diagram and its downstream systems. Preview moving receipts to a queue. Show the affected callers, any conflicting decisions and the questions for the reviewer. Keep the original file unchanged.
 
-With a [hosted connection](remote-mcp.md#propose-a-change-to-the-selected-version), use `read_diagram` and `propose_change` for the primary publication. Use `architecture_context` to check explicitly linked dependencies across related diagrams the reviewer selected. For local or encrypted diagrams, [preview an excerpt](private-context.md) before sharing. For a local file, read the existing context first. Call `review_open`, then `review_preview` with that revision as `baseRevision` and a minimal patch preserving existing IDs. Refresh on a stale revision. For a live handoff, open the editor, wait for **Allow**, then use `open_diagram` and `suggest_change` against its current revision. A person decides whether to apply and save. When there is code but no diagram, draft the current system from cited evidence first and distinguish proposed changes.
+Choose the path that matches where the diagram lives.
+
+| Diagram | How to preview a change |
+| --- | --- |
+| [Hosted version](remote-mcp.md#propose-a-change-to-the-selected-version) | Use `read_diagram` and `propose_change` for the primary version. Use `architecture_context` for explicitly linked dependencies in the reviewer’s selection. |
+| Local file | Call `review_open`, then `review_preview`. Pass the returned revision as `baseRevision`. Preserve IDs and refresh if the revision is stale. |
+| Open editor | Wait for the user to choose **Allow**. Use `open_diagram` and `suggest_change` with the current revision. A person chooses whether to apply and save. |
+
+For local or encrypted diagrams, [preview an excerpt](private-context.md) before sharing. If all you have is code, draw the current system from cited evidence first. Keep proposed changes separate.
 
 ## Human review
 

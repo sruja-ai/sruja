@@ -77,6 +77,14 @@ export function sharedLinkIn(hash: string): OpenedLink | null {
   return KEY_AS_LINK.test(key) ? { id, key } : null
 }
 
+/** A Chat card selects a review panel, never permission to respond. Other destinations take priority. */
+export function chatReviewTarget(link: OpenedLink, fields: URLSearchParams) {
+  if (link.key !== null || !link.version || !link.linkMadeAt || fields.has('d')) return null
+  const reviews = fields.getAll('review')
+  if (reviews.length !== 1 || reviews[0] !== 'chat') return null
+  return { share: link.id, version: link.version, linkMadeAt: link.linkMadeAt }
+}
+
 /** The diagram and block a share link asks for after its key: `&d=` and `&b=` in the `#`. */
 export function linkTargetIn(hash: string): { diagram: string; block?: string; system?: string; lens?: Lens } | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))

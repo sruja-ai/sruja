@@ -33,11 +33,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --prefer-offline --no-audit --no-fund
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - run: bun install --frozen-lockfile
       - id: pw
         name: Read Playwright version
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(bun -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - id: pw-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -45,12 +49,12 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ matrix.browser }}-${{ steps.pw.outputs.version }}
       - run: |
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps "${{ matrix.browser }}"
+            bun run playwright install-deps "${{ matrix.browser }}"
           else
-            npx playwright install --with-deps "${{ matrix.browser }}"
+            bun run playwright install --with-deps "${{ matrix.browser }}"
           fi
-      - run: npm run build
-      - run: npm run "smoke:${{ matrix.browser }}"
+      - run: bun run build
+      - run: bun run "smoke:${{ matrix.browser }}"
 
   navigation-walks:
     name: navigation walks (${{ matrix.browser }})
@@ -67,11 +71,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --prefer-offline --no-audit --no-fund
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - run: bun install --frozen-lockfile
       - id: pw
         name: Read Playwright version
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(bun -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - id: pw-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -79,11 +87,11 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ matrix.browser }}-${{ steps.pw.outputs.version }}
       - run: |
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps ${{ matrix.browser }}
+            bun run playwright install-deps ${{ matrix.browser }}
           else
-            npx playwright install --with-deps ${{ matrix.browser }}
+            bun run playwright install --with-deps ${{ matrix.browser }}
           fi
-      - run: npm run build
-      - run: npm run acceptance
-      - run: npm run acceptance:phase4
-      - run: npm run acceptance:phase5
+      - run: bun run build
+      - run: bun run acceptance
+      - run: bun run acceptance:phase4
+      - run: bun run acceptance:phase5

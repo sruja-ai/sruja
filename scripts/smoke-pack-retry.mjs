@@ -3,7 +3,7 @@
  * that uses a pack is reloaded with the file refused. The message offers to try again, by keyboard or touch; once the
  * file is there the pack's blocks are back without a reload, and what is saved never changes.
  *
- * Run from smoke-webkit.mjs, or with the address of a preview: `node scripts/smoke-pack-retry.mjs <url>`.
+ * Run from smoke-webkit.mjs, or with the address of a preview: `bun scripts/smoke-pack-retry.mjs <url>`.
  */
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'

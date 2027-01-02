@@ -2,9 +2,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
 
-const usage = `npm run ask -- [agent] "question" [--model <id>] [--dry-run]
-npm run ask -- --follow-up <dispatch-id> "question" [--dry-run]
-npm run ask -- --list
+const usage = `bun run ask [agent] "question" [--model <id>] [--dry-run]
+bun run ask --follow-up <dispatch-id> "question" [--dry-run]
+bun run ask --list
 Omit the agent to use another installed agent. Use opencode for OpenCode.`
 const orca = process.env.ORCA_CLI_COMMAND ||
   (process.env.ORCA_DEV_REPO_ROOT ? 'orca-dev' : process.platform === 'linux' ? 'orca-ide' : 'orca')

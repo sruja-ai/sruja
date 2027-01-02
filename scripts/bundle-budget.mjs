@@ -1,4 +1,4 @@
-// Run npm run budget after vite build. Supply BUDGET_BASELINE to compare
+// Run bun run budget after vite build. Supply BUDGET_BASELINE to compare
 // startup chunks with another dist directory built under the same settings.
 // Absolute caps always apply, including when no comparison was requested.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -18,14 +18,14 @@ function readBuild(dir) {
   try {
     assetNames = readdirSync(join(dir, 'assets'))
   } catch {
-    console.error(`no build in ${dir} — run "npm run build" first, then "npm run budget"`)
+    console.error(`no build in ${dir} — run "bun run build" first, then "bun run budget"`)
     process.exit(1)
   }
   // The entry chunk is the one index.html loads. That the file the pattern found is that one is
   // checked, not assumed: a rename in the build would otherwise let a budget quietly guard nothing.
   const indexHtmlPath = join(dir, 'index.html')
   if (!existsSync(indexHtmlPath)) {
-    console.error(`no index.html in ${dir} — run "npm run build" first, then "npm run budget"`)
+    console.error(`no index.html in ${dir} — run "bun run build" first, then "bun run budget"`)
     process.exit(1)
   }
   const indexHtml = readFileSync(indexHtmlPath, "utf8")

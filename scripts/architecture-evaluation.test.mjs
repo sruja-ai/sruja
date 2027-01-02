@@ -4,7 +4,7 @@ import { evaluate, relevant, report } from './architecture-evaluation.mjs'
 
 describe('advisory architecture review', () => {
   it('includes production code, infrastructure, the model and the evaluation itself', () => {
-    for (const path of ['server/src/main.ts', 'cli/src/main.ts', 'src/panels/ShareSheet.tsx',
+    for (const path of ['bun.lock', 'server/bun.lock', '.bun-version', 'server/src/main.ts', 'cli/src/main.ts', 'src/panels/ShareSheet.tsx',
       'src/io/save.ts', 'server/infra/main.tf', 'server/firestore.rules', 'firebase.json',
       'architecture/system.json', '.github/workflows/ci.yml', 'scripts/architecture-evaluation.mjs']) {
       expect(relevant(path), path).toBe(true)

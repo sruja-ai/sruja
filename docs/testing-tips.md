@@ -25,25 +25,25 @@ which edits occurred.
   control is inside the window and not covered (`elementsFromPoint`), and check `document.activeElement` before pressing Enter.
 - Wait for the canvas to stop moving before measuring. Compare zoom with a tolerance, because browsers round differently.
 - The page saves as it closes. Go to an empty page on the same origin before replacing its storage.
-- On a Mac run Firefox through `npm run smoke:firefox`, which sets up and removes its temporary profile.
+- On a Mac run Firefox through `bun run smoke:firefox`, which sets up and removes its temporary profile.
 
 ## Optional drawing simulations
 
-Run these only when investigating drawing, layout or review behavior. They are separate from npm test,
+Run these only when investigating drawing, layout or review behavior. They are separate from bun run test,
 the standard smoke groups and CI. Build the version you want to check first. The runner serves the local
 build on loopback and creates a fresh Playwright context for each case. It uses the visible UI and never
 seeds a drawing, signs in or shares anything.
 
 ```sh
-npm run build
+bun run build
 # Install missing Playwright engines once, if needed.
-npx playwright install chromium firefox webkit
+bun run playwright install chromium firefox webkit
 # One desktop case on one engine
-BROWSERS=chromium npm run simulate:drawing -- checkout
+BROWSERS=chromium bun run simulate:drawing checkout
 # A few cases on two engines
-BROWSERS=firefox,webkit npm run simulate:drawing -- placement hospital
+BROWSERS=firefox,webkit bun run simulate:drawing placement hospital
 # All cases on all three engines
-npm run simulate:drawing
+bun run simulate:drawing
 ```
 
 | Case | What to watch |
@@ -60,7 +60,7 @@ npm run simulate:drawing
 The command prints its local output folder under `docs/superpowers/drawing/`. Read `results.json`
 first. Each engine and case has a WebM recording, PNG milestones, a Playwright trace and a
 `session.json` with action timings, pointer positions, findings when captured and errors.
-Run `npx playwright show-trace path/to/trace.zip` to inspect a gesture. A failed check adds
+Run `bun run playwright show-trace path/to/trace.zip` to inspect a gesture. A failed check adds
 `failure.txt` and the command exits nonzero after the other cases finish. Review the trace before
 reporting a defect. A stale locator or missing browser is a test problem.
 
@@ -80,7 +80,7 @@ capture overhead. Use [outside testing](evaluation/outside-testing.md) for human
 ## CI and releases
 
 - For a large change to the canvas or startup, run the browser tests before merging:
-  `gh workflow run ci.yml --ref your-branch`, or `npm run smoke:chromium` on your machine after a build.
+  `gh workflow run ci.yml --ref your-branch`, or `bun run smoke:chromium` on your machine after a build.
 - After merging, check that **Check** passed on main. It publishes the site, and the browser tests run there.
 - Compare a branch with main using three dots (`git diff main...branch`). Two dots makes newer work on main look removed.
 - A release PR's checks wait to be started by hand. [Releasing](RELEASING.md) has the steps.

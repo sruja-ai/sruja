@@ -163,3 +163,31 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST).each([1, 5])('100 readers start, a
     await close()
   }
 }, 90_000)
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('persists discussion roles and applies a downgrade across service instances', async () => {
+  const { publish, call, post, list, close } = teamExchange(2)
+  try {
+    expect((await publish()).status).toBe(201)
+    const email = 'ben@example.org'
+    const grant = async (action: string, role: string) => {
+      const revision = (await call('ana', 'GET', '/access')).body.revision
+      expect((await call('ana', 'POST', '/access', { revision, change: { action, email, role } })).status).toBe(200)
+    }
+    await grant('grant-role', 'viewer')
+    const view = await list('ben')
+    expect(view.canComment).toBe(false)
+    const ask = { action: 'start', linkMadeAt: view.linkMadeAt, version: 1, anchor: { kind: 'link' }, text: 'Why?' }
+    expect((await post('ben', ask)).status).toBe(403)
+    await grant('set-role', 'commenter')
+    const started = await post('ben', ask)
+    expect(started.status).toBe(201)
+    await grant('set-role', 'viewer')
+    expect((await post('ben', { action: 'reply', id: started.body.id, text: 'Late reply' })).status).toBe(403)
+    expect((await list('ben')).threads[0].messages).toHaveLength(1)
+    expect((await call('ana', 'GET', '/access')).body.owned.changes[0]).toMatchObject({
+      by: 'ana@example.org', who: email, fromRole: 'commenter', role: 'viewer',
+    })
+  } finally {
+    await close()
+  }
+})

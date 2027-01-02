@@ -8,7 +8,7 @@
  * The walk seeds a system of two diagrams, so there is a page of the app's own history to go Back to, and it must not
  * depend on translated pack names: the blocks it searches for and finds keep the names the packs write.
  *
- * Run from the browser smoke (npm run smoke:chromium / smoke:webkit / smoke:firefox) against a built dist/.
+ * Run from the browser smoke (bun run smoke:chromium / smoke:webkit / smoke:firefox) against a built dist/.
  */
 import assert from 'node:assert/strict'
 import { openDiagrams } from './smoke-landing.mjs'

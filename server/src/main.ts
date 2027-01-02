@@ -1,5 +1,5 @@
 import { chatProvider } from './chatProvider.ts'
-import { chatReviews } from './chatReviews.ts'
+import { chatReviews, chatScope } from './chatReviews.ts'
 import { assistant } from './assistant.ts'
 import { mcp } from './mcp/endpoint.ts'
 import { createServer } from 'node:http'
@@ -78,6 +78,7 @@ const NOTIFY = chatPoster()
 const port = Number(process.env.PORT ?? 8080)
 const firestore = new Firestore()
 const db = firestoreShareDb(firestore)
+const chatWorkspaces = chatScope(process.env)
 const pilot = slackPilot(db, process.env)
 const records = shareRecords(db, undefined, pilot?.workspaces)
 // Off by default, and on only with a database of their own to keep sessions in: never the one the links and their
@@ -131,9 +132,9 @@ const env: Omit<Env, 'clientAddress'> = {
   GITHUB_SIGN_IN: GITHUB_SIGN_IN && session !== null,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
   // Turn on only after the Slack app exists with its three scopes and its redirect URL. See the README.
-  CHAT_REVIEWS: process.env.CHAT_REVIEWS === 'true' && session && process.env.CHAT_DOMAIN && /^\d+$/.test(process.env.CHAT_PROJECT_NUMBER ?? '')
-    ? chatReviews(db, chatProvider(process.env.CHAT_PROJECT_NUMBER!, process.env.CHAT_DOMAIN, session.verifyTeamsRecipientAddress),
-      process.env.CHAT_DOMAIN, process.env.APP_ORIGIN ?? 'https://app.sruja.ai') : undefined,
+  CHAT_REVIEWS: process.env.CHAT_REVIEWS === 'true' && session && chatWorkspaces && /^\d+$/.test(process.env.CHAT_PROJECT_NUMBER ?? '')
+    ? chatReviews(db, chatProvider(process.env.CHAT_PROJECT_NUMBER!, session.verifyTeamsRecipientAddress),
+      chatWorkspaces, process.env.APP_ORIGIN ?? 'https://app.sruja.ai') : undefined,
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true' && !!pilot && !!SLACK && process.env.REVIEW_WRITES === 'true',
   SLACK_EVENTS: pilot?.events,
   SLACK_INTERACTIONS: process.env.SLACK_ACTIONS === 'true' && pilot && SLACK && session

@@ -91,7 +91,7 @@
             "props": {
               "backups": true
             },
-            "notes": "Firestore stores team versions for review. Separate account records hold private plans and a per-owner index. Writes check the previous version in a transaction. If no backup schedule exists, setup creates daily backups with seven-day retention. Check the active schedule and restore history separately.",
+            "notes": "Firestore stores team versions for review. A separate chatOptOuts document per Google subject keeps the latest explicit card notification choice and event time. Separate account records hold private plans and a per-owner index. Writes check the previous version in a transaction. If no backup schedule exists, setup creates daily backups with seven-day retention. Check the active schedule and restore history separately.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -112,7 +112,7 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send private Slack and Google Chat review cards. An opt-in Slack preview transfers a PNG of the pinned version to Slack, where file retention is independent of Sruja access. Providers return review actions. Slack also sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
+            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send private Slack and Google Chat review cards. An opt-in Slack preview transfers a PNG of the pinned version to Slack, where file retention is independent of Sruja access. Providers return review actions. Google Chat also sends installation events, help commands and notification preferences. Slack also sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -1144,13 +1144,28 @@
             "type": "component",
             "name": "Team reviews",
             "props": {},
-            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require a verified company domain mapped to a Slack workspace. The service checks the installation, assignment and reviewer access before private file upload and again before delivery. Optional Google Chat delivery requires an internal account and an existing direct conversation. Both providers use the same version review and require reviewer consent for actions.",
+            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require a verified company domain mapped to a Slack workspace. The service checks the installation, assignment and reviewer access before private file upload and again before delivery. One optional Google Chat app serves eligible Workspaces. Each card requires a verified account in the link’s Workspace and an existing direct conversation. Both providers use the same version review and require reviewer consent for actions.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
                 "tool": "server/src/routes/review.ts:35, server/src/main.ts:113, server/src/main.ts:121",
                 "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "cards",
+            "type": "component",
+            "name": "Card drawing",
+            "props": {},
+            "notes": "Draws a 1200 by 630 PNG card from a public copy in an isolated child process (server/src/card/worker.ts), one at a time per instance, with timeMs 6000, memoryBytes 160 MiB, heapMiB 48 and minimal env (MALLOC_ARENA_MAX=2, no inherited secrets). Connection segments are clipped to the drawing area before rasterising. Only the worker loads @resvg/resvg-js and the committed Noto Sans Regular font; no system fonts or network access are used. If drawing exceeds a limit or stops, the drawer falls back to a stock card and then a committed brand-only PNG. Not yet wired to a route (#1494, #1495).",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts, server/src/card/worker.ts, server/src/card/svg.ts",
+                "at": "2027-01-02T03:40:00.000Z"
               }
             }
           }
@@ -1235,6 +1250,30 @@
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
+          },
+          {
+            "id": "draw-card",
+            "from": "links",
+            "to": "cards",
+            "label": "Draw card",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 6000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts",
+                "at": "2027-01-02T03:40:00.000Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts",
+                "at": "2027-01-02T03:40:00.000Z"
+              }
+            }
           }
         ],
         "layout": {
@@ -1270,6 +1309,12 @@
           },
           "review": {
             "x": 486,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "cards": {
+            "x": 922,
             "y": 528,
             "w": 264,
             "h": 120

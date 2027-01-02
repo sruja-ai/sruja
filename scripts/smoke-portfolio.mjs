@@ -1,4 +1,4 @@
-// Run with VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs. The browser uses the share routes
+// Run with VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 bun scripts/smoke-portfolio.mjs. The browser uses the share routes
 // with synthetic identities and an in-memory store. No Firebase project is needed.
 import { checkAccessReview, routeMyLinks } from './smoke-access-review.mjs'
 import { checkAgendaReset, checkTaskAgenda } from './smoke-task-agenda.mjs'
@@ -129,14 +129,14 @@ try {
 
   const reviewer = await open('qa')
   const owner = await open('owner')
-  await owner.getByText('Add multiple readers').click()
+  await owner.getByText('Add multiple viewers').click()
   const emails = Array.from({ length: 100 }, (_, i) => 'user' + i + '@example.org')
   const input = owner.getByLabel('Workspace emails')
   await input.fill('OWNER@example.org outsider@elsewhere.example user0@example.org')
   await owner.getByText('Check these addresses · owner@example.org, outsider@elsewhere.example').waitFor()
-  assert.ok(await owner.getByText('Add 3 readers').isDisabled())
+  assert.ok(await owner.getByText('Add 3 viewers').isDisabled())
   await input.fill(emails.join('\n'))
-  await owner.getByText('Add 100 readers').click()
+  await owner.getByText('Add 100 viewers').click()
   await owner.getByText(/100 of 100 readers/).waitFor()
   assert.equal(await input.inputValue(), '')
   await owner.getByLabel('Find a reader').fill('user99')

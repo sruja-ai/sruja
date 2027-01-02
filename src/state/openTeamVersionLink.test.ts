@@ -82,7 +82,24 @@ describe('opening an exact version team link', () => {
   afterEach(() => {
     shareFetchIs(fetch)
     shareServiceIs(null)
+    useUi.getState().setVersionReview(false)
+    vi.unstubAllEnvs()
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['1', '&review=chat', MADE_A, true],
+    ['0', '&review=chat', MADE_A, false],
+    ['1', '', MADE_A, false],
+    ['1', '&review=chat&review=chat', MADE_A, false],
+    ['1', '&review=chat', MADE_B, false],
+    ['1', '&review=chat', null, false],
+  ] as const)('shows the requested review only after authorized import (%s, %s, %s)', async (flag, suffix, made, shown) => {
+    vi.stubEnv('VITE_VERSION_REVIEW', flag)
+    shareFetchIs(async () => made ? jsonResponse({ diagram: V1, version: 1, linkMadeAt: made, note: '', publishedAt: made, publishedBy: 'pub@acme.example', summary: '' }) : jsonResponse({ error: 'none' }, 404))
+    await followPageLinks({ hash: `#s=${LINK}&v=1&m=${MADE_A_ENC}${suffix}`, search: '' }, vi.fn())
+    expect(useUi.getState().versionReview).toBe(shown)
+    expect(useUi.getState().reviewTarget).toEqual(shown ? { share: LINK, version: 1, linkMadeAt: MADE_A, id: useDiagrams.getState().id } : null)
   })
 
   it('opens version 1 after version 2 is published without fetching the latest version', async () => {

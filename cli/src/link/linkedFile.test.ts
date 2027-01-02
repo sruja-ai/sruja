@@ -96,7 +96,7 @@ describe('the one file the link may read and save', () => {
     expect(await readFile(join(project, FILE), 'utf8')).toBe(textOf(next))
     expect(((await stat(join(project, FILE))).mode & 0o777).toString(8)).toBe('600')
     // No temporary file is left beside it.
-    expect(await readdir(join(project, 'architecture'))).toEqual(['nested', 'orders.json'])
+    expect((await readdir(join(project, 'architecture'))).sort()).toEqual(['nested', 'orders.json'])
     await chmod(join(project, FILE), 0o644)
   })
 

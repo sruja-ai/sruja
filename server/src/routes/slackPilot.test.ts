@@ -1,4 +1,4 @@
-import { chatReviews, type reviewCard, type ChatProvider } from '../chatReviews.ts'
+import { chatReviews, chatScope, type reviewCard, type ChatProvider } from '../chatReviews.ts'
 import { createHmac } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { aFakeDb } from '../../test/shareDb.ts'
@@ -466,7 +466,7 @@ it('sends one private card per provider and shares the decision and comments acr
   expect(chat.post).toHaveBeenCalledTimes(1)
   const body = JSON.stringify(vi.mocked(chat.post).mock.calls[0]![2])
   expect(body).not.toMatch(/@|Checkout|private note|users\//)
-  expect(body).toContain('&v=1&m=' + encodeURIComponent(version.linkMadeAt))
+  expect(body).toContain('&v=1&m=' + encodeURIComponent(version.linkMadeAt) + '&review=chat')
   expect((await click('approve')).text).toContain('Open the version')
   expect((await permission()).status).toBe(200)
   expect((await click('changes')).text).toContain('Enter a valid')
@@ -563,14 +563,184 @@ it('requires fresh reviewer consent after an access edit without sending another
   expect((await p.review('ana')).body.reviews[0].decisions).toHaveLength(1)
 })
 
-it('rejects a non-add-on callback and ignores Workspace installation events', async () => {
-  const p = await bothProviders()
+function conversation(p: Awaited<ReturnType<typeof bothProviders>>) {
+  const user = { type: 'HUMAN', name: 'users/123', displayName: 'Private name' }
+  const space = { spaceType: 'DIRECT_MESSAGE', name: 'spaces/DM' }
   const send = (event: object) => answer(new Request('https://connect.example.org/chat/interactions', {
     method: 'POST', body: JSON.stringify(event),
   }), p.env, () => p.clock().getTime())
+  const trigger = (payload: object) => send({ chat: { user, eventTime: p.clock().toISOString(), ...payload } })
+  async function response(payload: object) {
+    const reply = await trigger(payload)
+    expect(reply.status).toBe(200)
+    return (await reply.json()).hostAppDataAction.chatDataAction.createMessageAction.message
+  }
+  const message = (text: string, overrides = {}) => response({ messagePayload: { space, message: { text } }, ...overrides })
+  return { send, trigger, response, message, space }
+}
+
+it('welcomes each installation, explains reviews on /help and answers only the requester in shared spaces', async () => {
+  const p = await bothProviders()
+  const { send, trigger, response, message, space } = conversation(p)
   expect((await send({ type: 'CARD_CLICKED', common: { invokedFunction: 'approve' } })).status).toBe(400)
-  for (const field of ['addedToSpacePayload', 'removedFromSpacePayload']) {
-    expect(await (await send({ chat: { [field]: {} } })).json()).toEqual({})
+  const install = { addedToSpacePayload: { space } }
+  const welcome = await response({ ...install, user: undefined })
+  expect(welcome.text).toContain('Welcome')
+  expect(welcome.text).toContain('stop')
+  expect(await (await trigger({ removedFromSpacePayload: { space } })).json()).toEqual({})
+  expect(await response(install)).toEqual(welcome)
+  const command = (appCommandId: number | string) => response({ appCommandPayload: { space, appCommandMetadata: { appCommandId } } })
+  const help = await command(1)
+  expect(help).not.toEqual(welcome)
+  expect(help.text).toContain('Enable Google Chat actions')
+  expect(help.text).toContain('https://app.sruja.ai/google-chat.html')
+  expect(await command('1')).toEqual(help)
+  expect(await message(' Help ')).toEqual(help)
+  expect(await message('/help')).toEqual(help)
+  const fallback = await message('approve a private version')
+  expect(fallback.text).toContain('/help')
+  expect(fallback.text).not.toContain('private version')
+  expect(await command(2)).toEqual(fallback)
+  const room = { spaceType: 'SPACE' }
+  const viewer = { name: 'users/123' }
+  expect(await response({ addedToSpacePayload: { space: room, interactionAdd: true } })).toEqual({ ...welcome, privateMessageViewer: viewer })
+  expect(await response({ messagePayload: { space: room, message: { argumentText: ' help' } } })).toEqual({ ...help, privateMessageViewer: viewer })
+  expect((await trigger({ addedToSpacePayload: { space: room }, user: undefined })).status).toBe(400)
+  expect(p.chat.account).not.toHaveBeenCalled()
+  expect(p.chat.post).not.toHaveBeenCalled()
+})
+
+it('accepts notification preferences only from a fresh verified human DM and checks again during the claim', async () => {
+  const p = await bothProviders()
+  const { message, trigger, space, response } = conversation(p)
+  const marker = p.db.collection('chatOptOuts').doc('123')
+  const stop = { messagePayload: { space, message: { text: 'stop' } } }
+  vi.mocked(p.chat.authenticate).mockResolvedValueOnce(false)
+  expect((await trigger(stop)).status).toBe(401)
+  await message('stop', { user: { type: 'BOT', name: 'users/123' } })
+  await message('stop', { eventTime: new Date(p.clock().getTime() - 300001).toISOString() })
+  await message('stop', { user: { type: 'HUMAN', name: 'users/123/other' } })
+  expect((await response({ messagePayload: { space: { spaceType: 'SPACE' }, message: { text: 'stop' } } })).text).toContain('direct message')
+  expect((await marker.get()).exists).toBe(false)
+  const earlier = p.clock().toISOString()
+  p.tick()
+  vi.mocked(p.chat.direct).mockImplementationOnce(async () => {
+    expect((await message(' STOP ')).text).toContain('paused')
+    return 'spaces/DM'
+  })
+  expect((await p.notify()).status).toBe(409)
+  expect((await marker.get()).data?.()).toEqual({ at: p.clock().getTime(), paused: true })
+  await message('start', { eventTime: earlier })
+  await message('start', { user: { type: 'HUMAN', name: 'users/456' } })
+  await trigger({ removedFromSpacePayload: { space } })
+  await trigger({ addedToSpacePayload: { space } })
+  expect((await p.notify()).status).toBe(409)
+  expect(p.chat.direct).toHaveBeenCalledTimes(1)
+  expect(p.chat.post).not.toHaveBeenCalled()
+  p.tick()
+  expect((await message('start')).text).toContain('are on')
+  expect((await marker.get()).data?.()).toEqual({ at: p.clock().getTime(), paused: false })
+  expect((await message('stop', { eventTime: earlier })).text).toContain('are on')
+  expect((await p.notify()).body.state).toBe('sent')
+  expect(p.chat.post).toHaveBeenCalledTimes(1)
+})
+
+it('requires explicit multi-Workspace activation and preserves any pilot restriction', () => {
+  expect(chatScope({})).toBeUndefined()
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'false' })).toBeUndefined()
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'true' })).toBe(true)
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'true', CHAT_DOMAIN: domain })).toBe(domain)
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'true', CHAT_DOMAIN: '' })).toBe('')
+})
+
+it('serves two verified Workspaces on one app and rejects cross-Workspace delivery and clicks', async () => {
+  const p = await bothProviders()
+  const other = 'elsewhere.org'
+  const id = 'secondteamlink12'
+  const email = 'dan@' + other
+  expect((await p.publish('cat', id, other)).status).toBe(201)
+  const review = (uid: string, change?: object, hd = other) => p.call(uid, id, change, '/review', change ? 'POST' : 'GET', hd)
+  const notify = { ...p.version, action: 'chat-notify', reviewer: email }
+  expect((await review('cat', { ...p.version, action: 'request', reviewers: [email] })).status).toBe(201)
+  expect((await review('cat', notify)).status).toBe(403)
+  p.env.CHAT_REVIEWS = chatReviews(p.db, p.chat, true, 'https://app.example.org', p.clock)
+  expect((await review('cat', notify, domain)).status).toBe(404)
+  expect((await review('cat', { ...notify, reviewer: p.email, domain })).status).toBe(409)
+  expect(p.chat.account).not.toHaveBeenCalled()
+  expect((await p.notify()).body.state).toBe('sent')
+  expect((await p.permission()).status).toBe(200)
+  vi.mocked(p.chat.account).mockResolvedValue({ uid: 'dan', user: 'users/456' })
+  vi.mocked(p.chat.direct).mockResolvedValue('spaces/other')
+  vi.mocked(p.chat.post).mockResolvedValue('spaces/other/messages/def')
+  expect((await review('cat', notify)).body.state).toBe('sent')
+  expect(p.chat.account).toHaveBeenCalledWith(email, other)
+  expect(p.chat.post).toHaveBeenCalledTimes(2)
+  const revision = (await review('dan')).body.reviews[0].chatRevision
+  expect((await review('dan', { ...p.version, action: 'chat-actions', enable: true, revision })).status).toBe(200)
+  const target = id + '.1.' + vi.mocked(p.chat.post).mock.calls[1]![1]
+  async function approve(user: string) {
+    const body = JSON.stringify({
+      commonEventObject: { parameters: { target, action: 'approve' } },
+      chat: { user: { type: 'HUMAN', name: user }, eventTime: p.clock().toISOString(), buttonClickedPayload: {
+        space: { name: 'spaces/other', spaceType: 'DIRECT_MESSAGE' }, message: { name: 'spaces/other/messages/def' },
+      } },
+    })
+    return (await answer(new Request('https://connect.example.org/chat/interactions', { method: 'POST', body }), p.env, () => p.clock().getTime())).text()
+  }
+  expect(await approve('users/123')).toContain('Open the version')
+  expect(await approve('users/456')).toContain('Approval recorded')
+  expect(p.chat.account).toHaveBeenLastCalledWith(email, other, expect.any(Number))
+  expect((await review('cat')).body.reviews[0].outcome).toBe('approved')
+  expect((await p.review('ana')).body.reviews[0].outcome).toBe('waiting')
+  vi.mocked(p.chat.account).mockResolvedValue({ uid: 'ben', user: 'users/123' })
+  expect((await p.click('approve')).text).toContain('Approval recorded')
+})
+
+it('gives delayed review feedback only in the verified DM and saves the action once', async () => {
+  const p = await bothProviders()
+  await p.notify()
+  await p.permission()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    vi.mocked(p.chat.account).mockImplementationOnce(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+      return { uid: 'ben', user: 'users/123' }
+    })
+    expect((await p.click('approve')).text).toContain('Approval recorded')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(p.chat.post).toHaveBeenCalledTimes(2)
+    expect(p.chat.post).toHaveBeenLastCalledWith('spaces/DM', expect.any(String), { text: expect.stringContaining('still checking') })
+    expect((await p.review('ana')).body.reviews[0].decisions).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('checks the actual private conversation before giving progress on slow preferences and initial lookups', async () => {
+  const p = await bothProviders()
+  const { message } = conversation(p)
+  await p.notify()
+  const transaction = p.db.runTransaction.bind(p.db)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    vi.spyOn(p.db, 'runTransaction').mockImplementation(async fn => {
+      await vi.advanceTimersByTimeAsync(2100)
+      return transaction(fn)
+    })
+    expect((await message('stop')).text).toContain('paused')
+    expect(p.chat.post).toHaveBeenCalledTimes(2)
+    vi.mocked(p.chat.direct).mockResolvedValueOnce('spaces/another')
+    await message('start')
+    expect(p.chat.post).toHaveBeenCalledTimes(2)
+    expect((await p.click('approve')).text).toContain('check your access')
+    expect(p.chat.post).toHaveBeenCalledTimes(3)
+    await p.click('approve')
+    const ids = vi.mocked(p.chat.post).mock.calls.map(call => call[1])
+    expect(ids[3]).toBe(ids[2])
+    expect(new Set(ids).size).toBe(3)
+  } finally {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
   }
 })
 

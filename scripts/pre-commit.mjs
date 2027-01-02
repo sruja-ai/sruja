@@ -7,7 +7,7 @@ import { join, resolve, sep } from 'node:path'
 
 const execute = promisify(execFile)
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
-const editorInput = /^(src\/|public\/|index\.html$|vite\.config\.|package(-lock)?\.json$|scripts\/(bundle|editor)-budget\.)/
+const editorInput = /^(src\/|public\/|index\.html$|vite\.config\.|package\.json$|bun\.lock$|\.bun-version$|scripts\/(bundle|editor)-budget\.)/
 const team = { VITE_TEAM_DISCUSSION: '1', VITE_DISCUSSION_NOTICES: '1', VITE_VERSION_REVIEW: '1', VITE_DEPENDANTS: '1', VITE_SLACK_NOTIFY: '1' }
 
 async function run(cwd, script, args = [], env = {}) {

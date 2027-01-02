@@ -6,7 +6,7 @@
  * address serving it. The archive carries a short STANDALONE.md, since a clean host inside a private
  * network cannot reach this repository for the full guide (docs/standalone-deploy.md).
  *
- * Run `node scripts/package-standalone.mjs` from the repository root. `--force` replaces an
+ * Run `bun scripts/package-standalone.mjs` from the repository root. `--force` replaces an
  * existing archive of the same version. The artifacts land in `release-standalone/`.
  */
 import { execFile } from 'node:child_process'

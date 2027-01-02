@@ -5,21 +5,24 @@
   "type": "module",
   "description": "The share service of Sruja: one Cloud Run service in front of one Cloud Storage bucket.",
   "license": "MIT OR Apache-2.0",
+  "packageManager": "bun@1.5.0",
   "engines": {
+    "bun": ">=1.5.0",
     "node": ">=26"
   },
   "scripts": {
-    "dev": "node --watch src/main.ts",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "start": "bun src/main.ts",
+    "dev": "bun --watch src/main.ts",
+    "test": "bun node_modules/vitest/vitest.mjs run",
+    "test:watch": "bun node_modules/vitest/vitest.mjs",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc -p tsconfig.json",
-    "smoke": "node scripts/smoke.ts"
+    "typecheck": "bun --bun run tsc -p tsconfig.json",
+    "smoke": "bun scripts/smoke.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",
     "@google-cloud/storage": "^9.1.0",
-    "@resvg/resvg-js": "^2.6.2",
+    "@resvg/resvg-js": "2.6.2",
     "dejavu-fonts-ttf": "^2.37.3",
     "firebase-admin": "^14.7.0",
     "google-auth-library": "^11.4.1",

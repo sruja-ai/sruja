@@ -1,6 +1,6 @@
 // Writes src/model/schema.json: the diagram schema for the core pack alone, published for
 // editors and assistants, and block-library.schema.json. A test fails if either falls behind the packs.
-// Run with "npm run schema".
+// Run with "bun run schema".
 import { writeFileSync } from 'node:fs'
 import { core } from '../src/packs/core/manifest.ts'
 import { buildBlockLibrarySchema } from '../src/model/blockLibrarySchema.ts'

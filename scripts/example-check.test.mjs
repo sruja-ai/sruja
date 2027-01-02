@@ -120,7 +120,7 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.summary, /## `diagram\.json`/)
       assert.match(result.summary, /  Orders API → Orders API v2/)
     }
-    // A package.json-only change passes, lists the skipped file and says there was nothing to compare.
+    // A package.json-only change is skipped as a diagram. Newer pins also report source changes.
     {
       const dir = newRepo({ 'package.json': '{"name":"app"}\n', 'diagram.json': diagram('Orders API') })
       write(dir, 'package.json', '{"name":"app","version":"1.0.1"}\n')
@@ -128,7 +128,8 @@ runTest('the example architecture check compares changed diagrams in another rep
       const result = run(dir)
       assert.equal(result.status, 0, result.log)
       assert.match(result.summary, /- `package\.json` holds no diagram this version can read; skipped\./)
-      assert.match(result.summary, /No diagram files changed; nothing to compare\./)
+      assert.doesNotMatch(result.summary, /^## `diagram\.json`/m)
+      assert.match(result.summary, /No diagram files changed; nothing to compare\.|^## Source changes \(advisory\)$/m)
     }
     // Added, removed and renamed diagrams keep their lines; hostile names stay on one safe code span.
     {
@@ -309,10 +310,10 @@ runTest('the example architecture check compares changed diagrams in another rep
       const dir = newRepo({ 'diagram.json': diagram('Orders API') })
       write(dir, 'diagram.json', diagram('Orders API v2'))
       commitAll(dir)
-      const result = run(dir, fakeTool('npm', '#!/bin/sh\necho "simulated npm failure" >&2\nexit 1\n'))
+      const result = run(dir, fakeTool('bun', '#!/bin/sh\necho "simulated Bun failure" >&2\nexit 1\n'))
       assert.equal(result.status, 1, result.log)
       assert.match(result.summary, /Error: the comparison tool could not be installed; no diagram was compared\./)
-      assert.match(result.log, /simulated npm failure/)
+      assert.match(result.log, /simulated Bun failure/)
       assert.ok(!result.summary.includes('No diagram files changed'))
     }
     // Even metadata-only changes must detect an incomplete runtime install.
@@ -320,7 +321,7 @@ runTest('the example architecture check compares changed diagrams in another rep
       const dir = newRepo({ 'package.json': '{"version":1}' })
       write(dir, 'package.json', '{"version":2}')
       commitAll(dir)
-      const result = run(dir, fakeTool('npm', '#!/bin/sh\nexit 0\n'))
+      const result = run(dir, fakeTool('bun', '#!/bin/sh\nexit 0\n'))
       assert.equal(result.status, 1, result.log)
       assert.match(result.summary, /Error: the comparison tool could not run after it was installed; no diagram was compared\./)
       assert.match(result.log, /ajv/i)

@@ -6,12 +6,14 @@
 /** A person's part in a team link. An invitation alone gives no right to read. */
 export type LinkPart = 'owner' | 'publisher' | 'invited' | 'reader'
 
+export type ReaderRole = 'viewer' | 'commenter'
+
 export type Audience = 'workspace' | 'named'
 
 export type AccessChangeKind = 'invited' | 'removed' | 'accepted' | 'declined' | 'left' | 'offered' | 'withdrawn' | 'refused-offer' | 'took-over' | 'named-reader' | 'removed-reader' | 'restricted' | 'opened'
 
 /** One change of who may do what. `who` is the person it was about, when that is not the one who made it. */
-export type AccessChange = { at: string; by: string; kind: AccessChangeKind; who?: string }
+export type AccessChange = { at: string; by: string; kind: AccessChangeKind; who?: string; fromRole?: ReaderRole; role?: ReaderRole }
 
 export type LinkAccess = {
   part: LinkPart
@@ -27,7 +29,7 @@ export type LinkAccess = {
   owned?: {
     personalTeam?: true
     audience: Audience
-    readers: { email: string; bound: boolean; external?: true }[]
+    readers: { email: string; bound: boolean; role?: ReaderRole; external?: true }[]
     publishers: { email: string; accepted: boolean }[]
     offeredTo?: string
     changes: AccessChange[]
@@ -41,6 +43,8 @@ export type LinkAccess = {
 export type AccessRequest =
   | { action: 'set-audience'; audience: Audience }
   | { action: 'add-readers'; emails: string[] }
+  | { action: 'grant-role' | 'set-role'; email: string; role: ReaderRole }
+  | { action: 'add-viewers'; emails: string[] }
   | { action: 'add-reader'; email: string }
   | { action: 'remove-reader'; email: string }
   | { action: 'invite'; email: string }

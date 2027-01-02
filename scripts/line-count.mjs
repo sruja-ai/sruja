@@ -4,7 +4,7 @@
 // exits non-zero, so CI blocks new debt while the files the baseline names are paid down. Without
 // the baseline every known file would gate too, which the issue rules out ("report, do not
 // block").
-// Run with "npm run lines".
+// Run with "bun run lines".
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'

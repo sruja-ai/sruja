@@ -8,6 +8,7 @@
     "rewrites": [
       { "source": "/slack/callback", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
       { "source": "/slack/interactions", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/chat/interactions", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
       { "source": "/slack/events", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
       { "source": "/mcp", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
       { "source": "/mcp/authorize", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },

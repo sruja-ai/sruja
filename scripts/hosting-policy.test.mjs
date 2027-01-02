@@ -6,11 +6,11 @@ const { test } = process.env.VITEST ? await import('vitest') : await import('nod
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('the connector site forwards only Slack callbacks, signed events and MCP client routes', () => {
+test('the connector site forwards only Google Chat interactions, Slack callbacks, signed events and MCP client routes', () => {
   const { hosting } = JSON.parse(read('server/infra/connect-hosting/firebase.json'))
   assert.equal(hosting.site, 'sruja-connect')
   const paths = [
-    '/slack/callback', '/slack/interactions', '/slack/events', '/mcp', '/mcp/authorize', '/mcp/register', '/mcp/token',
+    '/slack/callback', '/slack/interactions', '/chat/interactions', '/slack/events', '/mcp', '/mcp/authorize', '/mcp/register', '/mcp/token',
     '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
     '/.well-known/oauth-authorization-server',
   ]

@@ -1,6 +1,6 @@
 # Orca runs this in each new worktree. Agents wait for it, so none starts with missing packages.
-# npm ci keeps package-lock.json unchanged. The share service in server/ has its own packages.
+# Both packages have independent frozen Bun lockfiles.
 scripts:
   setup: |
-    npm ci --prefer-offline --no-audit --no-fund && npm ci --prefix server --prefer-offline --no-audit --no-fund
+    bun install --frozen-lockfile && bun install --cwd server --frozen-lockfile
 setupAgentStartupPolicy: wait-for-setup

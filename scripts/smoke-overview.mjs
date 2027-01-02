@@ -8,8 +8,8 @@
  * at the width of a phone, in the dark theme as in the light; and that an empty drawing is read
  * honestly.
  *
- * Run `npm run smoke:overview` (it builds into dist-overview first). The browser is Chromium
- * unless `SMOKE_BROWSER` names another (`npx playwright install chromium`).
+ * Run `bun run smoke:overview` (it builds into dist-overview first). The browser is Chromium
+ * unless `SMOKE_BROWSER` names another (`bun run playwright install chromium`).
  */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
