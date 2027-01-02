@@ -10,14 +10,15 @@ The words the app, the CLI and these docs use. [The README](../README.md) shows 
 | **Block** | One box of the system in the drawing: a service, database, queue, user, or one of the kinds a pack adds. A group and a note are drawn on the canvas too, but they are not blocks. |
 | **Connection** | One arrow between two blocks. It says what the interaction is (a call, a message, a read, and so on) and how it is carried. |
 | **Pack** | A folder that adds blocks, properties and rules. The core pack is built in; AWS, Azure, healthcare, the GCP data lake and component design are others. [Writing a pack](packs.md) says how to add one. |
-| **Rule** | A check supplied by a pack or policy. It evaluates the drawing and may produce findings. |
-| **Test** | A method for checking whether a requirement holds. In Sruja, `check` runs rules against a diagram; a rule is not itself a recorded test plan or proof that a real system behaved as expected. |
-| **Policy** | A JSON collection of design questions evaluated by the same rule engine. User policies are advisory: even a `high` severity policy question does not block `check`. See [policies](policies.md). |
-| **Finding** (question) | A result raised by a rule for one or more blocks or connections. The Review shows it as a question; the CLI calls the result a finding. |
-| **Invariant** | A question the rules can prove from the drawing, such as a retry budget longer than its caller waits. An invariant blocks a check. |
+| **Rule** | A check supplied by a pack or policy. It evaluates the drawing and may produce one or more findings. |
+| **Test** | A method for checking whether a requirement holds. Sruja's `check` runs rules against modeled diagrams. Tests written elsewhere may examine code or live behavior. |
+| **Policy** | A JSON collection of design questions evaluated by the same rule engine. User policies are advisory, so even a `high` severity policy question leaves `check` unblocked. See [policies](policies.md). |
+| **Finding** | One result raised by a rule for a target. It may be proven `violated` or `unverified` when the drawing lacks a fact needed to decide. Either outcome for an invariant blocks `check`. |
+| **Review question** | A card shown in Review. It can merge findings from the same rule for multiple targets. Count findings by target and Review questions by card. |
+| **Invariant** | A rule result that blocks when a requirement is shown to be violated or cannot be verified from the drawing. For example, a connection to a bound database with no interaction recorded is unverified and still blocks. |
 | **Advisory** | A question a person has to answer, such as whether a store needs a cache. It stays in the review but does not block a check on its own. |
-| **Decision** | A team's written architecture choice. A decision can be bound to blocks or connections so an invariant can check the drawing against it; a decision is not evidence that the choice is followed in production. |
-| **Evidence** | Information about where a diagram value came from, or records and links a reviewer adds to a policy check. Evidence can support or contradict a claim; its presence alone does not prove the design is safe. |
+| **Decision** | A team's written architecture choice. For the current database-access invariant, a separate binding pairs one permitted service with one database and names the accepted decision. Recording a decision alone does not create that binding. The binding records scope. Production evidence comes from elsewhere. |
+| **Evidence** | Information about where a diagram value came from, or records and links a reviewer adds to a policy check. Evidence can support or contradict a claim. Its strength depends on source and scope. |
 | **Severity** | How much a question matters: `high`, `warn` or `info`. It is separate from invariant/advisory. |
 | **Review** | The default **This diagram** view lists questions for the open drawing. **Whole system** groups questions by diagram. Dismissing an invariant hides its question but leaves the check blocked. |
 | **Check** | The CLI command `sruja check` uses its process exit code to report the result. The MCP server stays running and returns a `blocking` array in the JSON-RPC result for `review_open`. See [commands and exit codes](cli.md). |
@@ -32,10 +33,17 @@ The words the app, the CLI and these docs use. [The README](../README.md) shows 
 | **Baseline** | The review a person marked as checked. Comparing it with the drawing now says whether the drawing changed after it was reviewed, which `freshness` reports. |
 | **CLI / MCP** | Two ways to run the review outside the browser: `npm run cli -- …`, or a stdio MCP server that agents call. Both read files an operator allows and never write. |
 
-## A decision, its rule and the result
+## Decisions, rules and results
 
-In [Reporting reroute](examples/reporting-reroute.json), decision `d1` says only Payments may directly access Payments DB. Its binding names Payments and Payments DB. The core database-access rule checks connections against that binding. Reporting's direct read violates the decision, so the CLI reports a high-severity invariant finding and `check` exits 1. The drawing records the decision; the rule evaluates it; the finding is the result. The drawing does not establish whether a deployed service obeys the route.
+In [Reporting reroute](examples/reporting-reroute.json), decision `d1` says only Payments may directly access Payments DB. The separate binding pairs that decision with Payments and Payments DB. The core database-access rule checks modeled connections against the pair. Reporting's direct read is one violated invariant finding. `check` exits 1. The written decision records the choice, the rule evaluates the binding and connection, and the finding is the result. The diagram describes intended design. A deployed service's route needs separate verification.
 
-Routing Reporting through Payments removes that violation in a corrected copy: `check` exits 0. Removing the Reporting connection also makes this rule quiet, but leaves a blind spot if Reporting still reads the database outside the drawing. Removing the decision binding also leaves the rule without the explicit scope it needs, so it reports no access finding. A successful check means the modeled diagram raised no blocking invariant; it does not validate omitted connections or live behavior. A separate automated test or operational evidence is needed to check those.
+Run the checked-in examples from the repository root.
 
-The [team archive example](examples/team-archive/diagram.json) shows a different boundary. Its custom policy asks whether an archive owner reviewed access and whether a backup was restored. Those are advisory findings because the policy asks for a human answer; even a high-severity advisory would not change the exit code. A severity describes importance, while invariant/advisory describes whether the rule can prove a violation from the diagram. Reusable tests attached to decisions are a possible future capability, not behavior these examples provide.
+| Command | Observed result |
+| --- | --- |
+| `npm run cli -- check docs/examples/reporting-reroute.json` | Exit 1. One violated invariant finding for Reporting's direct read, plus an advisory cache question. |
+| `npm run cli -- check docs/examples/team-archive/diagram.json` | Exit 0. Three advisory questions from the core pack and two custom policies. The restore question names both archives in one merged question. |
+
+A temporary copy of Reporting reroute with the interaction removed from Reporting's connection to Payments DB produces an `unverified` invariant finding and exits 1. The missing interaction leaves the connection's purpose unknown, so the rule cannot settle whether it contradicts the decision. In a separate temporary copy, removing the Reporting connection while retaining Payments' valid write leaves no access finding and exits 0. That quiet result says nothing about an omitted real connection. Removing the binding also leaves the rule without a service/database pair to check. A successful check covers modeled connections under recorded bindings. It says nothing about omitted connections or live behavior. A separate automated test or operational evidence is needed for those.
+
+The archive fixture has two policies. Its access-review and recovery-readiness questions ask for human answers, so they are advisory. Severity describes importance. Invariant or advisory describes whether the finding blocks. Sruja does not yet provide reusable tests attached to decisions.
