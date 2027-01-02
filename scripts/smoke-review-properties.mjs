@@ -124,6 +124,8 @@ export async function checkReviewProperties(browser, url) {
       await page.locator('#tab-properties:focus').waitFor()
       assert.equal(await panel.locator('[data-review-field]').count(), 0)
       await page.keyboard.press('ArrowLeft')
+      await page.locator('#tab-context:focus').waitFor()
+      await page.keyboard.press('ArrowLeft')
       await page.waitForFunction((card) => card.contains(document.activeElement), await loose.elementHandle())
     } finally {
       await page.close()
