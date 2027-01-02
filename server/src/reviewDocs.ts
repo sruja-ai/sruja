@@ -27,8 +27,13 @@ export type StoredReview = {
   version: number
   /** Of the version's diagram as it was published. A decision that finds other content under the same number is refused. */
   fingerprint: string
+  chat?: Record<string, {
+    claim: string; generation: number; uid: string; user: string; space: string; message?: string
+    revision: string; owner: string; epoch: number; at: string; state: 'sending' | 'uncertain' | 'sent'
+    grant?: { authTime: number; until: number; since: number }
+  }>
   slackGrants?: Record<string, { uid: string; authTime: number; until: number; revision: string; nonce: string }>
-  comments?: { by: string; at: string; text: string; viewId: string }[]
+  comments?: { chat?: true; by: string; at: string; text: string; viewId: string }[]
   asked: { uid: string; by: string; at: string }
   publishedBy: string
   /** The account that published the version. Missing where the version was published before accounts were kept beside it. */
@@ -122,6 +127,7 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
   const reviewers = review.reviewers.map((one) => {
     const decision = decidedBy(review, one)
     const entry = activeTeam === undefined ? review.notified?.[one.email] : noticeEntryFor(review, activeTeam, one.email, generationOf(review, one.email))
+    const chat = review.chat?.[one.email]
     const notified = mayAsk ? notifiedView(entry) : undefined
     const boundUid = reviewerBinding(link, one, bindings)?.srujaUid
     const teamsEntry = activeTeams && boundUid
@@ -138,6 +144,8 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
       by: one.email,
       // A reviewer who lost access stays on the review, and is shown as unable to decide.
       ...(mayAsk ? { canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid) } : {}),
+      ...(mayAsk && chat && chat.generation === generationOf(review, one.email)
+        ? { chatNotified: { state: chat.state, at: chat.at } } : {}),
       ...(notified === undefined ? {} : { notified }),
       ...(teamsNotified === undefined ? {} : { teamsNotified }),
       decision: decision ? visible(decision) : null,
@@ -147,12 +155,16 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
   const notice = activeTeam && self && self.email === person.email.toLowerCase() && !self.uid
     ? noticeEntryFor(review, activeTeam, self.email, generationOf(review, self.email)) : undefined
   const grant = notice && review.slackGrants?.[notice.claimId]
+  const chat = self && !self.uid && self.email === person.email.toLowerCase() ? review.chat?.[self.email] : undefined
   const mine = review.decisions.findLast((one) => one.uid === person.uid)
   return {
     version: review.version,
+    ...(chat?.state === 'sent' && chat.uid === person.uid && chat.revision === link.access?.revision &&
+      chat.generation === generationOf(review, self!.email) && chat.owner === link.ownerUid && chat.epoch === (link.ownershipEpoch ?? 0)
+      ? { chatActions: !!chat.grant && chat.grant.until > now.getTime() } : {}),
     ...(notice?.recipient && notice.state === 'sent' && notice.slackId === link.slack?.id && link.access?.revision
       ? { slackActions: !!grant && grant.uid === person.uid && grant.until > now.getTime() && grant.revision === link.access.revision } : {}),
-    ...(review.comments?.length ? { comments: review.comments.map(({ by, at, text }) => ({ by, at, text })) } : {}),
+    ...(review.comments?.length ? { comments: review.comments.map(({ by, at, text, chat }) => ({ by, at, text, ...(chat ? { chat } : {}) })) } : {}),
     inHistory: kept.has(review.version),
     askedBy: review.asked.by,
     askedAt: review.asked.at,

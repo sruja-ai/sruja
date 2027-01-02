@@ -2,8 +2,8 @@ import { SHARE_ID } from '../../src/io/shareProtocol.ts'
 import { mayRead, mayReadAddress } from './accessRules.ts'
 import type { Limiter } from './firestoreLimiter.ts'
 import { reply } from './http.ts'
-import { fingerprintOf, liveReview, reviewData, reviewerFor, type StoredReview } from './reviewDocs.ts'
-import { publishedVersionOf, reviewRecords } from './reviewRecords.ts'
+import { liveReview, reviewerFor, type StoredReview } from './reviewDocs.ts'
+import { saveReviewComment, reviewRecords } from './reviewRecords.ts'
 import { readReview } from './reviewRules.ts'
 import type { ShareDb, ShareTransaction } from './shareDb.ts'
 import { fromData, isLive } from './shareDocs.ts'
@@ -129,15 +129,7 @@ export function slackInteractions(db: ShareDb, workspaces: SlackWorkspaces, prov
       if (clock().getTime() - now >= 2500) return false
       const { link, review } = fresh
       if (action === 'comment') {
-        const comments = review.comments ??= []
-        if (comments.some(one => one.viewId === viewId)) return true
-        if (comments.length >= 50 || comments.filter(one => one.by === fresh.email).length >= 5) return 'full'
-        const published = await publishedVersionOf(db, tx, target.id, link, target.version)
-        if (!published || await fingerprintOf(published.diagramJson) !== review.fingerprint) return false
-        if (clock().getTime() - now >= 2500) return false
-        comments.push({ by: fresh.email, text: change.reason, at: at.toISOString(), viewId })
-        await tx.set(fresh.doc, reviewData(link, review))
-        return true
+        return saveReviewComment(db, tx, link, review, fresh.email, change.reason, viewId, at, () => clock().getTime() - now >= 2500)
       }
       const result = await reviewRecords(db, target.id).review(tx, link, fresh.data, { uid, email: fresh.email }, at, change)
       return 'outcome' in result

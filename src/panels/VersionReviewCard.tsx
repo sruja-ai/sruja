@@ -49,12 +49,15 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
       </ul>
       {review.comments?.map((one, index) => (
         <div key={index}>
-          <span className="comments__meta"><span className="comments__author">{one.by}</span> Commented via Slack <CommentTime at={one.at} /></span>
+          <span className="comments__meta"><span className="comments__author">{one.by}</span> Commented via {one.chat ? 'Google Chat' : 'Slack'} <CommentTime at={one.at} /></span>
           <p className="comments__words">{one.text}</p>
         </div>
       ))}
+      {isToDecide && inHistory && review.chatActions !== undefined && (
+        <ActionPermission chat share={share} linkMadeAt={state.linkMadeAt} version={version} enabled={review.chatActions} />
+      )}
       {isToDecide && inHistory && review.slackActions !== undefined && (
-        <SlackPermission share={share} linkMadeAt={state.linkMadeAt} version={version} enabled={review.slackActions} />
+        <ActionPermission share={share} linkMadeAt={state.linkMadeAt} version={version} enabled={review.slackActions} />
       )}
       {replaced.length > 0 && (
         <ul className="version-review__replaced" aria-label={`Changes to the reviewers of version ${version}`}>
@@ -109,25 +112,26 @@ function Decision({ decision }: { decision: ReviewDecision }) {
   )
 }
 
-function SlackPermission({ share, linkMadeAt, version, enabled }: {
-  share: string; linkMadeAt: string; version: number; enabled: boolean
+function ActionPermission({ chat, share, linkMadeAt, version, enabled }: {
+  chat?: boolean; share: string; linkMadeAt: string; version: number; enabled: boolean
 }) {
+  const name = chat ? 'Google Chat' : 'Slack'
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const change = async () => {
     if (saving) return
     setSaving(true)
-    const result = await sendReviewChange(share, { action: 'slack-actions', version, linkMadeAt, enable: !enabled }).catch(() => null)
-    setMessage(result?.ok ? (enabled ? 'Slack actions disabled.' : 'Return to the Slack message to review this version.')
+    const result = await sendReviewChange(share, { action: chat ? 'chat-actions' : 'slack-actions', version, linkMadeAt, enable: !enabled }).catch(() => null)
+    setMessage(result?.ok ? (enabled ? `${name} actions disabled.` : `Return to the ${name} message to review this version.`)
       : 'Could not confirm the change. Check again before retrying.')
     setSaving(false)
     tellSendSettled()
   }
   return (
     <div>
-      <p className="share__note">The Slack account that received your DM can comment or decide on version {version} {enabled ? 'while enabled' : 'for up to 24 hours if you enable it'}. Only enable this if you received the DM yourself.</p>
+      <p className="share__note">The {name} account that received your DM can comment or decide on version {version} {enabled ? 'while enabled' : 'for up to 24 hours if you enable it'}. Only enable this if you received the DM yourself.</p>
       <button type="button" className="button" disabled={saving} onClick={() => void change()}>
-        {saving ? 'Saving…' : enabled ? 'Disable Slack actions' : 'Enable Slack actions'}
+        {saving ? 'Saving…' : enabled ? `Disable ${name} actions` : `Enable ${name} actions`}
       </button>
       <span className="share__note" role="status">{message}</span>
     </div>

@@ -15,6 +15,8 @@ const isNotice = (value: unknown): value is ReviewerNotice =>
 
 const isReviewer = (value: unknown): value is ReviewerView =>
   isRecord(value) && isText(value.by) && (value.canOpen === undefined || typeof value.canOpen === 'boolean') && (value.notified === undefined || isNotice(value.notified)) &&
+  (value.chatAvailable === undefined || typeof value.chatAvailable === 'boolean') &&
+  (value.chatNotified === undefined || isNotice(value.chatNotified)) &&
   (value.teamsNotified === undefined || isNotice(value.teamsNotified)) &&
   (value.decision === null || isDecision(value.decision))
 
@@ -23,9 +25,10 @@ const isReplacement = (value: unknown): value is ReviewerReplacement =>
 
 const isReview = (value: unknown): value is ReviewView =>
   isRecord(value) && isNumber(value.version) && isText(value.askedBy) && isTime(value.askedAt) && isText(value.note) && isText(value.publishedBy) &&
+  (value.chatActions === undefined || typeof value.chatActions === 'boolean') &&
   (value.slackActions === undefined || typeof value.slackActions === 'boolean') &&
   (value.comments === undefined || (Array.isArray(value.comments) && value.comments.every(one =>
-    isRecord(one) && isText(one.by) && isTime(one.at) && isText(one.text)))) &&
+    isRecord(one) && (one.chat === undefined || one.chat === true) && isText(one.by) && isTime(one.at) && isText(one.text)))) &&
   typeof value.inHistory === 'boolean' && typeof value.canDecide === 'boolean' && typeof value.canReplace === 'boolean' && isOutcome(value.outcome) &&
   Array.isArray(value.reviewers) && value.reviewers.every(isReviewer) && Array.isArray(value.decisions) && value.decisions.every(isDecision) &&
   Array.isArray(value.replaced) && value.replaced.every(isReplacement) &&
@@ -39,7 +42,7 @@ const isWaiting = (value: unknown): value is WaitingReview =>
   isText(value.askedBy) && isTime(value.askedAt) && isText(value.note)
 
 /** Sends one review request and returns the body of its answer, or why there is none. */
-async function askReviews(path: string, token: string, change?: ReviewRequest): Promise<Reply<unknown>> {
+async function askReviews(path: string, token: string, change?: ReviewRequest | ChatRequest): Promise<Reply<unknown>> {
   const init: RequestInit = change === undefined
     ? { headers: { Authorization: `Bearer ${token}` } }
     : { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(change) }
@@ -80,4 +83,15 @@ export async function fetchWaitingReviews(token: string): Promise<Reply<ReviewQu
   const body = answer.value
   if (!isRecord(body) || !Array.isArray(body.waiting) || !body.waiting.every(isWaiting)) return { ok: false, reason: 'bad-answer' }
   return { ok: true, value: { waiting: body.waiting, more: body.more === true } }
+}
+
+type ChatRequest = { action: 'chat-notify'; version: number; linkMadeAt: string; reviewer: string }
+export async function notifyInChat(id: string, change: ChatRequest, token: string): Promise<Reply<{ state: ReviewerNotice['state'] }>> {
+  const answer = await askReviews(sharePath(id) + '/review', token, change)
+  if (!answer.ok) return answer
+  const body = answer.value
+  if (isRecord(body) && (body.state === 'sent' || body.state === 'sending' || body.state === 'uncertain')) {
+    return { ok: true, value: { state: body.state } }
+  }
+  return { ok: false, reason: 'bad-answer' }
 }
