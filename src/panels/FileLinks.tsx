@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
+import { useT } from '../i18n/useT.ts'
 import { choicesOf } from '../state/fileChoices.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 
 export function FileLinks() {
+  const t = useT()
   const setPage = useUi(state => state.setMorePage)
   const open = useDiagrams(state => state.id)
   const [preview, setPreview] = useState(() => ({ id: open, choices: choicesOf(open) }))
@@ -30,7 +32,7 @@ export function FileLinks() {
   return (
     <>
       <button ref={back} type="button" className="more__back" onClick={() => setPage('main')}>Back to more</button>
-      <p className="popover__text">Choose outside addresses and labels for one JSON download. Online sharing still omits them. Check names, owners, comments and notes for private text.</p>
+      <p className="popover__text">{t('share.fileLinksWarning')}</p>
       {!preview.choices || changed || open !== preview.id ? (
         <>
           <p role="alert">The diagram changed, so this list may be out of date. Refresh it and check your choices.</p>

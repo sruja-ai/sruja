@@ -33,6 +33,11 @@ afterEach(() => {
   useDiagrams.setState(useDiagrams.getInitialState(), true)
 })
 
+it('warns that notes, decisions and ADR links may hold private text', () => {
+  vi.mocked(choicesOf).mockReturnValue([])
+  expect(panel.draw()).toContain('notes, decisions and ADR links')
+})
+
 it('refreshes a list that is out of date and keeps only the ticks still in it', () => {
   vi.mocked(choicesOf).mockReturnValue([link('kept'), link('removed')])
   expect(panel.draw()).not.toContain('svc1')

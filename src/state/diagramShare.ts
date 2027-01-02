@@ -50,6 +50,18 @@ function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean)
   }
 }
 
+/** Counts decisions on the live drawing and everything the link will carry, without flushing edits. */
+export function sharedDecisionCount(id: string, model: Model): number {
+  const count = (entry: Model) => (Array.isArray(entry.decisions) ? entry.decisions.length : 0)
+  if (!id) return count(model)
+  try {
+    return publishBundleOf(id, model).reduce((total, entry) => total + count(entry.model), 0)
+  } catch {
+    // The share itself reports a bundle it cannot gather. Keep the live drawing's warning visible.
+    return count(model)
+  }
+}
+
 /** Counts comments on the live drawing and everything the link will carry, without flushing edits. */
 export function sharedCommentCount(id: string, model: Model): number {
   if (!id) return model.comments?.length ?? 0

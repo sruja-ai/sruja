@@ -156,6 +156,9 @@ export const enMessages = {
   'context.open.discussion': 'Discussion',
   'context.comment.question': 'a review question',
   'context.comment.line': '{author} · {at} · {target}',
+
+  'share.decisions': 'Decision prose and ADR links go with the link, so whoever opens it can read them.',
+  'share.fileLinksWarning': 'Choose outside addresses and labels for one JSON download. Online sharing still omits them. Check names, owners, comments, notes, decisions and ADR links for private text.',
 } as const
 
 export type MessageKey = keyof typeof enMessages

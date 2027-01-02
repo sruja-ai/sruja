@@ -158,4 +158,7 @@ export const esMessages: Record<MessageKey, string> = {
   'context.open.discussion': 'Conversación',
   'context.comment.question': 'una pregunta de revisión',
   'context.comment.line': '{author} · {at} · {target}',
+
+  'share.decisions': 'El texto de las decisiones y los enlaces a ADR van con el enlace, así que cualquiera que lo abra puede leerlos.',
+  'share.fileLinksWarning': 'Elige direcciones y etiquetas externas para una descarga JSON. Al compartir en línea se siguen omitiendo. Revisa nombres, propietarios, comentarios, notas, decisiones y enlaces a ADR por si contienen texto privado.',
 }
