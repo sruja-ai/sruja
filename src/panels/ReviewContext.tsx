@@ -102,8 +102,8 @@ export function ReviewContext() {
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
   const openId = useDiagrams((state) => state.id)
-  // A diagram on a team link — the copy a link brought here, or the one published through it — carries only what
-  // sharing kept: the requirement excerpts stay in the source file.
+  // A diagram on a team link — the copy a link brought here, or the one published through it — came from a share.
+  // Sharing today leaves the requirement excerpts in the source file; a copy from an older share can still carry them.
   const fromShare = openId !== '' && teamOriginOf(openId) !== null
   const briefing = reviewBriefingOf(model, packs)
   const openQuestions = mergeFindings(findings).toSorted(

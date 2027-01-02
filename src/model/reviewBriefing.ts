@@ -55,7 +55,9 @@ function targetNameOf(model: Model, target: string): string | null {
 /**
  * Dismissal notes are kept by question key (`pack:rule:severity:why:suggestion`); a dismissed finding is `rule:target`.
  * Only the rule joins them, so where one rule's questions carry different reasons the file does not say which block each
- * belongs to: none is shown rather than the wrong one, and the row says no reason is shown here.
+ * belongs to: none is shown rather than the wrong one, and the row says no reason is shown here. A lone reason is shown on
+ * each block the rule was put aside on, though it may have been recorded on a sibling question the file no longer names —
+ * the key a dismissal is kept under cannot say, and hiding every reason for that would lose the ordinary single-question case.
  */
 function putAsideOf(model: Model): BriefingPutAside[] {
   const stored = model.dismissalNotes

@@ -52,16 +52,16 @@ describe('the review context briefing', () => {
     expect(html).toContain('No scenarios recorded.')
   })
 
-  it('says a shared link leaves the excerpts out, and still shows any the copy carries', async () => {
+  it('says a link can share the drawing without its excerpts, and still shows any the copy holds', async () => {
     const { useDiagrams } = await import('../state/diagrams.ts')
     useDiagrams.setState({ id: 'd1' })
     vi.mocked(teamOriginOf).mockReturnValue({ share: 's1', version: 1 })
     const bare = draw({ nodes: [] })
-    expect(bare).toContain('Shared links carry the drawing without its requirement excerpts.')
-    expect(bare).toContain('what this copy holds')
+    expect(bare).toContain('A link can share this diagram without its requirement excerpts')
+    expect(bare).toContain('the ones this copy still holds')
     expect(bare).not.toContain('No requirements recorded yet.')
     const carried = draw({ requirements: [{ id: 'r1', text: 'Audit every change.', targets: ['svc1'] }] })
-    expect(carried).toContain('Shared links carry the drawing without its requirement excerpts.')
+    expect(carried).toContain('A link can share this diagram without its requirement excerpts')
     expect(carried).toContain('Audit every change.')
   })
 

@@ -123,7 +123,7 @@ export const enMessages = {
   'context.heading.behavior': 'How it behaves',
   'context.empty.purpose': 'No purpose recorded yet.',
   'context.empty.requirements': 'No requirements recorded yet.',
-  'context.shared.excerptsLeftOut': 'Shared links carry the drawing without its requirement excerpts. Anything shown here is what this copy holds.',
+  'context.shared.excerptsLeftOut': 'A link can share this diagram without its requirement excerpts; any excerpts shown here are the ones this copy still holds.',
   'context.empty.decisions': 'Nothing decided here yet.',
   'context.empty.putAside': 'Nothing put aside with a reason.',
   'context.empty.open': 'Nothing open.',

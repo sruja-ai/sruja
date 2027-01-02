@@ -125,7 +125,7 @@ export const esMessages: Record<MessageKey, string> = {
   'context.heading.behavior': 'Cómo se comporta',
   'context.empty.purpose': 'Aún no hay un propósito registrado.',
   'context.empty.requirements': 'Aún no hay requisitos registrados.',
-  'context.shared.excerptsLeftOut': 'Los enlaces compartidos llevan el dibujo sin sus extractos de requisitos. Lo que aparezca aquí es lo que guarda esta copia.',
+  'context.shared.excerptsLeftOut': 'Un enlace puede compartir este dibujo sin sus extractos de requisitos; los que aparezcan aquí son los que esta copia todavía guarda.',
   'context.empty.decisions': 'Aún no hay nada decidido.',
   'context.empty.putAside': 'Nada apartado con un motivo.',
   'context.empty.open': 'Nada abierto.',
