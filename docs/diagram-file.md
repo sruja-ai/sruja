@@ -1,10 +1,14 @@
 # The diagram file
 
-A diagram is one JSON file. It is kept in the browser as you work, downloadable, and uploadable
-again unchanged up to 5 MiB (5,242,880 bytes). Older files above this limit no longer open
+A standalone diagram is one JSON file. Related diagrams can be exported together as a bundle.
+Files are kept in the browser as you work, and can be downloaded and uploaded again unchanged
+up to 5 MiB (5,242,880 bytes). Older files above this limit no longer open
 in the editor. Keep the original and reduce or split a copy before opening it.
 
-This is its shape, key by key.
+This page describes what a diagram file contains, how the editor opens it, and what the CLI
+checks. Start with the version and envelope, then use the topic headings to find fields.
+
+## Version 1 standalone diagram
 
 ```json
 {
@@ -28,33 +32,78 @@ This is its shape, key by key.
 }
 ```
 
-- `version` is the diagram format version. Only `1` is supported (multi-diagram bundles wrap
-  `version: 1` diagram models in a `version: 2` bundle envelope). There is no automatic version
-  migration. When a file carries any other `version`, it is refused before anything changes: the
-  error reports the detected version and supported version (`1`), advises keeping the original file
-  unchanged, and gives safe upgrade or backup recovery guidance (upgrade Sruja for a newer integer
-  version, open an older integer version in a supporting release to upgrade a copy, or restore a
-  version `1` backup). Input bytes and the diagram open in the browser are left untouched, and the
-  CLI exits with code `2`.
+## Version 2 multi-diagram bundle
+
+Each bundle entry wraps a version `1` model. This copyable example shows the exported envelope shape:
+
+```json
+{
+  "version": 2,
+  "systems": [],
+  "diagrams": [
+    { "id": "d1", "name": "Orders", "model": { "version": 1, "nodes": [], "edges": [] } }
+  ]
+}
+```
+
+The outer `systems` list can hold system records, and diagram entries can also carry `systemId`
+and `parent`. The parser recognizes a bundle by its `diagrams` array. Version `2` is the bundle
+envelope version, not a standalone diagram version. There is no automatic migration. An unsupported
+diagram version is refused before anything changes. Keep the original, then use a supporting release
+to upgrade a copy or restore a version `1` backup. The CLI exits `2` on unsupported input.
+
+## Basic structure and display
+
 - `nodes` and `edges` say what the system is. `layout` says where each block sits, so a reload puts
   everything back where it was.
-- `dismissed` lists the review questions the user put aside, each written "ruleId:targetId".
-  `dismissalNotes` says why each was put aside, by the question's key, where a reason was given.
-- `blocks` lists the block types this drawing defines (spec 10), each a kind of a core type with a
-  label, an icon, one of the twelve colours, a category, and properties of its own, up to eight.
-  Twenty at most: a file with more is refused whole, with which types are over and how to bring a copy
-  within the limit. A diagram already saved in the browser, or opened from a link, keeps them all. A file opened
-  where the types are not defined draws them as plain blocks, with the warning there already is.
+- `blocks` lists custom block types defined by this drawing. A diagram can define at most 20.
+  Each entry has a type id, a core type it extends, a label, icon, one of twelve colors, category,
+  defaults and up to eight custom properties. If the limit is exceeded, the whole file is refused.
+  A type originally added from a library is copied into this `blocks` list, so the diagram carries
+  its definition without the library file. If the type is absent from both this list and the active
+  packs, it remains a plain block until a pack defining it is available.
 - `blockShapes` maps a custom type id to its outline, for example `{ "paymentLedger": "cylinder" }`.
   The choices are `cylinder`, `hexagon`, `pill` and `document`. The default card and empty maps are
   omitted. A type with no entry inherits the outline of the custom type it extends, if it has one.
   An unknown value is kept, shown as a card and reported with a warning. Earlier versions open
   the diagram, draw cards and keep the map when they save it.
-- `blockSources` says which [block library](block-library.md) a type in `blocks` came from, by the id of the
-  type: `{ "library": id, "name": name, "version": version, "checksum": checksum }`. The types themselves are always in `blocks`,
-  so the diagram opens without the library file. The checksum is of the type as it was added: a type
-  changed since then counts as the diagram's own, and adding the library again does not replace it. A malformed
-  entry is left out with a warning, and removing a type removes its entry.
+- `blockSources` says which [block library](block-library.md) a type in `blocks` came from, by the id
+  of the type: `{ "library": id, "name": name, "version": version, "checksum": checksum }`.
+  The types themselves are always in `blocks`, so the diagram opens without the library file.
+  The checksum is of the type as it was added. A type changed since then counts as the diagram's
+  own, and adding the library again does not replace it. A malformed entry is left out with a
+  warning, and removing a type removes its entry.
+- `props` is open. Which properties a block or connection has, their types and defaults come from
+  the pack that defines them. `src/model/schema.json` documents the core pack: `user`, `client`,
+  `service`, `job`, `database`, `fileStore`, `cache`, `queue`, `loadBalancer`, `externalSystem`,
+  `group`, `note`, `apiGateway`, `cdn`, `eventLog`, `identityProvider`, `searchIndex`,
+  `softwareSystem`, `unclassified` and `core.general`.
+- `packs` lists core first, then every other pack the diagram was drawn with. If a listed pack is
+  unavailable, its blocks can still open as plain blocks, but the CLI refuses to review against a
+  pack that is missing.
+- `challenge` is optional: the id of the challenge the diagram was opened from, such as
+  `"one-of-everything"`. It is kept so the Challenge tab comes back after reload, download and
+  upload. An unknown challenge id stays in the file and opens without that tab.
+- `level` is optional and names the C4 view: `system-context` shows the system and its surrounding
+  people and systems, `containers` shows the parts that make up the system, and `components` shows
+  the parts inside one container. An unknown value is left out with a warning when the file opens.
+- `layers` lists stages or concerns, such as ingestion and storage, in display order. A layer can
+  be `{ "id": "storage", "name": "Storage", "order": 2, "orientation": "column" }`; a block
+  names it with `"layer": "storage"`. A reference to a missing layer is ignored with a warning.
+- A group is a block of type `group`. Its `props.kind` can be `region`, `zone`, `cluster`, `project`,
+  `network`, `team` or `generic`. A block sits inside a group by naming it in `parent`, and its
+  position is relative to that group. Groups come before the blocks inside them.
+- A block type that no active pack defines is retained as a plain block. This lets a file remain
+  visible when its defining pack is unavailable.
+
+## Review settings and results
+
+- `dismissed` lists review questions put aside, each written `ruleId:targetId`. `dismissalNotes`
+  gives a reason by question key when one was entered.
+
+## Policies and saved review records
+
+
 - `policies` lists the policies applied to the diagram, each a whole policy file: `schemaVersion`, `id`, `name`,
   `version`, `maintainer`, `description` and `rules`. Their questions join the review under the name and version
   of the policy. `turnsOff` lists the ids of advisory questions of other packs that are then not asked. A policy
@@ -75,11 +124,7 @@ This is its shape, key by key.
   question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is
   listed apart as belonging to nothing. A comment carries its author's name — worth knowing before a
   link is sent.
-- `props` is open. Which properties a block or a connection has, their types and their defaults come
-  from the pack that defines them. `src/model/schema.json` is the schema for the core pack alone,
-  for editors and assistants: its blocks are `user`, `client`, `service`, `job`, `database`,
-  `fileStore`, `cache`, `queue`, `loadBalancer` and `externalSystem`, with `group` and `note` beside
-  them. In the core pack a connection's `timeoutMs` is a number of
+- In the core pack a connection's `timeoutMs` is a number of
   milliseconds, `null` while none has been chosen yet, or `0` to say there is none on purpose: the
   review asks about a hanging call gently in the first case and firmly in the second.
 - What a connection does is its `interaction`: `call` (asks and waits for an answer), `sends` (a
@@ -120,21 +165,7 @@ This is its shape, key by key.
 - A block of type `note` is words beside the diagram, and its `name` is its text. Line breaks in it
   (`\n`) are kept. A note is drawn in the picture, left out of Mermaid, joined to nothing, and asked
   about by no rule. It can have a `parent` group and a place in `layout`, like any block.
-- `packs` lists core first, then every other pack the diagram was drawn with. A listed pack that is
-  not installed shows its blocks as plain ones.
-- `challenge` is optional: the id of the challenge the diagram was opened from, such as
-  `"one-of-everything"`. It is a name only, kept so that the Challenge tab comes back after a
-  reload, a download and an upload. One this version does not know is kept as it is: the diagram
-  opens as any other, with no Challenge tab.
-- `level` is optional: the level the diagram is drawn at, from C4. `system-context` is the system
-  among the people and systems around it, `containers` is the containers that make it up, and
-  `components` is the parts inside one container, which the Component design pack draws. Left out
-  when the diagram is drawn at none of them. It is set with nothing selected in the inspector, and
-  shown beside the diagram's name. A diagram begun for a block is given the level below. One this
-  version does not know is left out when the file opens, with a warning.
-- A connection can also carry `label`, a few words shown on it, and `line`, how it is drawn:
-  `straight`, `curved` or `angled`. The usual way, `smooth`, is left out. With no `label`, what the
-  connection says it does and how it is carried are shown instead.
+- A connection can also carry `label`, a few words shown on it, and `line`, how it is drawn: `straight`, `curved` or `angled`. The usual way, `smooth`, is left out.
 - Keys this version does not know are kept as they are, so a file from a newer one loses nothing
   here.
 - A file is checked before anything changes. If it is not a diagram, nothing is touched and the
@@ -143,17 +174,8 @@ This is its shape, key by key.
   block that is not there is left out, and so is a `parent` that is missing, is not a group, names
   the block itself or loops; the block then sits at the top level. The rest opens, and a message
   says what was left out.
-- `layers` lists the stages or concerns of the diagram, such as ingestion and storage, in the order
-  their bands are drawn: `{ "id": "storage", "name": "Storage", "order": 2, "orientation": "column" }`.
-  A block belongs to one through `"layer": "storage"`. A `layer` that is not in the list opens with a
-  warning and is ignored.
-- A group is a block of type `group`. Its `props.kind` says what it stands for: `region`, `zone`,
-  `cluster`, `project`, `network`, `team` or `generic`. A block sits inside a group when it names it in `parent`, and its
-  position is then relative to that group, for example
-  `{ "id": "zone-raw", "type": "group", "name": "Raw zone", "props": { "kind": "zone" } }` followed
-  by `{ "id": "svc1", …, "parent": "zone-raw" }`. Groups come before the blocks inside them.
-- A block type that no active pack defines is drawn as a plain block with a warning, so a file never
-  stops loading.
+## Linked diagrams and flows
+
 - A block or a group can open another diagram with `"opens": "d_3f9a"`, the id of a saved diagram.
   A marker on it opens that diagram, and the header there shows the way back. A block with
   `"standIn": true` only stands for a block drawn in full in the diagram it opens, as one does that
@@ -194,6 +216,10 @@ This is its shape, key by key.
   lifelines, under **Show as a sequence** on the Flows tab (spanning all diagrams the scenario touches,
   with a band per diagram): the sequence is read from the steps each time it is shown or kept as
   Mermaid, an SVG or a PNG, and nothing of it is written to the file.
+## Context and decision records
+
+### About and responsibilities
+
 - A block can carry `about` (`owner`, `repository`, `docs`, `api`, `dashboard`, `runbook`): each field
   is optional and omitted when empty, never drawn in exported pictures, and never sent anywhere.
 - A group and the diagram itself can carry `about` too. It is the default for what is beneath it: a
@@ -212,6 +238,8 @@ This is its shape, key by key.
   the file opens, with a warning that does not repeat it, and the command line does not refuse the file for it. Fields of an
   entry that this version does not know are kept. The list goes with the diagram in a file, a copy, a share link and a team
   link, as `about` does. App versions from before this list keep it and do not show it. Omitted when there are none.
+### Decisions and access bindings
+
 - `decisions` lists the architecture decisions kept beside what they were about: each is
   `{ "id": "d1", "target": "svc1", "statement": "Queue the fulfilment, do not call it.", "context": …,
   "tradeoffs": …, "link": …, "date": …, "status": "accepted" }`. `target` names the block or the
@@ -235,6 +263,8 @@ This is its shape, key by key.
   stops the check. Omitted when there are none. App versions from before this list keep it and do not show it. To
   recover a record this version cannot read, remove it under **Decision checks** in the review (one undo step) or
   edit the list in a text editor; a file is never rewritten when it opens.
+### External and linked systems
+
 - `externalLinks` lists links to records kept elsewhere, such as an issue in any tracker, on a block, a
   connection, a flow or the diagram itself: `[{ "url": "https://tracker.example.com/item/42", "label": "Retry the charge" }]`.
   `label` is optional. The address is kept exactly as it was pasted and is never fetched. One that is not
@@ -254,7 +284,9 @@ This is its shape, key by key.
   file is read, with a warning. A file you download or save and a team link keep the list. A share link, the file
   offered while sharing and an exported picture leave it out. App versions from before this list keep it.
   Omitted when there are none.
-- `deployed` is optional: what repeated imports of one deployment remember (roadmap #171). It is
+### Deployment and inventory records
+
+- `deployed` is optional: what repeated imports of one deployment remember. It is
   `{ "scope": "kubernetes:production", "mappings": { "kubernetes:production:service:checkoutapiv2": "svc1" },
   "ignored": ["kubernetes:production:service:tempworker"], "last": { "at": "2026-12-17", "unresolved": 0, "partial": false } }`.
   `mappings` holds the renames a person confirmed, by the deployed identity, so the next import of the
@@ -276,8 +308,10 @@ This is its shape, key by key.
   and warns about anything it leaves out,
   including every entry with a duplicate identity. The limit is 5,000 entries. Source, environment
   and revision allow 256 characters each, resource and block IDs 1,024, name 512, and time 64.
+### Review baseline and overview
+
 - `reviewBaseline` is optional: `{ "at": "2026-12-03", "by": "Asha", "snapshot": "…" }`, recorded when
-  the diagram is marked as checked (roadmap #173). The snapshot is a projection of what the drawing
+  the diagram is marked as checked. The snapshot is a projection of what the drawing
   meant then — its blocks, connections, settings, what was put aside, which optional rules were on,
   and where a value came from (an origin, and whether it was confirmed, never who, when or how sure) —
   with the layout left out, so dragging says nothing. The live drawing is compared against it in this
@@ -287,7 +321,7 @@ This is its shape, key by key.
   read is said to be unavailable too: it is never taken for "no changes".
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
-- `overview` is optional: what the system says of itself in the overview (roadmap #206). It is
+- `overview` is optional: what the system says of itself in the overview. It is
   `{ "purpose": "Moves money between people and shops.", "journeys": [{ "diagram": "d_top", "flow": "f1" }] }`.
   `purpose` is a maintainer's own sentence, never read out of notes or counts. `journeys` holds the
   references to the recorded scenarios that stand for the system's outcomes, in the order they are
@@ -297,6 +331,10 @@ This is its shape, key by key.
   writes any of it.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this
   diagram (such as `"core-no-owner"`), omitted when empty.
+
+## Browser recovery and CLI refusal
+
+The editor can open a structurally usable file with warnings. It may leave out a connection to a missing block, ignore a missing layer, or move a block with an invalid parent to the top level so a person can repair the rest. The CLI refuses these warnings with exit `2`; otherwise a gate could review a changed or incomplete drawing. Unsupported versions and malformed input are also refused without changing the source. See [CLI exit codes](cli.md#exit-codes).
 
 ## Recover a diagram larger than 5 MiB
 

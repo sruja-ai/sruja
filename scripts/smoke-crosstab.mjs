@@ -10,8 +10,8 @@
  * one has nothing to do with the other. The card is walked over an open Library as well, and Undo
  * and Redo of steps that change a diagram which is not open.
  *
- * Run `npm run build` first, then `npm run smoke:crosstab`. The browser is Chromium unless
- * `SMOKE_BROWSER` names another (`npx playwright install chromium`).
+ * Run `bun run build` first, then `bun run smoke:crosstab`. The browser is Chromium unless
+ * `SMOKE_BROWSER` names another (`bun run playwright install chromium`).
  */
 import assert from 'node:assert/strict'
 import { addCanvasBlock as addBlock, openDiagrams } from './smoke-landing.mjs'

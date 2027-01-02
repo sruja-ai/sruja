@@ -5,9 +5,9 @@ In **Share**, choose **My team**, then choose who can open the link.
 - **Everyone in my Workspace** is the default. Anyone signed in to your Workspace can open the link.
 - **Only people I name** starts with you alone. Enter Workspace emails under **Add members by email**, choose **Make the link**, then confirm the readers in **Share**. No email is sent — copy and send the link yourself. You can also search current named readers and publishers (pending vs accepted) and add readers directly in **Share**, or manage removal and roles in **Link settings**. Accepted publishers can also open the link. Review assignment is separate from publishing rights. Forwarding it gives nobody new access.
 
-The owner can change this choice under **Who can open it** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
+The owner can change this choice under **Link access** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
 
-Only the owner sees the reader list. You can name up to 100 readers. Opening the link is optional. For example, a team can give 100 people access and request approval from just two reviewers. Choose **Add multiple readers**, paste addresses separated by commas or new lines, then check the preview. Existing readers and duplicates are skipped. Invalid addresses or a stale list cancel the update. Send the link to your teammates yourself.
+Only the owner sees the reader list. You can name up to 100 readers. Opening the link is optional. For example, a team can give 100 people access and request approval from just two reviewers. Choose **Add multiple viewers**, paste addresses separated by commas or new lines, then check the preview. Existing readers and duplicates are skipped. Invalid addresses or a stale list cancel the update. Send the link to your teammates yourself.
 
 The first time someone uses their verified address to read the link, access stays with that account. A directory or watching result can also link the account. **Account linked** does not tell you whether the person viewed the diagram or approved a version. If the address goes to someone else, remove it before adding it again. After a handover, two accounts may have the same address. Removing that address removes both as readers.
 
@@ -25,11 +25,20 @@ Choose **Review** beside a system to open its link settings. Change access there
 
 **Publish** shows who can open the link before you send an update. The owner sets the title and lifetime, manages access, listing and channels, and can stop the link. Channels stay saved but paused while the link is for named people. They resume on the next publish after you open the link to the Workspace.
 
-You can have up to 100 publishers, including pending invitations. To invite a publisher or offer ownership, enter a teammate’s email in **Link settings**. If they can’t open the link yet, the same step also adds them as a reader. If it doesn’t go through, neither happens.
+In **Link settings → Add people**, enter an email and choose a role.
+
+- **Viewer** is the default for new people, including bulk additions. Viewers can read the diagram, previous versions and discussion.
+- **Commenter** can also ask questions and reply when Team discussion is enabled. Existing readers keep this ability. Use the dropdown beside a name to switch between Viewer and Commenter.
+- **Publisher** can publish updates and request reviews after accepting an invitation. Choose **Invite to publish…** beside an existing reader to prepare an invitation. You can have up to 100 publishers, including pending invitations.
+- **Owner** controls access. Use **Ownership** to offer a transfer. If the recipient of an invitation or offer cannot open the restricted link yet, they get Viewer access in the same operation.
+
+On Workspace-wide links, teammates without an individual role can still comment. Removing a Viewer restores that default. Restrict the link to limit who can open it. Accepted publishing rights are separate. Removing a reader entry alone does not revoke publishing rights.
+
+Under **Recent access changes**, owners can see who changed a role, the old and new role, the affected address and the UTC timestamp. The link keeps up to 150 access changes. Earlier records may only say that a reader was added.
 
 Send your teammate the link. They can accept or decline in **Share** or **Link settings**. Invitations and offers expire after 30 days. An accepted publisher can publish from their copy. If another version is already out, they can open it beside their copy and choose what to bring over.
 
-You can withdraw an ownership offer until your teammate answers. Once they accept, they manage the same link, versions, watchers and channels. You become a named reader. If the owner has left your Workspace, see how the service operator can [move a team link](sharing-deploy.md#when-the-owner-of-a-team-link-has-left).
+You can withdraw an ownership offer until your teammate answers. Once they accept, they manage the same link, versions, watchers and channels. You become a Viewer. The transfer and your new role appear in access history. If the owner has left your Workspace, see how the service operator can [move a team link](sharing-deploy.md#when-the-owner-of-a-team-link-has-left).
 
 ## Version review
 
@@ -43,11 +52,15 @@ For an external reviewer, use **Only people I name**. As owner, enter their Gmai
 
 **This shares the link’s history and future versions**, including review notes and decisions. For a single snapshot, publish a separate link. Replacing a reviewer keeps their reader access. Remove them in **Link settings** to end access. Remove all external readers before opening the link to your Workspace.
 
-When team discussion is enabled for teammates, choose **Discuss version** in a review to open that version and ask a question. A question leaves the decision unchanged.
+Open **Review audit trail** on a version to check the original reviewers, replacements, Slack and Google Chat comments, decisions and reasons in time order. Only assigned reviewers can decide. A Viewer assigned to review a version can approve it or request changes without gaining discussion rights. A later decision supersedes the previous one for that reviewer on that version only.
+
+**Download review history** fetches the latest decisions and saves a JSON snapshot for all reviewed versions, including email addresses and notes. Keep the file in an approved location before the link expires or is stopped. It is an unsigned snapshot. The service keeps review records for the lifetime of the link, even when the diagram version leaves history.
+
+When team discussion is enabled for teammates with commenting rights, choose **Discuss version** in a review to open that version and ask a question. A question leaves the decision unchanged.
 
 To discuss a journey, open its diagram and choose **Team discussion** → **Ask a question** → **A scenario or step**. Choose a published scenario and either **Whole scenario** or the step you tested. For example, QA can ask whether retrying a payment creates a second receipt. A designer or engineer can choose **Show in version** to see that same step in Flows, even after a later version changes the journey. Once the version leaves history, the thread retains the scenario name and step number.
 
-Use **Add follow-up** in an open thread to agree on an owner, a deadline and a way to verify the change. Everyone with access to the link can see the task and its history. The owner label sends no notification. After checking a fix, the thread starter, owner or publisher can use **Verify follow-up** to record the tested version and result in **Task history**. Other readers can reply with what they tested. Verification leaves version approval unchanged. See [Track work from a discussion](portfolio.md#track-work-from-a-discussion) to review assignments across systems.
+Use **Add follow-up** in an open thread to agree on an owner, a deadline and a way to verify the change. Everyone with access to the link can see the task and its history. The owner label sends no notification. After checking a fix, the thread starter, owner or publisher can use **Verify follow-up** to record the tested version and result in **Task history**. Other commenters can reply with what they tested. Verification leaves version approval unchanged. See [Track work from a discussion](portfolio.md#track-work-from-a-discussion) to review assignments across systems.
 
 A version is approved once every reviewer has approved it. A new version needs its own review. Reviewers can change their mind. Earlier decisions stay on show.
 

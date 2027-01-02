@@ -12,7 +12,7 @@ vi.mock('google-auth-library', () => ({
 
 const check = vi.fn(async () => true)
 const send = vi.fn<typeof fetch>()
-const provider = chatProvider('123', 'example.org', check, undefined, undefined, send)
+const provider = chatProvider('123', check, undefined, undefined, send)
 
 it('checks the exact URL audience and verified project principal before reading a click', async () => {
   const url = 'https://connect.sruja.ai/chat/interactions'
@@ -31,12 +31,12 @@ it('checks the exact URL audience and verified project principal before reading 
 it('binds only the current internal Google subject and checks the delegated session', async () => {
   const email = 'ben@example.org'
   getUserByEmail.mockResolvedValueOnce({ customClaims: { hd: 'other.org', hdSub: '456' } })
-  expect(await provider.account(email)).toBeUndefined()
+  expect(await provider.account(email, 'example.org')).toBeUndefined()
   getUserByEmail.mockResolvedValue({ uid: 'ben', customClaims: { hd: 'example.org', hdSub: '456' } })
-  expect(await provider.account(email, 123)).toEqual({ uid: 'ben', user: 'users/456' })
+  expect(await provider.account(email, 'example.org', 123)).toEqual({ uid: 'ben', user: 'users/456' })
   expect(check).toHaveBeenCalledWith('ben', email, 123, '456')
   check.mockResolvedValueOnce(false)
-  expect(await provider.account(email, 123)).toBeUndefined()
+  expect(await provider.account(email, 'example.org', 123)).toBeUndefined()
 })
 
 it('only posts to the resolved DM, bounds requests and checks the message resource', async () => {

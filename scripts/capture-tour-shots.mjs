@@ -1,7 +1,7 @@
 /*
  * The four screenshots of the checkout tour on sruja.ai, in site/images/: the Review and the Playback of the
- * checkout-incident example, each at a desk's size and at a phone's. Run `npm run build` first, then
- * `node scripts/capture-tour-shots.mjs`. Playwright takes each one as a PNG, and libwebp's cwebp turns it into a
+ * checkout-incident example, each at a desk's size and at a phone's. Run `bun run build` first, then
+ * `bun scripts/capture-tour-shots.mjs`. Playwright takes each one as a PNG, and libwebp's cwebp turns it into a
  * lossless WebP, so its small words stay exact: that is already well under half the PNG's weight.
  *
  * What each keeps. The Review is the whole app down to the status bar, which is cut off as it says nothing about

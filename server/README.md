@@ -28,6 +28,40 @@ deletes its document. A permanent `restrictedIds` marker holds only the random l
 and a boolean to prevent URL reuse. A `restrictedQuotas` document keyed by a hash of
 the owner UID holds the latest creation time to serialize concurrent quota checks.
 
+## Public showcase pages (`SHOWCASE`)
+
+Off by default. While `SHOWCASE` is unset or not `true`, every public page, publish, withdraw, copy, report, author-list, and moderation route returns 404 as an address that does not exist (public page paths still carry the three public headers below).
+
+| Environment variable | Purpose | Default |
+| --- | --- | --- |
+| `SHOWCASE` | Set to `true` to serve public pages, publish/withdraw/copy/report routes, and emergency moderation controls | Off (`false`) |
+| `SHOWCASE_MODERATORS` | Comma-separated Firebase UIDs allowed to hide/show pages, suspend/restore accounts, and read open reports | Empty (nobody) |
+| `SHOWCASE_MAX_CONCURRENT_READS` | Per-instance limit on concurrent public reads (`GET /<id>`, `GET /<id>/card.png`, `GET /showcase/pages/<id>/copy`, `POST /showcase/pages/<id>/opened`) | `32` |
+
+| Request | Who | Result |
+| --- | --- | --- |
+| `POST /showcase/pages` | Signed-in account with a fresh sign-in (`github.com` also requires Turnstile, even when confirmed — see `#1495` vs `#1549`) | Rate-limited per account (`showcase-publish:<uid>`, fail-closed) and capped at one in-flight publish/draw per account per instance. Validates the public copy (`#1492`), enforces suspension + daily (`10`/UTC day) and live (`50`) per-account limits, draws the card in the isolated worker (`<= 300 kB` PNG, stock/bare fallback), stops before publishing if the client disconnects, and writes `showcasePages/{id}`, `payload/current` (always storing pre-rendered inline SVG when valid and `<= 550 kB`, even if `card.png` fell back to stock or bare), `card/current`, and the account's daily counter in one transaction. Returns `{ id, url, cardUrl, ... }` built from `https://sruja.ai`. |
+| `DELETE /showcase/pages/<id>` | The author (fresh sign-in) | Marks `state: 'withdrawn'` and permanently deletes `payload/current` and `card/current` in one transaction, then evicts the instance-local HTML cache. Non-owners receive `404` for withdrawn or missing pages. |
+| `GET /showcase/pages/<id>/copy` | Anyone (while visible, not suspended, `SHOWCASE` on) | `GET` or `HEAD`. Returns the validated public copy JSON and source metadata (`id`, `title`, `author`, `url`, `licence`). `Cache-Control: no-store`, `X-Robots-Tag: noindex`. |
+| `POST /showcase/pages/<id>/opened` | Anyone (while visible, not suspended, `SHOWCASE` on) | Rate-limited per network address (`showcase-open:<counted-ip>`, fail-closed) without using the shared public read bound. Increments one of 16 sharded counter documents under `showcasePages/{id}/counters/` via atomic `FieldValue.increment(1)` so concurrent opens never contend with `withdraw` or `hide`. Stores nothing about the visitor. |
+| `POST /showcase/pages/<id>/report` | Anyone, with Turnstile human check | Rate-limited per network address (`showcase-report:<counted-ip>`). Records `{ targetId, targetType, reason, details?, createdAt, status: 'open' }` in `showcaseReports` — never reporter UID, email, token, or IP. Returns neutral `404 { error: 'unavailable' }` for missing, hidden, withdrawn, or suspended pages. |
+| `GET /me/showcase` | The author (fresh sign-in) | Lists the author's own pages (metadata only, up to 200), keeping non-withdrawn (`visible` and `hidden`) pages ahead of withdrawn pages so live pages never drop off behind withdrawn history. Sums sharded `counters` into `opens`. |
+| `GET /<id>` (`[a-z0-9]{16}`) | Anyone | `GET` or `HEAD`. HTML page with inline SVG (reusing publish-time SVG stored in `payload/current` when matching digest, or drawing via `publicDiagramSvg(..., { frame: false })`; falls back to the stock drawing only when no valid diagram payload exists, never merely because `card.png` used a fallback), plain action links, selectable address, and zero scripts of its own (only the Umami counter). Rendered HTML is cached gzip-compressed in a bounded in-memory LRU cache (64 entries, 8 MiB) checked only after live visibility and suspension checks pass. 404 if off, missing, hidden, withdrawn, or author suspended. |
+| `GET /<id>/card.png` | Anyone | `GET` or `HEAD`. Stored PNG card under the same checks; 404 otherwise. |
+| `POST /showcase/pages/<id>/hide` | `SHOWCASE_MODERATORS` | Sets `state: 'hidden'` while retaining `payload/current` and `card/current` behind the `state === 'visible'` read check so `/show` can restore the page. Evicts the instance-local HTML cache and writes one moderation log entry without reported addresses. |
+| `POST /showcase/pages/<id>/show` | `SHOWCASE_MODERATORS` | Restores a hidden page to `visible` when its payload is present (or `stockCard` is true). Refuses withdrawn pages with 409. Writes one moderation log entry. |
+| `POST /showcase/accounts/<uid>/suspend` | `SHOWCASE_MODERATORS` | Marks `showcaseAccounts/{uid}.suspended = true` (preserving unrelated fields on the account document) and hides every currently `visible` page of that author (`hiddenBySuspension: true`), leaving individually hidden and withdrawn pages unchanged. Writes one moderation log entry. |
+| `POST /showcase/accounts/<uid>/restore` | `SHOWCASE_MODERATORS` | Clears suspension (preserving unrelated account fields) and restores only pages with `hiddenBySuspension: true`. Writes one moderation log entry. |
+| `GET /me/moderation/reports` | `SHOWCASE_MODERATORS` | Up to 100 newest open reports from `showcaseReports` via `.where('status', '==', 'open').orderBy('createdAt', 'desc').limit(100)` (requires the composite index from `server/infra/setup.sh`), projecting only non-reporter fields, capping `reason` at 80 and `details` at 1,000 characters. Paging and the close-report route arrive in `#1497`. |
+
+Every public answer and public error (`404`, `503`) carries `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and a strict `Content-Security-Policy` with no `'self'` or inline scripts (`script-src https://cloud.umami.is; connect-src https://gateway.umami.is`). Every showcase API response carries `Cache-Control: no-store` and `X-Robots-Tag: noindex`. `OPTIONS` on public paths returns `204` with `SHOWCASE_HEADERS`; `OPTIONS` on API paths returns `204` with `no-store`, `noindex`, and CORS headers for allowed origins. Every URL emitted by the page, publish answer, copy metadata, or Open Graph tags is built from `https://sruja.ai` and `https://app.sruja.ai`, never from request headers.
+
+Public reads past `SHOWCASE_MAX_CONCURRENT_READS` return `503` with `Retry-After: 5` and log `showcase read bound reached` so private sharing stays responsive on the same instance. Monitor that log message with an alert before enabling `SHOWCASE`.
+
+**Hide vs. withdraw retention & cache eviction.** `withdraw` permanently removes `payload/current` and `card/current` and sets `state: 'withdrawn'` (retaining `title` and `authorName` on the withdrawn record for owner confirmation; daily Firestore backups retain deleted content for 7 days). `hide` keeps those sub-documents behind the `state === 'visible'` check so emergency hides can be reversed by `POST /showcase/pages/<id>/show`. Both evict the instance-local HTML cache; other instances still re-check `state === 'visible'`, payload existence, and `suspended` in Firestore before serving any cached HTML, so withdrawn, hidden, and suspended pages immediately return 404 everywhere. Public reads use lock-free checks of `showcasePages/{id}`, `showcaseAccounts/{ownerUid}`, and `payload/current` so high read traffic cannot block a moderator's hide or suspend write, and a read racing with withdraw gets either the full page or 404.
+
+**GitHub sign-in distinction (`#1495` vs `#1549`).** `#1549` lets any accepted sign-in (Google, or confirmed GitHub) skip Turnstile on *sealed* links. `#1495` requires Turnstile on *public page* publishes for `github.com` sign-ins even when confirmed. Google sign-ins with a fresh session skip Turnstile on publish.
+
 ## Private target plans
 
 A signed-in user can explicitly sync a current drawing, target drawing and implementation history.
@@ -207,20 +241,20 @@ the old limit, fix forward with a compatible build.
 
 ## Hosted rollout status
 
-Checked 26 December 2026 against the [site build](../.github/workflows/ci.yml), repository variables
-and the [service switches](src/main.ts) at the deployed image commit `4596880e`. These are the settings
+Checked 2 January 2027 against the [site build](../.github/workflows/ci.yml), repository variables
+and the [service switches](src/main.ts) at the deployed image commit `8ae936c7`. These are the settings
 for sruja.ai. A self-hosted build can use different settings.
 
 | Feature | Site build | Cloud Run | Next decision |
 | --- | --- | --- | --- |
-| Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES=true` | Keep available. Verify the standalone build before retiring the switches. |
-| Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
-| Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
-| Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
-| Private Slack notifications | `VITE_SLACK_NOTIFY` unset | `SLACK_NOTIFY=false` | Make the Slack app with its three scopes only after an independent access review and a maintainer's approval of the new credentials. No live installation was made. |
+| Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES` always on (set in code) | Keep available. Verify the standalone build before retiring the switches. |
+| Discussion notices | `VITE_DISCUSSION_NOTICES=1` | `NOTICE_WRITES=true` | Verify the waiting lists with a test account: a second account asks a fresh question, and the owner sees the Library dot on returning to the tab (or opening the Library) at least five minutes after its last fetch. |
+| Version reviews | `VITE_VERSION_REVIEW=1` | `REVIEW_WRITES=true` | Verify the reviewer queue and expired access with an authorized fixture. |
+| Dependants | `VITE_DEPENDANTS=1` | `DEPENDANTS=true` | Check visibility across teams before recording dependencies. |
+| Private Slack notifications | `VITE_SLACK_NOTIFY=1` | `SLACK_NOTIFY=true`, pilot workspace `sruja.ai` | A live installation exists. Review the pilot workspace's access before widening. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
-measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
+measure startup budgets on Linux with all five client features compiled in. Enable and verify the service
 first, then publish the matching client. Keep endpoint and sign-in configuration deployment-specific.
 
 - [Following links](https://github.com/sruja-ai/sruja/issues/773) uses the ready collection-group
@@ -315,8 +349,8 @@ and cost at most one small document read beyond the link's own record. (#1002)
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
 | `POST /s/<name>/cancel` | Settle a first publish whose answer was lost. Returns `{"made":true}` when the caller owns a link under this name, and leaves it alone. Otherwise returns `{"made":false}`, and a first publish by the caller that arrives within a day is refused. |
 | `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. Everyone with access learns whether the link is for the Workspace or named people. Only the owner gets the readers, publishers, the open offer and the last 150 changes. |
-| `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
-| `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
+| `POST /s/<name>/access` | Change who may read, comment, publish or take ownership. See below. |
+| `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first, with `canComment: false` for read-only access. |
 | `GET /s/<name>/feedback?view=tasks` | Return `{tasks}` for authorized readers. Each open task includes only `thread`, `owner`, `due` and the original `version`. |
 | `POST /s/<name>/feedback` | Start a thread (201), reply, edit or verify a follow-up, resolve or reopen (200). Returns `{id}` for that thread. |
 | `GET /s/<name>/review` | The reviews of this link for the reader: which version is approved and by whom, every version a review was asked for, and what the reader themself may do. |
@@ -405,13 +439,15 @@ link is left out of the answer even where an earlier version left its fields beh
 
 The person who made a team link owns it. A link starts open to the Workspace unless its first publish
 includes `"audience": "named"`. Use `POST /s/<name>/access` to change it later. For example,
-`{"action":"add-reader","email":"ben@acme.example"}` names a reader and
+`{"revision":"…","change":{"action":"grant-role","role":"viewer","email":"ben@acme.example"}}` adds a Viewer and
 `{"action":"set-audience","audience":"named"}` restricts the link. Each change counts against the
 same limit per account as publisher invitations.
 
 | Action | Who | What it does |
 | --- | --- | --- |
 | `set-audience` with `audience` | Owner | Choose `workspace` or `named`. Both keep the reader list. |
+| `grant-role`, `set-role` with `email` and `role` | Owner | Grant or change `viewer` or `commenter` with the current revision. A change preserves the account binding. |
+| `add-viewers` with `emails` | Owner | Add new addresses as Viewers in one revision-checked change. Existing grants stay intact. |
 | `add-reader`, `remove-reader` with `email` | Owner | Add or remove one Workspace address. At most 100 readers. |
 | `add-readers` with `emails` | Owner | Send up to 100 addresses in one revision-checked change. An invalid address, stale revision or too many new readers cancels the whole change. |
 | `invite`, `remove` with `email` | Owner | Name a colleague as a publisher, or take that away. At most 100. |
@@ -419,6 +455,8 @@ same limit per account as publisher invitations.
 | `accept-invitation`, `decline-invitation` | The person invited | |
 | `accept-ownership`, `decline-ownership` | The person offered it | |
 | `leave` | A publisher | |
+
+Deploy role enforcement to all share service instances before releasing the picker. Older services allow discussion writes by every reader. Existing grants without a role and legacy `add-reader` and `add-readers` requests retain Commenter behavior. New clients use explicit roles. A Workspace member without a named grant can comment. An explicit Viewer grant restricts discussion writes for the bound account unless it also owns or publishes the link. Review assignments are independent of these roles.
 
 Roll out this service to every instance before growing a roster beyond 20. Earlier versions reject larger rosters.
 
@@ -462,14 +500,14 @@ offer is no longer open.
 
 ### Feedback on a version
 
-Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes. The `?view=` projections the portfolio and access scans use (`tasks`, `standing`, `assignments`) count against the account's read budget instead, described under [Reads are counted](#reads-are-counted).
+Commenters, accepted publishers and owners with verified addresses can write. The transaction rechecks discussion access for every write, including replies and updates to existing threads. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes. The `?view=` projections the portfolio and access scans use (`tasks`, `standing`, `assignments`) count against the account's read budget instead, described under [Reads are counted](#reads-are-counted).
 The service checks read rights again in the transaction. It takes the author and time from the sign-in
 and server clock. Removing read rights cuts off access at once. Other readers still see earlier messages.
 
 | POST body | Who can send it |
 | --- | --- |
-| `{"action":"start","linkMadeAt":"…","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A reader |
-| `{"action":"reply","id":"…","text":"For faster reads."}` | A reader |
+| `{"action":"start","linkMadeAt":"…","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A person with discussion write access |
+| `{"action":"reply","id":"…","text":"For faster reads."}` | A person with discussion write access |
 | `{"action":"resolve","id":"…"}` or `{"action":"reopen","id":"…"}` | The starter, owner or an accepted publisher |
 
 A thread starter, owner or accepted publisher can add a follow-up to an open thread with
@@ -497,7 +535,7 @@ against the current link. Thread starts and access changes that read only the li
 batch guarded by the link document’s update time. A conflicting update retries the access check.
 A missing receipt leaves the result uncertain, so refresh before resending. Reads of additional
 documents, including version history and eviction candidates, use a Firestore transaction. Run
-`npm test -- src/routes/feedbackExchangeFirestore.test.ts` in this directory with
+`bun run test src/routes/feedbackExchangeFirestore.test.ts` in this directory with
 `FIRESTORE_EMULATOR_HOST` set to test a 100-reader discussion, publication and verification cycle.
 The test uses synthetic accounts with one and five independent service instances and Firestore clients.
 The five-instance case also exercises account rate limits and discussion notices behind a shared office IP.
@@ -543,7 +581,7 @@ or thread returns 409 `none`. The link itself may still be open.
 
 Each thread keeps its original version and anchor. `current` says whether that version is the latest.
 `inHistory` says whether its numbered copy can still be opened. A reused id in a later version
-does not move a thread. Readers can still reply after the version leaves history.
+does not move a thread. Commenters can still reply after the version leaves history.
 
 Firestore keeps one JSON string per thread under `shares/<name>/threads/<id>`. The link holds the
 thread ids so two writers cannot take the same last spot. Each thread has its link’s creation time
@@ -561,7 +599,7 @@ when it stops a link. Before turning writing on in another project, check that:
 
 The app has its own switch: **Team discussion** is in its More menu only in a build made with `VITE_TEAM_DISCUSSION=1`.
 Turn writing on in the service first, then make that build. `scripts/smoke-discussion.mjs` tries both together with two
-people, against this service over a database in memory. To try it by hand, run `node scripts/try-discussion.mjs` from the root and
+people, against this service over a database in memory. To try it by hand, run `bun run dev:discussion` from the root and
 open the addresses it prints. It needs no account.
 
 After that, do not roll back past the version that added feedback. Turn writing off or roll forward with a fix instead.
@@ -612,7 +650,7 @@ indexes every single field that way by itself. It would fail if someone exempted
 
 The app has its own switch: the dot on the Library button and the **Discussions waiting for you** list are only in a build made with
 `VITE_DISCUSSION_NOTICES=1`, together with `VITE_TEAM_DISCUSSION=1`. Turn writing on in the service first, then make that build.
-`node scripts/try-discussion.mjs` has both switched on.
+`bun run dev:discussion` has both switched on.
 
 Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
 its last message.
@@ -668,7 +706,7 @@ address at the time of each action.
 The app has its own switch: **Version review** is in its More menu, and **Waiting for your review** in its Library, only in
 a build made with `VITE_VERSION_REVIEW=1`. Turn writing on in the service first, then make that build.
 `scripts/smoke-version-review.mjs` tries both together with two people. To try it by hand, run
-`node scripts/try-discussion.mjs` from the root. It needs no account.
+`bun run dev:discussion` from the root. It needs no account.
 
 #### Turning reviews on
 
@@ -690,7 +728,7 @@ of their own. An unfinished diagram is not kept where backups are made: the defa
 sessions go nowhere but a database that has no backup schedule. With the switch on and no such database named, live
 sessions stay off, the service says so when it starts, and nothing else about it changes. Until they run, `/s/<name>/live`
 is a path that is not there, `GET /config` says nothing of them, and no upgrade of the service is answered at all: no
-handler is registered, so Node takes the upgrade as an ordinary request and the router answers 404.
+handler is registered, so the HTTP server handles the upgrade as an ordinary request and the router answers 404.
 
 **Who is viewing.** The active owner and admitted readers see the viewer list. Multiple tabs count once per account.
 Before joining, readers can turn off sharing their Firebase profile name. The service ignores names supplied in
@@ -710,7 +748,7 @@ The editor omits the live controls and socket code from the default build. For a
 `wss://` origin of `VITE_SHARE_SERVICE` to the editor's `connect-src` in the hosting policy. Keep the service
 disabled until the rollout checks below are complete.
 
-Run `node scripts/smoke-live-view.mjs` from the repository root with Chromium and WebKit installed to exercise
+Run `bun scripts/smoke-live-view.mjs` from the repository root with Chromium and WebKit installed to exercise
 the editor over real local sockets. It uses synthetic accounts and in-memory storage. No cloud settings are needed.
 The reader opens a temporary, read-only canvas. The editor sends a team-safe snapshot for structural edits
 and batches position changes while dragging. Leaving discards the temporary view. Publishing stays manual.
@@ -914,8 +952,8 @@ two instances and forty frames: 3 ms at the median and at the 95th percentile fr
 other instance, exactly one delivery per frame on the reader's instance, and no read of the snapshot after the join. The
 emulator is one machine; production adds Firestore's round trip, which is to be measured before any rollout.
 
-`server/src/live/ws.ts` is the WebSocket server. Node has a client and no server, and no library was added: it is the
-handshake and the frames of RFC 6455 with every client frame masked, text only, within a bound and within 64 fragments,
+`server/src/live/ws.ts` is the WebSocket server. It implements the RFC 6455
+handshake and framing with every client frame masked, text only, within a bound and within 64 fragments,
 behind `LiveTransport`, so a library could take its place without the sessions changing.
 
 #### Turning live sessions on
@@ -948,7 +986,7 @@ With the [preview pilot](../docs/sharing-deploy.md#private-slack-diagram-preview
 With both `"preview": true` and `"animated": true`, the same gate and file scope allow a
 short GIF instead. It shows an illustrative projection of entry blocks and connections and
 links to an interactive read-only overview. The GIF omits group names and edge captions.
-The static preview uses the native light SVG exporter and bundled font for the entry diagram. It shows
+The preview uses the native light SVG exporter and bundled font for the entry diagram. It shows
 block and group names, icons, outlines, positions, routes and connection labels, including labels derived
 from interactions and protocols. An opens marker shows when a block links to another diagram.
 The exporter may shorten text. Canvas notes, property summaries,
@@ -1046,11 +1084,11 @@ replaced. The bucket is never public; only the Cloud Run service account can rea
 
 ## Run it from here
 
-You need Node 26 or newer, and the Firestore emulator for the limiter tests (`gcloud emulators firestore start`).
+Use the Bun version in the repository’s `.bun-version` file and the Firestore emulator for the limiter tests (`gcloud emulators firestore start`).
 
 ```sh
-npm install
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 npm test
+bun install --frozen-lockfile
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 bun run test
 ```
 
 To run the service itself on this machine, name a bucket and the pages the app is served from. Turnstile's test pair
@@ -1065,20 +1103,21 @@ export SHARE_DAYS=365
 export TURNSTILE_SITE_KEY=1x00000000000000000000AA
 export TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 export TURNSTILE_HOSTNAME=example.com        # optional: the test pair always reports example.com
-npm run dev                                 # http://localhost:8080
+bun run dev                                 # http://localhost:8080
 ```
 
-The app is told where the service is when it is run:
+From the repository root, `bun run dev:share` starts the same service with watch mode. In another terminal, start the editor with the service address.
 
 ```sh
-VITE_SHARE_SERVICE=http://localhost:8080 npm run dev      # from the root
+VITE_SHARE_SERVICE=http://localhost:8080 bun run dev      # from the root
 ```
 
 Then **More → Share** offers a link.
 
 ### As a container
 
-The image is built from the repository root, because the service imports `src/io/shareProtocol.ts`:
+The image is built from the repository root, because the service and the card import shared `src/` files, and
+the Slack preview bundles the editor's exporter with the dependencies named in the root `bun.lock`:
 
 ```sh
 docker build -f server/Dockerfile -t sruja-share .

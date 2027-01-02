@@ -35,11 +35,12 @@ describe('the settings of one link', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows a team link and its copy when ownership is unknown', () => {
+  it('offers to copy a team link without exposing the URL when ownership is unknown', () => {
     vi.stubGlobal('window', { location: { href: 'https://sruja.test/' } })
     const html = renderToStaticMarkup(<LinkSettingsBody row={{ id: 'abcdefghijklmnop', mode: 'team', title: 'Orders', expiresAt: '2027-03-01T00:00:00.000Z' }} onClose={() => undefined} />)
 
-    expect(html).toContain('The link')
+    expect(html).not.toContain('settings-link')
+    expect(html).toContain('Done')
     expect(html).toContain('Copy link')
     expect(html).not.toContain('Stop sharing')
   })

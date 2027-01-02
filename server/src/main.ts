@@ -1,8 +1,9 @@
 import { chatProvider } from './chatProvider.ts'
-import { chatReviews } from './chatReviews.ts'
+import { chatReviews, chatScope } from './chatReviews.ts'
 import { assistant } from './assistant.ts'
 import { mcp } from './mcp/endpoint.ts'
 import { createServer } from 'node:http'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { Storage } from '@google-cloud/storage'
 import { restrictedLinks } from './restricted.ts'
 import { Firestore } from '@google-cloud/firestore'
@@ -26,6 +27,9 @@ import { slackPilot } from './slackPilot.ts'
 import { slackProvider } from './slackProvider.ts'
 import { googleMailer } from './mailer.ts'
 import { signInNotice } from './signInNotice.ts'
+import { createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './routes/showcase.ts'
+import { renderShowcaseErrorPage, renderShowcaseInlineSvg, renderShowcasePage } from './showcasePage.ts'
+import { createShowcaseStore } from './showcaseStore.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -78,6 +82,7 @@ const NOTIFY = chatPoster()
 const port = Number(process.env.PORT ?? 8080)
 const firestore = new Firestore()
 const db = firestoreShareDb(firestore)
+const chatWorkspaces = chatScope(process.env)
 const pilot = slackPilot(db, process.env)
 const records = shareRecords(db, undefined, pilot?.workspaces)
 // Off by default, and on only with a database of their own to keep sessions in: never the one the links and their
@@ -131,9 +136,9 @@ const env: Omit<Env, 'clientAddress'> = {
   GITHUB_SIGN_IN: GITHUB_SIGN_IN && session !== null,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
   // Turn on only after the Slack app exists with its three scopes and its redirect URL. See the README.
-  CHAT_REVIEWS: process.env.CHAT_REVIEWS === 'true' && session && process.env.CHAT_DOMAIN && /^\d+$/.test(process.env.CHAT_PROJECT_NUMBER ?? '')
-    ? chatReviews(db, chatProvider(process.env.CHAT_PROJECT_NUMBER!, process.env.CHAT_DOMAIN, session.verifyTeamsRecipientAddress),
-      process.env.CHAT_DOMAIN, process.env.APP_ORIGIN ?? 'https://app.sruja.ai') : undefined,
+  CHAT_REVIEWS: process.env.CHAT_REVIEWS === 'true' && session && chatWorkspaces && /^\d+$/.test(process.env.CHAT_PROJECT_NUMBER ?? '')
+    ? chatReviews(db, chatProvider(process.env.CHAT_PROJECT_NUMBER!, session.verifyTeamsRecipientAddress),
+      chatWorkspaces, process.env.APP_ORIGIN ?? 'https://app.sruja.ai') : undefined,
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true' && !!pilot && !!SLACK && process.env.REVIEW_WRITES === 'true',
   SLACK_EVENTS: pilot?.events,
   SLACK_INTERACTIONS: process.env.SLACK_ACTIONS === 'true' && pilot && SLACK && session
@@ -146,6 +151,44 @@ const env: Omit<Env, 'clientAddress'> = {
   TEAMS: undefined,
   verifyTeamsRecipientAddress: session?.verifyTeamsRecipientAddress,
   TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
+  SHOWCASE: process.env.SHOWCASE === 'true'
+    ? (() => {
+        // Lazily load the card drawer on first publish so startup never touches card/drawer.ts or card/stock.ts.
+        let drawerPromise: Promise<import('./card/drawer.ts').CardDrawer> | undefined
+        let bareFn: (() => Uint8Array<ArrayBuffer>) | undefined
+        const copyBytes = (buf: Buffer): Uint8Array<ArrayBuffer> => {
+          const copy = new Uint8Array(new ArrayBuffer(buf.byteLength))
+          copy.set(buf)
+          return copy
+        }
+        const getDrawer = () => {
+          drawerPromise ??= Promise.all([import('./card/drawer.ts'), import('./card/stock.ts')]).then(([drawerMod, stockMod]) => {
+            bareFn = () => copyBytes(stockMod.bareCardPng())
+            return drawerMod.cardDrawer()
+          })
+          return drawerPromise
+        }
+        return {
+          enabled: true,
+          store: createShowcaseStore(firestoreShareDb(firestore)),
+          moderators: parseShowcaseModerators(process.env.SHOWCASE_MODERATORS),
+          readBound: createShowcaseReadBound(parseShowcaseReadLimit(process.env.SHOWCASE_MAX_CONCURRENT_READS)),
+          cacheCodec: {
+            compress: (html: string) => gzipSync(html),
+            decompress: (bytes: Uint8Array) => gunzipSync(bytes).toString('utf8'),
+          },
+          drawCard: async (diagram, author, options) => {
+            const drawer = await getDrawer()
+            const drawn = await drawer.draw({ stock: false, diagram, author }, options)
+            return { png: copyBytes(drawn.png), drawn: drawn.drawn, peakRssBytes: drawn.peakRssBytes }
+          },
+          bareCardPng: () => (bareFn ? bareFn() : new Uint8Array(new ArrayBuffer(0))),
+          renderPage: renderShowcasePage,
+          renderInlineSvg: renderShowcaseInlineSvg,
+          renderErrorPage: renderShowcaseErrorPage,
+        }
+      })()
+    : undefined,
 }
 
 const server = createServer((req, res) => {
@@ -182,7 +225,7 @@ const server = createServer((req, res) => {
     // caller could name for themselves. Behind a load balancer the right-most `X-Forwarded-For` entry becomes that
     // hop's address, not the browser's; check again if a custom domain is put in front of Cloud Run.
     const from = addressOf(req)
-    const request = toRequest(req)
+    const request = toRequest(req, res)
     const response = await answer(request, { ...env, clientAddress: () => from })
     await writeResponse(res, response)
   })().catch((error: unknown) => {

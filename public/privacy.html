@@ -290,13 +290,16 @@
       </p>
       <p>
         Beside the sealed bytes, the service keeps the dates the share was made and expires, and a hash of a secret that
-        lets your browser update or stop it. Creating a share also loads Cloudflare Turnstile (an anti-bot check that
-        inspects browser signals), and Cloudflare receives your IP address.
+        lets your browser update or stop it. When you share without signing in, creating the share also loads Cloudflare
+        Turnstile (an anti-bot check that inspects browser signals), and Cloudflare receives your IP address. A share
+        made while you are signed in carries your sign-in instead of a check.
       </p>
       <p>
         A share stops working 365 days after you last updated it, and is then deleted automatically. You can stop it
-        sooner from the Share dialog in the browser that made it. If you delete the diagram or clear that browser's data,
-        the link keeps working until it expires and you can no longer stop it yourself.
+        sooner from the Share dialog in the browser that made it. A share made while signed in also lists under My
+        links — the service keeps your account id beside it until the link stops or runs out — and can be stopped
+        there. If you delete the diagram or clear that browser's data, a share made without signing in keeps working
+        until it expires and you can no longer stop it yourself.
       </p>
 
       <h2 id="signing-in">Signing in to share (optional)</h2>
@@ -378,6 +381,10 @@
           then keeps the message under its own terms. Sruja pauses channel announcements for links limited to named people.
         </li>
         <li>
+          <strong>Private Google Chat reviews.</strong> The owner or a publisher can choose to send an assigned
+          reviewer a direct message. See <a href="#google-chat">Google Chat data and controls</a>.
+        </li>
+        <li>
           <strong>Private Slack reviews:</strong> if enabled, the owner can connect a Slack workspace to a team link,
           including one limited to named people. Sruja stores one encrypted bot token per invited workspace on the share service.
           It sends the owner's email to Slack to verify the connection. When the owner or a publisher chooses
@@ -389,6 +396,36 @@
           in Slack under the workspace's retention settings.
         </li>
       </ul>
+
+      <h3 id="google-chat">Google Chat data and controls</h3>
+      <p>
+        Where enabled, Sruja uses the reviewer's email and verified Google Workspace account to find their Google
+        user ID. Sruja uses its own app credentials (<code>chat.bot</code>) to find the direct conversation with
+        that user and post a card. Google receives the user ID, version number, link and identifiers for the
+        request. The card leaves out the diagram, title, notes and email addresses. The app does not fetch
+        chat history or get access to Drive.
+      </p>
+      <p>
+        Google sends Sruja interactions with the app, including messages addressed to it, account and conversation
+        details, button selections and submitted text. Sruja uses these to reply, manage notifications, verify
+        the recipient and record authorized responses. In Sruja, you can enable or disable actions for the
+        version you received. Permission lasts up to 24 hours. Everyone who can open the team link can see your
+        saved comment or decision, your email address and the time.
+      </p>
+      <p>
+        Sruja keeps the account, conversation, message and request identifiers, assignment and access records,
+        delivery status, permission times and saved responses with the review in Firestore. The team link
+        retention and deletion rules below apply. Google keeps messages under your organization's Chat policies.
+        Removing the app leaves saved reviews in place, and stopping the link leaves messages already in Chat.
+      </p>
+      <p>
+        Send <code>stop</code> in a direct message to pause new cards. Send <code>start</code> to resume.
+        Sruja keeps your latest choice, Google user ID and the time separately until you request deletion.
+        This prevents a delayed command from reversing your latest choice. Sruja does not store message text
+        with this preference. Neither command changes existing cards or permissions.
+        For help or data deletion requests, email <a href="mailto:support@sruja.ai">support@sruja.ai</a>.
+        See <a href="https://app.sruja.ai/google-chat.html">Google Chat setup and support</a>.
+      </p>
 
       <h3>How long team links are kept</h3>
       <p>
@@ -487,7 +524,7 @@
       </p>
 
       <footer>
-        <p>Last updated: 1 January 2027 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
+        <p>Last updated: 2 January 2027 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
       </footer>
     </main>
   </body>

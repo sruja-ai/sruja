@@ -7,11 +7,11 @@
  * standing outside the window, or a control on a phone too small for a finger. It is a look at the surface and not a
  * test of behaviour: those are the unit tests.
  *
- * Run `npm run build` first, then `npm run smoke:webkit` or `npm run smoke:chromium` or `npm run smoke:firefox`. The
- * browser is the one Playwright keeps: `npx playwright install webkit chromium firefox`. `SMOKE_GROUP` runs one group of
+ * Run `bun run build` first, then `bun run smoke:webkit` or `bun run smoke:chromium` or `bun run smoke:firefox`. The
+ * browser is the one Playwright keeps: `bun run playwright install webkit chromium firefox`. `SMOKE_GROUP` runs one group of
  * the checks (`smoke-groups.mjs`), as CI does for Chromium, with the look at the example that every run starts and ends with.
  *
- * `npm run smoke:perf` instead runs the timed checks of spec 19 (N.2b) alone — the move between levels and the peek
+ * `bun run smoke:perf` instead runs the timed checks of spec 19 (N.2b) alone — the move between levels and the peek
  * card, at 300 blocks over a system the run seeds into the browser's storage — against a development build (one built
  * with `--minify false`, which hides none of the cost the margins speak of). It is this script with `SMOKE_PERF=1` and
  * `SMOKE_DIST` naming the folder that build went into.
@@ -135,7 +135,7 @@ const controls = (page) =>
 const ENGINES = { chromium, firefox, webkit }
 const LABELS = { chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
 const BROWSER = process.env.SMOKE_BROWSER ?? 'webkit'
-// The timed checks stand in place of the walk when the run is the perf one (npm run smoke:perf).
+// The timed checks stand in place of the walk when the run is the perf one (bun run smoke:perf).
 const PERF = process.env.SMOKE_PERF === '1'
 const engine = ENGINES[BROWSER]
 assert(engine, `SMOKE_BROWSER names no engine this smoke speaks: "${BROWSER}" (speak chromium, firefox or webkit)`)
@@ -196,7 +196,7 @@ if (PERF) {
   const PEEK_MARGIN = 700
   // On a shared runner the 200 nodes are drawn without a GPU, and a rendering margin cannot hold
   // there honestly. CI runs this pass with the measurements printed and the margins not asserted;
-  // the gate itself is the developer's `npm run smoke:perf` on the machine the spec speaks of.
+  // the gate itself is the developer's `bun run smoke:perf` on the machine the spec speaks of.
   const REPORT_ONLY = process.env.SMOKE_PERF_REPORT === '1'
   // How long a setup step waits; outside both timing margins.
   const SETUP_TIMEOUT = 10_000

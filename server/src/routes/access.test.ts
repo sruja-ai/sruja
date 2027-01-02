@@ -571,7 +571,7 @@ describe('a change on the access a person was shown', () => {
     expect((await askOn(ana, await revision(ana), { action, email: 'eve@other.example' })).status).toBe(400)
     expect((await access(ana)).owned).toMatchObject({ readers: [], publishers: [] })
     const sent = await askOn(ana, await revision(ana), { action, email: ' Ben@acme.example' })
-    expect(sent.body.owned.readers).toEqual([{ email: ben.email, bound: false }])
+    expect(sent.body.owned.readers).toEqual([{ email: ben.email, bound: false, role: 'viewer' }])
     expect(sent.body.owned.changes.map((one: { kind: string }) => one.kind).slice(0, 2)).toEqual([action === 'invite' ? 'invited' : 'offered', 'named-reader'])
     expect(await access(ben)).toMatchObject(action === 'invite' ? { part: 'invited' } : { offeredBy: ana.email })
     for (let n = 0; n < 99; n += 1) await ask(ana, { action: 'add-reader', email: `p${n}@acme.example` })

@@ -203,3 +203,11 @@ describe('a thread opened from the Library', () => {
     expect(words(panel.draw())).toContain('The thread you chose is no longer in this discussion.')
   })
 })
+
+it('lets viewers read the conversation without offering discussion writes', () => {
+  heard.state = { status: 'ready', trouble: null, feedback: { linkMadeAt: AT, canComment: false, threads: [thread('orders')] } } satisfies LinkFeedbackState
+  const view = words(panel.draw())
+  expect(view).toContain('Asked in orders')
+  expect(view).toContain('Commenter access')
+  expect(view).not.toMatch(/Ask a question|Reply|Add follow-up/)
+})

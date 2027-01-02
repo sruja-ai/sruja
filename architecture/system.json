@@ -91,7 +91,7 @@
             "props": {
               "backups": true
             },
-            "notes": "Firestore stores team versions for review. Separate account records hold private plans and a per-owner index. Writes check the previous version in a transaction. If no backup schedule exists, setup creates daily backups with seven-day retention. Check the active schedule and restore history separately.",
+            "notes": "Firestore stores team versions for review. A separate chatOptOuts document per Google subject keeps the latest explicit card notification choice and event time. Separate account records hold private plans and a per-owner index. Writes check the previous version in a transaction. If no backup schedule exists, setup creates daily backups with seven-day retention. Check the active schedule and restore history separately.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -112,7 +112,7 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send private Slack and Google Chat review cards. An opt-in Slack preview transfers a PNG or an explicitly selected animated GIF of the pinned version to Slack, where file retention is independent of Sruja access. Providers return review actions. Slack also sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
+            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send private Slack and Google Chat review cards. An opt-in Slack preview transfers a PNG or an explicitly selected animated GIF of the pinned version to Slack, where file retention is independent of Sruja access. Providers return review actions. Google Chat also sends installation events, help commands and notification preferences. Slack also sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -1069,7 +1069,7 @@
             "type": "interface",
             "name": "Requests",
             "props": {},
-            "notes": "Routes account requests separately from diagram requests.",
+            "notes": "Routes account requests separately from diagram requests and showcase public pages/moderation controls behind SHOWCASE.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -1144,13 +1144,43 @@
             "type": "component",
             "name": "Team reviews",
             "props": {},
-            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require a verified company domain mapped to a Slack workspace. The service checks the installation, assignment and reviewer access before private file upload and again before delivery. Optional Google Chat delivery requires an internal account and an existing direct conversation. Both providers use the same version review and require reviewer consent for actions.",
+            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require a verified company domain mapped to a Slack workspace. The service checks the installation, assignment and reviewer access before private file upload and again before delivery. One optional Google Chat app serves eligible Workspaces. Each card requires a verified account in the link’s Workspace and an existing direct conversation. Both providers use the same version review and require reviewer consent for actions.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
                 "tool": "server/src/routes/review.ts:35, server/src/main.ts:113, server/src/main.ts:121",
                 "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "cards",
+            "type": "component",
+            "name": "Card drawing",
+            "props": {},
+            "notes": "Draws a 1200 by 630 PNG card from a public copy in an isolated child process (server/src/card/worker.ts), one at a time per instance, with timeMs 6000, memoryBytes 160 MiB, heapMiB 48 and minimal env (MALLOC_ARENA_MAX=2, no inherited secrets). Connection segments are clipped to the drawing area before rasterising. Only the worker loads @resvg/resvg-js and the committed Noto Sans Regular font; no system fonts or network access are used. If drawing exceeds a limit or stops, the drawer falls back to a stock card and then a committed brand-only PNG. Publish route arrives in #1495.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts, server/src/card/worker.ts, server/src/card/svg.ts",
+                "at": "2027-01-02T03:40:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "showcase",
+            "type": "component",
+            "name": "Public pages",
+            "props": {},
+            "notes": "Handles public showcase pages (GET /<id>, GET /<id>/card.png), publish/withdraw (POST /showcase/pages, DELETE /showcase/pages/<id>), copy/opened/report (GET /copy, POST /opened, POST /report), GET /me/showcase, and moderator emergency controls behind SHOWCASE (off by default). Publish requires fresh sign-in (and Turnstile for github.com per #1495), enforces per-account daily/live limits and suspension atomically in a transaction with payload/current (including pre-rendered inline SVG) and card/current (<= 300 kB PNG). Withdraw marks state=withdrawn and deletes payload/current and card/current atomically. Reports require Turnstile, are rate-limited per network address, store zero reporter identity, and return a neutral refusal when a page is unavailable. Public reads are concurrency-bounded (SHOWCASE_MAX_CONCURRENT_READS, default 32), check visibility/suspension/payload lock-free, and cache gzip-compressed HTML in memory. Never imports card/worker.ts or @resvg/resvg-js; lazily loads card/drawer.ts only on publish.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/routes/showcase.ts, server/src/routes/showcaseWrite.ts, server/src/showcaseStore.ts, server/src/showcasePage.ts",
+                "at": "2027-01-02T06:40:00.000Z"
               }
             }
           }
@@ -1235,6 +1265,86 @@
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
+          },
+          {
+            "id": "draw-card",
+            "from": "links",
+            "to": "cards",
+            "label": "Draw card",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 6000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts",
+                "at": "2027-01-02T03:40:00.000Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts",
+                "at": "2027-01-02T03:40:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "serve-showcase",
+            "from": "routes",
+            "to": "showcase",
+            "label": "Public & moderation",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/service.ts, server/src/routes/showcase.ts",
+                "at": "2027-01-02T05:55:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "showcase-store",
+            "from": "showcase",
+            "to": "records",
+            "label": "Pages & moderation",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/showcaseStore.ts",
+                "at": "2027-01-02T05:55:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "showcase-draw-card",
+            "from": "showcase",
+            "to": "cards",
+            "label": "Draw card on publish",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 6000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/main.ts, server/src/routes/showcaseWrite.ts, server/src/card/drawer.ts",
+                "at": "2027-01-02T06:40:00.000Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts",
+                "at": "2027-01-02T06:40:00.000Z"
+              }
+            }
           }
         ],
         "layout": {
@@ -1271,6 +1381,18 @@
           "review": {
             "x": 486,
             "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "cards": {
+            "x": 922,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "showcase": {
+            "x": 922,
+            "y": 50,
             "w": 264,
             "h": 120
           }

@@ -66,6 +66,11 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
     if (!kept) return reply(404, allowed, { error: 'none' })
     if (!mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
     await env.SHARES.delete(name)
+    // A link record goes with the link, so My links does not outlive it. A team link's record went through its own admission.
+    if (env.RECORDS) {
+      const record = await env.RECORDS.get(name)
+      if (record?.mode === 'link') await env.RECORDS.delete(name)
+    }
     return reply(204, allowed)
   }
   if (request.method !== 'PUT') return reply(404, allowed, { error: 'unknown' })
@@ -80,8 +85,9 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
 
   const site = env.TURNSTILE_SITE_KEY ?? ''
   const secret = env.TURNSTILE_SECRET_KEY ?? ''
-  // A Google account is already shown to be a person. Turnstile is for every other upload.
-  if (signed?.signInProvider !== 'google.com') {
+  // An accepted sign-in is already shown to be a person: Google at sign-in, GitHub when the service
+  // confirmed its address. Turnstile is for every other upload.
+  if (!signed) {
     if (site === '' || secret === '') {
       if (site !== secret) return reply(503, allowed, { error: 'setup' })
       // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
@@ -115,5 +121,24 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
     },
     httpMetadata: { contentType: 'application/octet-stream' },
   })
+  // A signed put gives the link its My-links record, and any later put of a recorded link keeps it true — the same
+  // expiry and word the bucket now holds. A team link's record is never touched here.
+  if (env.RECORDS) {
+    const record = await env.RECORDS.get(name)
+    if (signed && !record) {
+      await env.RECORDS.put(name, {
+        ownerUid: signed.uid,
+        mode: 'link',
+        title: '',
+        ...(nextEdit ? { wordDigest: nextEdit } : {}),
+        blobName: name,
+        createdAt: new Date(madeAt),
+        updatedAt: new Date(madeAt),
+        expiresAt: new Date(expiresAt),
+      })
+    } else if (record?.mode === 'link') {
+      await env.RECORDS.put(name, { ...record, ...(nextEdit ? { wordDigest: nextEdit } : {}), updatedAt: new Date(madeAt), expiresAt: new Date(expiresAt) })
+    }
+  }
   return reply(kept ? 200 : 201, allowed, { id: name, expiresAt })
 }

@@ -1,9 +1,11 @@
+import { reviewAudit } from './reviewAudit.ts'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import type { LinkReview, ReviewDecision, ReviewView } from '../io/linkReview.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
 import { setOrigin } from '../state/teamLinks.ts'
 import type { Followed } from './followForAccount.ts'
 
@@ -46,6 +48,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the version review of a team link', () => {
+  it('limits a card to its original review and restores the full list on manual reopen', () => {
+    useUi.setState({ versionReview: true, reviewTarget: { share: LINK, version: 1, linkMadeAt: AT, id: useDiagrams.getState().id } })
+    const both = [review(2), review(1)]
+    const opened = show(2, both)
+    expect(opened).toContain('Open version 1')
+    expect(opened).not.toContain('Open version 2')
+    expect(opened).not.toContain('Download review history')
+    expect(show(2, both, { linkMadeAt: '2026-12-21T10:00:00.000Z' })).toContain('unavailable')
+    expect(show(2, [review(2)])).not.toContain('Open version 2')
+    useUi.getState().setVersionReview(false)
+    expect(show(2, both)).toContain('Open version 2')
+  })
+
   it('offers a request only to someone who can ask, and only while the latest version has none', () => {
     show(2, [], { canRequest: true })
     expect(panel.button('Ask for a review of version 2')).toBeDefined()
@@ -112,4 +127,23 @@ describe('the version review of a team link', () => {
     panel.click('Open version 1')
     expect(openReviewedVersion).toHaveBeenCalledExactlyOnceWith(LINK, 2, 'view')
   })
+})
+
+it('preserves original assignments, replacements and changed decisions in the audit trail', () => {
+  const first = { ...decision(CAT, 'changes', 'No backup'), at: '2026-12-20T10:02:00Z' }
+  const last = { ...decision(CAT, 'approve', 'Failover verified'), at: '2026-12-20T10:04:00Z' }
+  const version = review(4, {
+    outcome: 'approved', reviewers: [{ by: CAT, decision: last, canOpen: true }],
+    replaced: [{ by: 'ana@acme.example', from: BEN, to: CAT, at: '2026-12-20T10:01:00Z' }],
+    decisions: [first, last], comments: [
+      { by: CAT, at: '2026-12-20T10:03:00Z', text: 'Testing' },
+      { by: CAT, at: '2026-12-20T10:03:30Z', text: 'Verified', chat: true },
+    ],
+  })
+  const audit = reviewAudit(version)
+  expect(audit.events.map(event => event.action)).toEqual(['Requested review', 'Replaced reviewer', 'Requested changes', 'Commented via Slack', 'Commented via Google Chat', 'Approved'])
+  expect(audit.events[0]).toMatchObject({ reviewers: [BEN] })
+  expect(audit.reviewers).toEqual([{ by: CAT, decision: last }])
+  expect(show(5, [version])).toContain('Review audit trail · Version 4')
+  expect(panel.button('Download review history')).toBeDefined()
 })

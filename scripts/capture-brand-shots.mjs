@@ -2,8 +2,8 @@ import { libraryExample } from './smoke-landing.mjs'
 /*
  * The two canvas screenshots the brand keeps: docs/images/review-tab.png, the whole app at a
  * laptop's size with the Orders system example open, and docs/brand/og-canvas.png, the crop of it
- * that renderOgImage() in scripts/icons.ts composes into the social preview card. Run `npm run
- * build` first, then `node scripts/capture-brand-shots.mjs`. The canvas zoom controls are hidden
+ * that renderOgImage() in scripts/icons.ts composes into the social preview card. Run `bun run
+ * build` first, then `bun scripts/capture-brand-shots.mjs`. The canvas zoom controls are hidden
  * for the shot, so no control is cut in half by the crop's edge.
  */
 import { readFile } from 'node:fs/promises'

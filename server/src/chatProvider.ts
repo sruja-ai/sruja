@@ -4,7 +4,7 @@ import { CHAT_ENDPOINT, type ChatProvider } from './chatReviews.ts'
 
 const api = 'https://chat.googleapis.com/v1/'
 
-export function chatProvider(project: string, domain: string, verify: (uid: string, email: string, authTime?: number, expectedSub?: string) => Promise<boolean>,
+export function chatProvider(project: string, verify: (uid: string, email: string, authTime?: number, expectedSub?: string) => Promise<boolean>,
   auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/chat.bot'] }), client = new OAuth2Client(), send = fetch): ChatProvider {
   async function call(path: string, body?: object) {
     const token = await auth.getAccessToken()
@@ -27,7 +27,8 @@ export function chatProvider(project: string, domain: string, verify: (uid: stri
         return claims?.email_verified === true && claims.email === 'service-' + project + '@gcp-sa-gsuiteaddons.iam.gserviceaccount.com'
       } catch { return false }
     },
-    async account(email, authTime) {
+    async account(email, domain, authTime) {
+      if (!domain || !email.endsWith('@' + domain)) return
       const user = await getAuth().getUserByEmail(email)
       const sub = user.customClaims?.hdSub
       if (user.customClaims?.hd !== domain || typeof sub !== 'string' || !/^\d+$/.test(sub) ||

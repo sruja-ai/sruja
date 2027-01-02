@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { leftUnsure, noteUnsure } from './accountClaims.ts'
-import { canUseTeamLinks, ownerOf } from './firebaseAuth.ts'
+import { canUseTeamLinks, ownerOf, sealsWithSignIn } from './firebaseAuth.ts'
 import type { StorageLike } from './storage.ts'
 
 /*
@@ -64,4 +64,16 @@ it('names Google and GitHub sign-ins of one account differently, and counts both
   const github = { uid: 'one', email: null, hd: null, provider: 'github', personalGithub: true } as const
   expect(ownerOf(github)).not.toBe(ownerOf(google))
   expect([google, github, null, { uid: 'one', email: null, hd: null, provider: 'github', sessionFailed: true } as const].map(canUseTeamLinks)).toEqual([true, true, false, false])
+})
+
+describe('sealsWithSignIn', () => {
+  it.each([
+    ['nobody', null, false],
+    ['a Google sign-in', {}, true],
+    ['a GitHub sign-in the service has confirmed', { provider: 'github' as const, personalGithub: true as const }, true],
+    ['a GitHub sign-in without its confirm', { provider: 'github' as const }, false],
+    ['a sign-in whose provider cannot be read', { provider: 'unknown' as const }, false],
+  ] as [string, Parameters<typeof sealsWithSignIn>[0], boolean][])('says whether the service takes %s', (_label, who, wanted) => {
+    expect(sealsWithSignIn(who)).toBe(wanted)
+  })
 })

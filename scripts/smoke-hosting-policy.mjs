@@ -3,7 +3,7 @@
  * the app checks a saved diagram against a schema it compiles with eval, so a policy without 'unsafe-eval' breaks the
  * page only when it is opened again. Also checks that the policy still refuses scripts the app did not ship.
  *
- * Run `npx vite build`, then `node scripts/smoke-hosting-policy.mjs`. SMOKE_BROWSER names another browser.
+ * Run `bun --bun run vite build`, then `bun scripts/smoke-hosting-policy.mjs`. SMOKE_BROWSER names another browser.
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'

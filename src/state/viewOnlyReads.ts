@@ -36,7 +36,11 @@ export function viewOnlyReadLines(source: string, fileName: string): number[] {
 /** The whole program as one node. A file that does not parse is named, since the parser's message is not. */
 function parseSource(source: string, fileName: string): AstNode {
   try {
-    return parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] }) as unknown as AstNode
+    // JSX syntax lives in .tsx files: in a .ts one `<T>` is a generic arrow, which the jsx plugin reads as a tag.
+    return parse(source, {
+      sourceType: 'module',
+      plugins: fileName.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+    }) as unknown as AstNode
   } catch (error) {
     throw new Error(`${fileName} does not parse: ${error instanceof Error ? error.message : String(error)}`)
   }

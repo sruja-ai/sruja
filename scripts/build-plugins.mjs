@@ -5,7 +5,7 @@
  * self-contained copy of the command-line tool, so an agent can run Sruja in a project with
  * nothing else installed.
  *
- * Run `npm run build:plugins` from the repository root. The output lands in `dist-plugins/`.
+ * Run `bun run build:plugins` from the repository root. The output lands in `dist-plugins/`.
  */
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

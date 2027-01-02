@@ -1,4 +1,4 @@
-// Run with VITE_VERSION_REVIEW=1 VITE_SLACK_NOTIFY=1 node scripts/smoke-slack-notify.mjs, or as part of smoke:chromium. The owner
+// Run with VITE_VERSION_REVIEW=1 VITE_SLACK_NOTIFY=1 bun scripts/smoke-slack-notify.mjs, or as part of smoke:chromium. The owner
 // connects a link to a Slack workspace, tells one reviewer privately, and finds the copy fallback still there. Slack is stood in
 // for: nothing leaves this machine, and the token never reaches the browser.
 import assert from 'node:assert/strict'
@@ -9,11 +9,11 @@ import { reviewBlocks } from '../server/src/slackCard.ts'
 import { slackProvider } from '../server/src/slackProvider.ts'
 import { block, bundle, DOMAIN, drawing, fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
 
-const animated = process.env.SMOKE_ORBIT === '1'
 const FIRST = drawing([block('api', 'Orders API'), block('ledger', 'Ledger')], [{ id: 'call', from: 'api', to: 'ledger', props: {} }])
 const BEN = `ben@${DOMAIN}`
 const TOKEN = 'xoxb-smoke-token'
 const APP = 'https://app.example'
+const animated = process.env.SMOKE_ORBIT === '1'
 
 /** Run the production provider against a local Slack API fixture. */
 const fakeSlack = () => {
@@ -69,13 +69,14 @@ async function join(browser, url, service, uid, phone, reviewHash) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
   page.setDefaultTimeout(20_000)
-  const person = { page, context, errors: [], writes: [], offline: false }
+  const person = { page, context, versionReads: 0, errors: [], writes: [], offline: false }
   page.on('pageerror', (error) => person.errors.push(error.message))
   await context.route('**/test-share/**', async (route) => {
     const asked = route.request()
     if (person.offline) return route.abort('failed')
     const path = asked.url().split('/test-share')[1]
     const isWrite = asked.method() !== 'GET'
+    if (!isWrite && path === '/s/' + LINK + '/versions/1') person.versionReads++
     if (isWrite && asked.frame().page() === page) person.writes.push(path)
     const answer = await service.request(SERVICE + path, {
       method: asked.method(), headers: { Authorization: asked.headers().authorization ?? '' }, ...(isWrite ? { body: asked.postData() } : {}),
@@ -102,7 +103,7 @@ async function join(browser, url, service, uid, phone, reviewHash) {
   })
   if (reviewHash) await page.addInitScript((who) => sessionStorage.setItem('smoke-user', who), uid)
   await page.goto(url + (reviewHash ?? '?example=orders'))
-  if (!reviewHash?.includes('view=orbit')) await resumeIfLanded(page)
+  if (!reviewHash?.includes('&review=chat') && !reviewHash?.includes('view=orbit')) await resumeIfLanded(page)
   if (!reviewHash) await page.evaluate((who) => { window.discussionSmoke.cameFromLink(); window.discussionSmoke.signIn(who) }, uid)
   person.dialog = page.getByRole('dialog', { name: 'Version review' })
   person.act = (control) => phone ? control.tap() : control.press('Enter')
@@ -130,6 +131,13 @@ async function join(browser, url, service, uid, phone, reviewHash) {
 
 /** What the browser of a page keeps, as one text, to look for a secret in. */
 const storageOf = (page) => page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]))
+
+async function captureReview(person, button, path) {
+  await person.page.setViewportSize({ width: 1280, height: 800 })
+  await button.scrollIntoViewIfNeeded()
+  await person.page.evaluate(() => document.fonts.ready)
+  await person.page.screenshot({ path, animations: 'disabled', caret: 'hide' })
+}
 
 async function connectAndNotify(browser, url, service, slack) {
   const ana = await join(browser, url, service, 'ana', false)
@@ -212,7 +220,7 @@ async function connectAndNotify(browser, url, service, slack) {
     await ana.fits('desktop with Slack connected')
 
     for (const phone of [false, true]) {
-      const ben = await join(browser, url, service, 'ben', phone, new URL(slack.posts[0].text.split(' ').at(-1)).hash + (animated ? '&view=orbit' : ''))
+      const ben = await join(browser, url, service, 'ben', phone, new URL(slack.chat[0].cardsV2[0].card.sections[0].widgets[1].buttonList.buttons[0].onClick.openLink.url).hash + (animated ? '&view=orbit' : ''))
       try {
         if (animated) {
           const viewer = ben.page.getByRole('dialog', { name: '3D overview' })
@@ -228,7 +236,7 @@ async function connectAndNotify(browser, url, service, slack) {
           await viewer.getByRole('button', { name: 'Close' }).click()
           await resumeIfLanded(ben.page)
         }
-        await ben.open()
+        await ben.card(1).getByRole('button', { name: 'Enable Google Chat actions' }).waitFor({ timeout: 8000 })
         await ben.act(ben.button('Enable Google Chat actions'))
         await ben.button('Disable Google Chat actions').waitFor()
         await ben.fits('Google Chat permission')
@@ -246,6 +254,13 @@ async function connectAndNotify(browser, url, service, slack) {
         await ben.fits('Slack permission')
         await ben.act(ben.button('Disable Slack actions'))
         await ben.button('Enable Slack actions').waitFor()
+        await ben.act(ben.button('Open version 1'))
+        await ben.dialog.waitFor({ state: 'hidden' })
+        assert.equal(await ben.page.getByText(/The drawing changed/).count(), 0)
+        await ben.page.locator('.react-flow__node').filter({ hasText: 'Ledger' }).waitFor()
+        assert.equal(ben.versionReads, 1, 'Inspect the drawing already imported from the card')
+        await ben.open()
+        await ben.button('Enable Google Chat actions').waitFor()
         assert.deepEqual(ben.errors, [])
       } finally {
         await ben.context.close()
@@ -349,9 +364,13 @@ async function revokedDisconnectWalk(browser, url, service) {
 
 /** The owner connects a Slack workspace to a team link and tells one reviewer privately, against the real service code with Slack stood in for. The build has it switched on. */
 export async function checkSlackNotify(browser) {
+  return runReviewWalk(browser)
+}
+
+export async function runReviewWalk(browser, shots) {
   const before = { review: process.env.VITE_VERSION_REVIEW, slack: process.env.VITE_SLACK_NOTIFY }
   process.env.VITE_VERSION_REVIEW = '1'
-  process.env.VITE_SLACK_NOTIFY = '1'
+  process.env.VITE_SLACK_NOTIFY = shots ? '0' : '1'
   const vite = await createServer({ plugins: [fixture], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   try {
     await vite.listen()
@@ -379,6 +398,33 @@ export async function checkSlackNotify(browser) {
         SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
     }
     const service = await createPilot()
+    if (shots) {
+      const url = vite.resolvedUrls.local[0]
+      const ana = await join(browser, url, service, 'ana', false)
+      try {
+        await ana.open()
+        await ana.act(ana.button('Ask for a review of version 1'))
+        await ana.dialog.getByLabel('Who should review version 1?').fill(BEN)
+        await ana.act(ana.button('Ask for the review'))
+        const notify = ana.button(`Notify ${BEN} in Google Chat`)
+        await captureReview(ana, notify, shots + '/01-send.png')
+        await ana.act(notify)
+        await ana.card(1).getByText('Google Chat: sent', { exact: true }).waitFor()
+      } finally {
+        await ana.context.close()
+      }
+      assert.equal(slack.chat.length, 1)
+      const link = slack.chat[0].cardsV2[0].card.sections[0].widgets[1].buttonList.buttons[0].onClick.openLink.url
+      const ben = await join(browser, url, service, 'ben', false, new URL(link).hash)
+      try {
+        await ben.ready()
+        await ben.page.getByText(/Opened .* from a shared link/).waitFor({ state: 'hidden' })
+        await captureReview(ben, ben.button('Enable Google Chat actions'), shots + '/02-review.png')
+      } finally {
+        await ben.context.close()
+      }
+      return
+    }
     const mobile = await join(browser, vite.resolvedUrls.local[0], service, 'ana', true)
     try {
       await mobile.open()
@@ -409,7 +455,7 @@ export async function checkSlackNotify(browser) {
   }
 }
 
-// Run on its own: node scripts/smoke-slack-notify.mjs
+// Run on its own: bun scripts/smoke-slack-notify.mjs
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { chromium } = await import('playwright')
   const browser = await chromium.launch()

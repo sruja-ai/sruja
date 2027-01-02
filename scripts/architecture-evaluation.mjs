@@ -4,8 +4,8 @@ import { appendFileSync } from 'node:fs'
 const model = 'architecture/system.json'
 
 export function relevant(path) {
-  if (path === model || path === '.github/workflows/ci.yml' || path === 'scripts/architecture-evaluation.mjs') return true
-  if (/^(server\/)?(package(-lock)?\.json|firebase\.json|firestore\.rules|Dockerfile)$/.test(path)) return true
+  if (path === '.bun-version' || path === model || path === '.github/workflows/ci.yml' || path === 'scripts/architecture-evaluation.mjs') return true
+  if (/^(server\/)?(package\.json|bun\.lock|firebase\.json|firestore\.rules|Dockerfile)$/.test(path)) return true
   if (path.startsWith('server/infra/')) return true
   return /^(?:(?:server|cli)\/)?src\/.+\.[cm]?[jt]sx?$/.test(path) &&
     !/\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(testing|__tests__)\//.test(path)
@@ -42,8 +42,8 @@ export function report(base, head, diagrams, diff) {
     if (diff[key].length > 10) lines.push(`    … ${diff[key].length - 10} more`)
   }
   lines.push('', 'Record any decision, test or remaining gap in the PR. Reproduce from the test merge with:', '',
-    '    npm run -s cli -- questions architecture/system.json',
-    `    npm run -s cli -- diff --base ${base} architecture/system.json`, '')
+    '    bun run --silent cli questions architecture/system.json',
+    `    bun run --silent cli diff --base ${base} architecture/system.json`, '')
   return lines.join('\n')
 }
 

@@ -19,7 +19,7 @@ are stable, so a refined version takes the place of the file it replaces and not
 
 The icon of a browser's tab and the icon a phone shows are not in this folder, because a browser
 fetches them as they are: they are `public/favicon.svg`, and `public/favicon-16.svg` for 16 pixels,
-where the curve of the mark cannot be made out. `npm run icons` writes the other two icon files
+where the curve of the mark cannot be made out. `bun run icons` writes the other two icon files
 from them. [The decisions](../decisions.md#the-name) say why they are drawn the way they are.
 
 ## Colours
@@ -48,14 +48,14 @@ same everywhere. Space Grotesk is by Florian Karsten and is under the
 ## Social preview
 
 `public/og-image.png` is rendered by `renderOgImage()` in `scripts/icons.ts` and rewritten by
-`npm run icons`. It combines `sruja-logo-dark.svg`, `og-canvas.png`, and the tagline and the
+`bun run icons`. It combines `sruja-logo-dark.svg`, `og-canvas.png`, and the tagline and the
 `sruja.ai` pill, set in `fonts/SpaceGrotesk-Bold-subset.ttf`, a subset of Space Grotesk Bold
 under the SIL OFL 1.1 (`fonts/OFL-SpaceGrotesk.txt`), which allows the subsetting.
 
 `review-tab.png` is a screenshot of the app at 1440×900, and `og-canvas.png` (1200×653) its crop:
 the canvas and the review, under the app's top bar and over its status bar, with the canvas zoom
 controls hidden so no control is cut by the crop's edge. Both are rewritten together by
-`node scripts/capture-brand-shots.mjs` after `npm run build`.
+`bun scripts/capture-brand-shots.mjs` after `bun run build`.
 
 The subset holds only the letters the two set lines use, so the render reads no system font and a
 missing letter would draw as nothing. If a line changes, cut the subset again over its new text

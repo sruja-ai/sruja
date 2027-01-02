@@ -1,6 +1,6 @@
 /*
  * A smoke test of the keyboard's travel inside a dialog, against a build made for the walk
- * (`npm run smoke:dialog` builds it with the walk's own dialog in it): a dialog that marks nothing
+ * (`bun run smoke:dialog` builds it with the walk's own dialog in it): a dialog that marks nothing
  * `data-first`, so the card itself takes the focus first, holding a link, a place to write, and a
  * button held disabled at the end — the cases the travel must answer. Tab and Shift+Tab go round
  * what the keys can reach and no further, in both directions, past either end coming round the
@@ -9,8 +9,8 @@
  * own — the ask before a system goes — is walked beside it, with the control it marks `data-first`
  * taking the focus first.
  *
- * Run `npm run smoke:dialog` (it builds the walk's own build into dist-dialog first). The browser
- * is Chromium unless `SMOKE_BROWSER` names another (`npx playwright install chromium`).
+ * Run `bun run smoke:dialog` (it builds the walk's own build into dist-dialog first). The browser
+ * is Chromium unless `SMOKE_BROWSER` names another (`bun run playwright install chromium`).
  */
 import assert from 'node:assert/strict'
 import { openDiagrams } from './smoke-landing.mjs'

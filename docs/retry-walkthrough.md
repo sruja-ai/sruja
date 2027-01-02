@@ -1,24 +1,17 @@
 # Find and fix a retry problem before merging
 
-[Checkout → Orders → Payments](examples/checkout-retries.json) has two retries on each
-connection. Checkout can make three attempts, and each can trigger three attempts by Orders.
-That gives **up to nine calls to Payments** for one checkout. This is a worst case allowed
-by the diagram. It does not measure production traffic.
+[Open the checkout review in Sruja](https://app.sruja.ai/?example=checkout-incident&review=1) to try the question in the browser. The example has **Checkout → Orders → Payments** with two retries on each connection. Checkout can make three attempts, and each can trigger three attempts by Orders: **up to nine calls to Payments** for one checkout. This is a worst case allowed by the diagram, not a measurement of production traffic.
 
 ## Follow the question in the editor
 
-Open the [example JSON](examples/checkout-retries.json) from the Library in Sruja.
-In **Review**, select **What happens when retries stack on retries?** The drawing
-highlights **Orders → Payments**. If the panel closes on a phone, reopen **Review panel**.
-Select **Open the properties of Orders → Payments**, set **Retries** to **0**,
-then choose **Back to review**.
-The question disappears. Checkout still has two retries, so it can reach Payments
-up to three times. Keep the original example unchanged for the comparison below.
+In **Review**, select **What happens when retries stack on retries?** The drawing highlights **Orders → Payments**. On a phone, reopen **Review panel** if it closes. Before changing anything, open **Show Why this question** and read the reason and suggested check. That explanation shows how retries compound along the path; it does not say the running system made nine calls.
+
+Choose **Open the properties of Orders → Payments**, set **Retries** to **0**, then choose **Back to review**. The stacked-retry question should clear. Checkout still has two retries, so it can reach Payments up to three times. Choose **More → Download**, then reopen the JSON with **Library → Open a file…** and check that the saved retry count is `0`. The original example remains available for comparison.
 
 ## Reproduce a failing check and its recovery
 
 From the repository root with dependencies installed, make a corrected copy in a fresh
-temporary directory. These commands use a POSIX shell and Node 26 or later.
+temporary directory. These commands use a POSIX shell, Bun and Node 26 or later.
 
 ```sh
 work=$(mktemp -d)
@@ -35,7 +28,7 @@ JS
 Treat the corrected copy as the approved base. Propose adding retries back to Orders.
 
 ```sh
-npm run cli -- diff --gate "$work/single.json" "$work/stacked.json"
+bun run cli diff --gate "$work/single.json" "$work/stacked.json"
 ```
 
 Expect exit **1** and a new invariant named `core-retry-amplification@e2`.
@@ -43,13 +36,13 @@ The first path is always the base. Reversing the files models a pull request tha
 removes the extra retries from an already affected branch.
 
 ```sh
-npm run cli -- diff --gate "$work/stacked.json" "$work/single.json"
+bun run cli diff --gate "$work/stacked.json" "$work/single.json"
 ```
 
 Expect exit **0** and the retry question listed as settled. To test the corrected
 proposal against the original approved base, compare `single.json` with itself.
 The gate checks for newly introduced violations. A clean gate can coexist with older
-issues. Use `npm run cli -- check "$work/single.json"` for the whole drawing.
+issues. Use `bun run cli check "$work/single.json"` for the whole drawing.
 Exit **2** means the comparison could not run. Check the paths and JSON before retrying.
 
 ## See a known problem get worse
@@ -64,7 +57,7 @@ const drawing = JSON.parse(readFileSync(dir + '/stacked.json', 'utf8'))
 drawing.edges.find(edge => edge.id === 'e2').props.retries = 3
 writeFileSync(dir + '/worse.json', JSON.stringify(drawing, null, 2))
 JS
-npm run cli -- diff --gate "$work/stacked.json" "$work/worse.json"
+bun run cli diff --gate "$work/stacked.json" "$work/worse.json"
 ```
 
 Expect `worst-case calls increased from 9 to 12: Checkout → Orders → Payments` and exit **0**.
@@ -86,7 +79,7 @@ const drawing = JSON.parse(readFileSync(dir + '/stacked.json', 'utf8'))
 delete drawing.edges.find(edge => edge.id === 'e2').props.retries
 writeFileSync(dir + '/lost.json', JSON.stringify(drawing, null, 2))
 JS
-npm run cli -- diff --gate "$work/stacked.json" "$work/lost.json"
+bun run cli diff --gate "$work/stacked.json" "$work/lost.json"
 ```
 
 Expect exit **1**, the question listed as unverified and
@@ -96,11 +89,11 @@ on that connection until you enter a number.
 
 ## Check the same evidence with an agent
 
-Start the [MCP server](cli.md#mcp-server) with `npm run --silent cli -- mcp --allow "$work"`.
+Start the [MCP server](cli.md#mcp-server) with `bun run --silent cli mcp --allow "$work"`.
 In your MCP client, call `review_open` with `{"path":"stacked.json"}` and look for
 `core-retry-amplification` on connection `e2`. Call `review_diff` with
 `{"beforePath":"stacked.json","afterPath":"single.json"}`. Its `settled` list
 contains the same question that disappeared in the editor.
 
 To run the comparison across all three interfaces without setting up a client, use
-`npm test -- cli/src/parity.test.ts -t "checkout retry"`.
+`bun run test cli/src/parity.test.ts -t "checkout retry"`.

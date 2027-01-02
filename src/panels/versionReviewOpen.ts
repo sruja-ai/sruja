@@ -1,6 +1,7 @@
 import type { WaitingReview } from '../io/linkReview.ts'
 import type { Model } from '../model/types.ts'
 import { localIdOf, useDiagrams } from '../state/diagrams.ts'
+import { resumeDiagram } from '../state/overviewNavigation.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { UiState } from '../state/ui.ts'
@@ -48,6 +49,17 @@ export type ReviewAction = 'view' | 'decide' | 'discuss'
 
 /** Opens a version from the review sheet, or only closes the sheet where that version is what stands behind it. A person who still has to decide on it is told where to do that. */
 export async function openReviewedVersion(share: string, version: number, action: ReviewAction): Promise<void> {
+  // A card already imported its exact version. Never fetch it again by a potentially reused link name.
+  const target = useUi.getState().reviewTarget
+  if (target) {
+    if (target.share !== share || target.version !== version || target.id !== useDiagrams.getState().id) {
+      useUi.getState().setVersionReview(false)
+      useUi.getState().toast('info', 'The drawing changed. Reopen the card to inspect the requested version.')
+      return
+    }
+    openedCopy = { share, version, id: target.id, model: useDiagram.getState().model }
+    resumeDiagram()
+  }
   const wasShown = isOnShow(share, version)
   if (wasShown) useUi.getState().setVersionReview(false)
   const isShown = wasShown || (await openFromSheet(share, version, (ui) => ui.versionReview, (ui) => ui.setVersionReview(false)))

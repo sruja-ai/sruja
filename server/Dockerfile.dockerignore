@@ -13,3 +13,9 @@ public
 # COPY server/src only needs runtime files.
 server/src/**/*.test.ts
 server/test/**
+# The card's development tools: what its tests build copies from, and the measurement tool, which is
+# mounted into an image to measure it and never runs in one.
+server/src/card/fixtures.ts
+server/src/card/measure.ts
+# The shared folders the image copies whole carry their tests too; the service never loads one.
+src/**/*.test.ts

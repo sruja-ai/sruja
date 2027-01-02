@@ -301,7 +301,7 @@ The brief asked for the simplest option, recorded here.
   is given a new year.
 - **The service refuses** more than 512 kB, which a diagram of forty blocks does not come near at 15 kB sealed; a
   share 365 days after it was last made or replaced; a write from a page not named in `ALLOWED_ORIGINS`; more than
-  twenty shares a minute from one address; anything without the proof of a person where a check is set up; and,
+  twenty shares a minute from one address; anything unsigned, without the proof of a person where a check is set up; and,
   since 13 December, anything not shaped as the seal the app makes, so that it is a store of sealed diagrams and of
   nothing else. What it gives back is bytes to save, and is never shown as a page. With one half of a check set up
   and not the other, it keeps nothing and says why.
@@ -309,7 +309,13 @@ The brief asked for the simplest option, recorded here.
   secret key lives in Secret Manager. With neither, the service keeps a share only where every page that may write is on this
   machine, as it is when the service is tried. Until 13 December it kept a share from anywhere with no check, so a
   service put out before its two keys were set was open to scripts. The service is a public API on Cloud Run; the
-  check is the one thing between a script and the bucket.
+  check is the one thing between a script and the bucket; a signed-in put stands in its place with the sign-in itself.
+- **On 2 January the check became a guest's check.** Every sign-in the service accepts — Google, or a GitHub account
+  it has confirmed by address — stands as the proof of person on a sealed put, where before only Google did. This
+  replaces the 27 December rule that asked GitHub sign-ins for the check. The app now sends the sign-in with the
+  sealed put, so a link made or updated while signed in carries the owner and shows in My links, and taking over a
+  link that already has an owner stays refused. Guests keep the check; a limiter outage still lets signed puts
+  through.
 - **The service is written to be tried without any cloud.** Its whole logic is one function over the part of a
   bucket's interface that it uses. Its tests, and the app's tests that talk to it, run it on a bucket that is a
   map. It was then run in Cloudflare's own runtime on this machine, and later behind a thin Node adapter for

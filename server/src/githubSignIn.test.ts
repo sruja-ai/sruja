@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PERSONAL_LINK_LIMIT, PROOF_HEADER } from '../../src/io/shareProtocol.ts'
+import { EDIT_HEADER, PERSONAL_LINK_LIMIT, PROOF_HEADER } from '../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../test/shareDb.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import type { Who } from './http.ts'
@@ -7,6 +7,7 @@ import { meShares } from './routes/session.ts'
 import { answer, type Env } from './service.ts'
 import { startSession, type SessionDeps } from './session.ts'
 import { shareRecords } from './shareRecords.ts'
+import { digest } from './words.ts'
 
 const auth = { verifyIdToken: vi.fn(), getUser: vi.fn(), setCustomUserClaims: vi.fn() }
 vi.mock('firebase-admin/app', () => ({ getApps: () => [], initializeApp: vi.fn() }))
@@ -210,15 +211,48 @@ describe('what a GitHub account may do', () => {
     expect((await call(github('ana'), 'PUT', PERSONAL, { ...drawing, audience: 'personal' })).body).toEqual({ error: 'links-full' })
   })
 
-  it('still has to show a person is there before an upload anyone can open', async () => {
+  it('stands as the proof of person on a public upload, and a guest still shows one', async () => {
     const { env, put } = world()
-    const upload = (who: Who) => answer(
-      new Request(`https://share.example${PERSONAL}`, { method: 'PUT', body: new Uint8Array(64), headers: { Authorization: 'Bearer token', [PROOF_HEADER]: '' } }),
+    const upload = (headers: Record<string, string>, who: Who | null) => answer(
+      new Request(`https://share.example${PERSONAL}`, { method: 'PUT', body: new Uint8Array(64), headers: { Authorization: who === null ? '' : 'Bearer token', ...headers } }),
       { ...env, TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret', verifyFirebase: async () => who },
     )
-    const refused = await upload(github('ana'))
-    expect([refused.status, await refused.json()]).toEqual([403, { error: 'proof' }])
+    // An accepted sign-in is the proof: the put passes the check and dies at the seal shape instead, and the bucket keeps nothing.
+    const signed = await upload({}, github('ana'))
+    expect([signed.status, await signed.json()]).toEqual([400, { error: 'shape' }])
     expect(put).not.toHaveBeenCalled()
+    // An unsigned put with no proof is refused as before.
+    const guest = await upload({ [EDIT_HEADER]: 's'.repeat(43) }, null)
+    expect([guest.status, await guest.json()]).toEqual([403, { error: 'proof' }])
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('refuses an unconfirmed GitHub bearer even with a word and a proof, so the app shares as a guest', async () => {
+    const { env, put } = world()
+    const unconfirmed: Who = { ...github('ana'), personalGithub: undefined }
+    const refused = await answer(
+      new Request(`https://share.example${PERSONAL}`, { method: 'PUT', body: new Uint8Array(64), headers: { Authorization: 'Bearer token', [EDIT_HEADER]: 's'.repeat(43), [PROOF_HEADER]: 'any' } }),
+      { ...env, TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret', verifyFirebase: async () => unconfirmed },
+    )
+    expect([refused.status, await refused.json()]).toEqual([401, { error: 'word' }])
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('keeps a My-links record for a signed link, follows the word, and takes it away with the link', async () => {
+    const { env, records } = world()
+    const ANON = '/s/anonymouslinks01'
+    const seal = () => { const bytes = new Uint8Array(30); bytes[0] = 1; return bytes }
+    const putAnon = async (word: string, who: Who | null) => answer(
+      new Request(`https://share.example${ANON}`, { method: 'PUT', body: seal(), headers: { Authorization: who === null ? '' : 'Bearer token', [EDIT_HEADER]: word } }),
+      { ...env, TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret', verifyFirebase: async () => who },
+    )
+    expect((await putAnon('s'.repeat(43), github('ana'))).status).toBe(201)
+    expect(await records.get(ANON.slice(3))).toMatchObject({ ownerUid: 'ana', mode: 'link', title: '', wordDigest: await digest('s'.repeat(43)) })
+    // A later signed put under another word moves the record's digest with the bucket's. (This world's
+    // bucket stub has no head, so every put answers 201; the digest is what shows the replace ran.)
+    expect((await putAnon('o'.repeat(43), github('ana'))).status).toBe(201)
+    expect((await records.get(ANON.slice(3)))?.wordDigest).toBe(await digest('o'.repeat(43)))
+    expect((await records.listFor('ana')).some((one) => one.id === ANON.slice(3))).toBe(true)
   })
 
   it('is offered only where the service has it on', async () => {

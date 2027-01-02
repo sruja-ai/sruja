@@ -140,8 +140,9 @@ path and any trailing slash. Retry after the change takes effect.
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
 hostname `app.sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
-checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified Google
-account can upload a snapshot without a Turnstile token. Set the optional `TURNSTILE_HOSTNAME` to the
+checks the Turnstile token before storing the snapshot. A publisher signed in with an accepted account
+(Google, or a GitHub account the service has confirmed) can upload a snapshot without a Turnstile token.
+Set the optional `TURNSTILE_HOSTNAME` to the
 hostname of the page hosting the widget, for example `app.sruja.ai`, to refuse tokens made for another host.
 It is compared exactly with the hostname Turnstile reports, not with the widget's parent domain. If the app
 is served from more than one hostname (for example the GitHub Pages origin in `ALLOWED_ORIGINS`), leave
@@ -267,8 +268,8 @@ The browser walkthrough uses simulated Slack responses.
 
 ```sh
 export SLACK_CALLBACK_ORIGIN="https://connect.sruja.ai"
-node scripts/slack-manifest.mjs
-node scripts/smoke-slack-notify.mjs
+bun scripts/slack-manifest.mjs
+bun scripts/smoke-slack-notify.mjs
 ```
 
 **Operator setup.** Obtain an independent access review and maintainer approval before provisioning
@@ -294,7 +295,7 @@ credentials, changing settings or deploying. Use a development workspace control
    Exclude OAuth callback query strings from request logs and tracing, including any Hosting request logs. Keep `SLACK_NOTIFY=false`.
 4. Deploy the service with those settings. With the pilot configured, the signed
    `POST /slack/events` endpoint is available even while sending is disabled.
-   Run `node scripts/slack-manifest.mjs --events` and update the app manifest. Confirm Slack verifies
+   Run `bun scripts/slack-manifest.mjs --events` and update the app manifest. Confirm Slack verifies
    the URL and subscribes to `app_uninstalled` and `tokens_revoked`. Verify an unsigned request gets 401.
    This endpoint never sends a message. Test revocation before rollout.
 5. In **Manage Distribution**, complete Slack’s checklist and choose **Activate Public Distribution**.
@@ -323,10 +324,10 @@ The second unchecked option replaces the PNG with an animated 640 × 360 GIF. Th
 view shows up to 12 blocks and 24 connections, omitting groups, notes and edge captions.
 Self-loops and links to groups fall back to the standard link. Motion illustrates direction
 without measuring traffic. The 3D link opens the same authenticated version. Test with
-`SMOKE_ORBIT=1 node scripts/smoke-slack-notify.mjs` before rollout.
+`SMOKE_ORBIT=1 bun scripts/smoke-slack-notify.mjs` before rollout.
 
 1. Obtain separate approval from the maintainer and workspace admin for file uploads, retention and reinstallation.
-   Review the output of `node scripts/slack-manifest.mjs --events --actions --previews` with the existing
+   Review the output of `bun scripts/slack-manifest.mjs --events --actions --previews` with the existing
    HTTPS callback origin set. Omit `--actions` if actions are off. The only additional bot scope is
    [files:write](https://docs.slack.dev/reference/scopes/files.write/), which permits file management.
    No file read or public sharing scope is needed.
@@ -344,13 +345,19 @@ without measuring traffic. The 3D link opens the same authenticated version. Tes
    Review unshared files with the workspace admin. Sruja does not delete Slack copies.
 
 The service [requests a single-use upload URL](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/),
-posts raw PNG or GIF bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
+posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
-Each process allows two previews in flight. Check memory under the production container limit before enabling.
+Each process allows two previews in flight. A preview renders in the service process, outside the card
+worker's heap limit, so the two share one container, and the memory a preview leaves behind shows only
+after many of them. Before enabling, measure the deployed image under the production container limit,
+after the service has already rendered many previews and while one card draw and two previews run
+together. Enable only if the whole container stays below the limit with about 30 MiB to spare, the
+headroom the card measurement is held to, with no restart. Otherwise move the preview into the isolated
+worker first.
 A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
-**Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `node scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
+**Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `bun scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
 
 Set `SLACK_ACTIONS=false` to stop interactions and send link-only cards. This preserves saved decisions and comments. To invalidate outstanding permissions before reactivating, wait 24 hours or disconnect the affected links.
 
@@ -392,7 +399,7 @@ Run the checks that repeat every protection from [the security review](security/
 
 ```sh
 cd server
-SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> npm run smoke
+SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> bun run smoke
 ```
 
 That script covers `/health`, `/config`, the origin allow-list, the proof of a person, the size cap,
@@ -430,8 +437,8 @@ cannot claim a link, and an address in the right Workspace is not enough.
    ```sh
    cd server
    gcloud auth application-default login
-   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email>
-   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email> --confirm <code the first run shows>
+   GOOGLE_CLOUD_PROJECT=<project> bun scripts/move-team-link.ts <link id> <email>
+   GOOGLE_CLOUD_PROJECT=<project> bun scripts/move-team-link.ts <link id> <email> --confirm <code the first run shows>
    ```
 
 The script refuses an account from another Workspace, one that has changed its Google account since it last signed in, a disabled account, an address that is not verified and a link that has expired.
@@ -466,6 +473,51 @@ to check the publishers and chat channels.
 Nothing at the scale this is meant for. Cloud Run scales to zero when idle and is capped at five
 instances. A diagram of forty blocks is a share of 15 kB. The bucket holds those shares and nothing
 else, and the lifecycle rule takes each one away after its year.
+
+## Public showcase pages (`SHOWCASE`)
+
+Public pages (`GET /<id>`, `GET /<id>/card.png`), publish/withdraw/copy/opened/report/author-list endpoints, and emergency moderation controls stay off until `SHOWCASE=true`. Do not enable the flag until the `firebase.json` hosting rewrite (#1500), the composite index below, and an independent access and deletion review are complete.
+
+1. Keep `server/firestore.rules` deny-all (`allow read, write: if false;`). The service alone reads and writes `showcasePages`, `showcaseAccounts`, `showcaseReports`, and `showcaseModerationLog`.
+2. Ensure the composite index on `showcaseReports` (`status ASC`, `createdAt DESC`, collection scope) is `READY` before enabling `SHOWCASE`. `server/infra/setup.sh` creates it automatically; without it, `GET /me/moderation/reports` returns 503.
+3. Configure the runtime environment variables:
+   - `SHOWCASE=true` (omit or set `false` to disable all public and moderation routes immediately; off answers 404).
+   - `SHOWCASE_MODERATORS=<uid1>,<uid2>` (comma-separated Firebase UIDs authorized to hide/show pages, suspend/restore accounts, and read `GET /me/moderation/reports`). When setting multiple UIDs via `gcloud`, use the `^;^` separator so commas stay intact:
+     `gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" --update-env-vars="^;^SHOWCASE_MODERATORS=<uid1>,<uid2>"`
+   - `SHOWCASE_MAX_CONCURRENT_READS=32` (optional; per-instance cap on concurrent public reads. Over the bound returns `503` with `Retry-After: 5` while sealed uploads and team publishes continue normally).
+4. Create a log-based metric and alert policy on Cloud Run for the `showcase read bound reached` warning message, scoped to `resource.labels.service_name="sruja-share"`, with notification channels attached before enabling traffic.
+5. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` permanently removes both sub-documents in one transaction.
+6. Remember the GitHub sign-in distinction: `#1549` skips Turnstile for confirmed GitHub sign-ins on *sealed* links, while `#1495` keeps Turnstile required for GitHub sign-ins when publishing a *public page*.
+
+## Card drawing image and measurements
+
+The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licence (`OFL.txt`) and
+checksums (`sha256.txt`) alongside the service, along with the shared modules under `src/model`,
+`src/packs`, `src/rules`, `src/canvas/bandLabels.ts` and the listed `src/io/` files. No network
+calls, system fonts or files outside the image are used when drawing a card. The rasteriser
+(`@resvg/resvg-js`) is never loaded when the HTTP service starts: a card loads it inside the
+short-lived worker child process (`server/src/card/worker.ts`), and an opt-in Slack preview loads
+it lazily in the service itself (`server/src/slackPreview.ts`) from the first preview on.
+The service runs on Bun. The isolated renderer uses Node 26 so V8 enforces its per-process heap
+limit. The image smoke test draws a stock card and renders a Slack preview under the same 256 MiB
+container limit.
+
+`server/src/card/measure.ts` is left out of the image. To re-measure time and peak RSS inside the
+built container at the service's 256 MiB limit:
+
+```sh
+docker build -f server/Dockerfile -t sruja-share-card .
+cd server && bun src/card/measure.ts prepare > /tmp/card-requests.jsonl && cd ..
+mkdir -p "$HOME/card-out"
+docker run --rm -i --memory=256m -e CARD_OUT=/out \
+  -v "$HOME/card-out:/out" \
+  -v "$PWD/server/src/card/measure.ts:/app/server/src/card/measure.ts:ro" \
+  -v "$PWD/src/io/publicDiagram.ts:/app/src/io/publicDiagram.ts:ro" \
+  sruja-share-card bun src/card/measure.ts < /tmp/card-requests.jsonl
+```
+
+Set `-e CARD_MEMORY=<bytes>` below the measured peak to verify that the memory limit kills the
+worker and falls back to the stock or brand-only PNG while the parent stays up.
 
 ## If the address or the pages change
 
@@ -525,14 +577,24 @@ Run the editor and share service under your organization's control. This uses th
 
 ## Google Chat review pilot
 
-Google Chat reviews default off. The publication webhook cannot receive review actions. Keep it separate. A publisher chooses Google Chat, Slack or both on a saved review, then sends to an assigned reviewer. Each provider reports its own status. A missing Chat conversation or account leaves the review in Sruja and does not prevent a Slack delivery.
+Google Chat reviews default off. Use one Google Workspace add-on and one connector across organizations. For customers outside the developer organization, complete [Marketplace publication and review](https://developers.google.com/workspace/marketplace/how-to-publish). Each customer's Workspace policies determine whether an administrator must approve installation. Reviewers need a private conversation with the app. No customer-specific cloud project or callback is required.
+
+The service derives the Workspace from the stored team link. The sender and reviewer must belong to that verified Workspace. External readers can still use Sruja when invited. A publisher cannot approve their own request.
+
+The publication webhook cannot receive review actions. Keep it separate. A publisher chooses Google Chat, Slack or both on a saved review, then sends to an assigned reviewer. Each provider reports its own status. A missing Chat conversation or account leaves the review in Sruja and does not prevent a Slack delivery.
+
+See [Marketplace submission](google-chat-marketplace.md) for the listing and release checks. Route installation, removal, message, app command and button events to the same verified HTTP endpoint. Register `/help` as slash command ID 1 without a dialog. Verify the welcome, help and fallback replies with the approved testers before expanding visibility.
+
+Reviewers can send `stop` or `start` in the app DM. Firestore stores the last explicit choice and event timestamp at `chatOptOuts/{numeric Google subject}` to reject older retries. Removing the app leaves this preference intact. A card claimed before a pause may still arrive. For verified deletion requests remove the corresponding preference document. Slow card actions can send a generic progress message in the verified DM before confirmation.
 
 ### Before enabling
 
 1. Obtain access review and pilot approval. Restrict the Chat app to the approved Workspace participants. Configure a [Google Workspace add-on for Chat](https://developers.google.com/workspace/chat/convert) with direct messages and HTTP endpoints. Card buttons call the connector URL with the action and target in `commonEventObject.parameters`. The handler expects `chat.buttonClickedPayload` and returns a Chat create-message action. Participants must sign in to Sruja with their work Google account and install the app so a private conversation exists.
-2. In a separate rollout change, route only `/chat/interactions` on the connector to the share service and update the hosting policy test. Preserve the Authorization header, disable caching and exclude bodies and tokens from logs. Use `https://connect.sruja.ai/chat/interactions` as the endpoint and HTTP URL audience. Check that the [verified caller](https://developers.google.com/workspace/chat/verify-requests-from-chat) is the project-specific service account shown in Chat configuration. Reject a wrong audience or caller.
+2. Deploy the connector hosting configuration and verify that only the exact `/chat/interactions` path under `/chat` reaches the share service. Preserve the Authorization header, disable caching and exclude bodies and tokens from logs. Use `https://connect.sruja.ai/chat/interactions` as the endpoint and HTTP URL audience. Check that the [verified caller](https://developers.google.com/workspace/chat/verify-requests-from-chat) is the project-specific service account shown in Chat configuration. Reject a wrong audience or caller.
 3. Enable the Chat API in the app project. Verify that application default credentials for the runtime can obtain an app token scoped to `https://www.googleapis.com/auth/chat.bot` for that project. Check [direct message lookup](https://developers.google.com/workspace/chat/api/reference/rest/v1/spaces/findDirectMessage) with a consenting test account. Verify that its Google subject matches the Chat user resource. Stop if the runtime cannot mint that scoped token or if the app uses another event format. Do not broaden access or fall back to a space.
 4. The service needs Firebase Google sign-in, review writes, `CHAT_DOMAIN` set to one approved lowercase Workspace domain, and `CHAT_PROJECT_NUMBER` set to the numeric app project number. Only after the preceding checks set `CHAT_REVIEWS=true`. The editor uses the capability returned by the review service. Keep the existing Slack setup for combined delivery.
+
+For general availability after Marketplace approval, remove `CHAT_DOMAIN` and explicitly set `CHAT_ALL_WORKSPACES=true`. A configured `CHAT_DOMAIN` always takes precedence. With neither setting, Chat stays off. Check separate synthetic reviews in two Workspaces and confirm that a reviewer from one cannot receive or act on the other's cards.
 
 ### Acceptance and rollback
 

@@ -4,7 +4,7 @@
  */
 
 import type { DirectoryEntry } from '../../src/io/directoryEntry.ts'
-import type { AccessChange, Audience } from '../../src/io/linkAccess.ts'
+import type { AccessChange, Audience, ReaderRole } from '../../src/io/linkAccess.ts'
 import type { FeedbackReceipt, FeedbackRequest, LinkFeedback } from '../../src/io/linkFeedback.ts'
 import type { Notice, NoticesRead } from '../../src/io/linkNotices.ts'
 import type { LinkReview, ReviewReceipt, ReviewRequest } from '../../src/io/linkReview.ts'
@@ -24,7 +24,7 @@ export type Landing = { diagram: string; block?: string }
 export type NamedPerson = { external?: true; email: string; uid?: string; by: string; since: string }
 
 /** Who may read or publish to a team link besides its owner, who is offered the ownership, and the last changes, oldest first. */
-export type AccessState = { audience: Audience; readers: NamedPerson[]; publishers: NamedPerson[]; offer?: NamedPerson; changes: AccessChange[]; /** Another text after every change of access. Missing on links nobody has changed since it was added. */ revision?: string }
+export type AccessState = { audience: Audience; readers: (NamedPerson & { role?: ReaderRole })[]; publishers: NamedPerson[]; offer?: NamedPerson; changes: AccessChange[]; /** Another text after every change of access. Missing on links nobody has changed since it was added. */ revision?: string }
 
 export type ShareRecord = {
   /** The document id, so My links can open, update or stop a share. */
