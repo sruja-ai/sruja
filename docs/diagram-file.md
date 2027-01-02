@@ -8,6 +8,8 @@ in the editor. Keep the original and reduce or split a copy before opening it.
 This page describes what a diagram file contains, how the editor opens it, and what the CLI
 checks. Start with the version and envelope, then use the topic headings to find fields.
 
+## Version 1 standalone diagram
+
 ```json
 {
   "version": 1,
@@ -30,26 +32,27 @@ checks. Start with the version and envelope, then use the topic headings to find
 }
 ```
 
-- `version` on a standalone diagram is `1`. A multi-diagram export uses a real version `2`
-  envelope; each entry's `model` is still a version `1` diagram. For example:
+## Version 2 multi-diagram bundle
 
-  ```json
-  {
-    "version": 2,
-    "systems": [],
-    "diagrams": [
-      { "id": "d1", "name": "Orders", "model": { "version": 1, "nodes": [], "edges": [] } }
-    ]
-  }
-  ```
+Each bundle entry wraps a version `1` model. This copyable example shows the exported envelope shape:
 
-  The outer `systems` list can hold system records, and diagram entries can also carry `systemId`
-  and `parent`. The envelope is accepted because it has `diagrams`, not because `version: 2`
-  changes the standalone diagram format. There is no automatic migration. An unsupported diagram
-  version is refused before anything changes. Keep the original, then use a supporting release to
-  upgrade a copy or restore a version `1` backup. The CLI exits `2` on unsupported input.
+```json
+{
+  "version": 2,
+  "systems": [],
+  "diagrams": [
+    { "id": "d1", "name": "Orders", "model": { "version": 1, "nodes": [], "edges": [] } }
+  ]
+}
+```
 
-### Basic structure and display
+The outer `systems` list can hold system records, and diagram entries can also carry `systemId`
+and `parent`. The parser recognizes a bundle by its `diagrams` array. Version `2` is the bundle
+envelope version, not a standalone diagram version. There is no automatic migration. An unsupported
+diagram version is refused before anything changes. Keep the original, then use a supporting release
+to upgrade a copy or restore a version `1` backup. The CLI exits `2` on unsupported input.
+
+## Basic structure and display
 
 - `nodes` and `edges` say what the system is. `layout` says where each block sits, so a reload puts
   everything back where it was.
@@ -89,11 +92,12 @@ checks. Start with the version and envelope, then use the topic headings to find
 - A block type that no active pack defines is retained as a plain block. This lets a file remain
   visible when its defining pack is unavailable.
 
-### Connections and review results
+## Review settings and results
 
-- `dismissed` lists the review questions the user put aside, each written "ruleId:targetId".
-  `dismissalNotes` says why each was put aside, by the question's key, where a reason was given.
-### Policies and saved review records
+- `dismissed` lists review questions put aside, each written `ruleId:targetId`. `dismissalNotes`
+  gives a reason by question key when one was entered.
+
+## Policies and saved review records
 
 
 - `policies` lists the policies applied to the diagram, each a whole policy file: `schemaVersion`, `id`, `name`,
@@ -166,7 +170,7 @@ checks. Start with the version and envelope, then use the topic headings to find
   block that is not there is left out, and so is a `parent` that is missing, is not a group, names
   the block itself or loops; the block then sits at the top level. The rest opens, and a message
   says what was left out.
-### Linked diagrams and flows
+## Linked diagrams and flows
 
 - A block or a group can open another diagram with `"opens": "d_3f9a"`, the id of a saved diagram.
   A marker on it opens that diagram, and the header there shows the way back. A block with
@@ -208,7 +212,9 @@ checks. Start with the version and envelope, then use the topic headings to find
   lifelines, under **Show as a sequence** on the Flows tab (spanning all diagrams the scenario touches,
   with a band per diagram): the sequence is read from the steps each time it is shown or kept as
   Mermaid, an SVG or a PNG, and nothing of it is written to the file.
-### Context and decision records
+## Context and decision records
+
+### About and responsibilities
 
 - A block can carry `about` (`owner`, `repository`, `docs`, `api`, `dashboard`, `runbook`): each field
   is optional and omitted when empty, never drawn in exported pictures, and never sent anywhere.
@@ -228,6 +234,8 @@ checks. Start with the version and envelope, then use the topic headings to find
   the file opens, with a warning that does not repeat it, and the command line does not refuse the file for it. Fields of an
   entry that this version does not know are kept. The list goes with the diagram in a file, a copy, a share link and a team
   link, as `about` does. App versions from before this list keep it and do not show it. Omitted when there are none.
+### Decisions and access bindings
+
 - `decisions` lists the architecture decisions kept beside what they were about: each is
   `{ "id": "d1", "target": "svc1", "statement": "Queue the fulfilment, do not call it.", "context": …,
   "tradeoffs": …, "link": …, "date": …, "status": "accepted" }`. `target` names the block or the
@@ -251,6 +259,8 @@ checks. Start with the version and envelope, then use the topic headings to find
   stops the check. Omitted when there are none. App versions from before this list keep it and do not show it. To
   recover a record this version cannot read, remove it under **Decision checks** in the review (one undo step) or
   edit the list in a text editor; a file is never rewritten when it opens.
+### External and linked systems
+
 - `externalLinks` lists links to records kept elsewhere, such as an issue in any tracker, on a block, a
   connection, a flow or the diagram itself: `[{ "url": "https://tracker.example.com/item/42", "label": "Retry the charge" }]`.
   `label` is optional. The address is kept exactly as it was pasted and is never fetched. One that is not
@@ -270,7 +280,9 @@ checks. Start with the version and envelope, then use the topic headings to find
   file is read, with a warning. A file you download or save and a team link keep the list. A share link, the file
   offered while sharing and an exported picture leave it out. App versions from before this list keep it.
   Omitted when there are none.
-- `deployed` is optional: what repeated imports of one deployment remember . It is
+### Deployment and inventory records
+
+- `deployed` is optional: what repeated imports of one deployment remember. It is
   `{ "scope": "kubernetes:production", "mappings": { "kubernetes:production:service:checkoutapiv2": "svc1" },
   "ignored": ["kubernetes:production:service:tempworker"], "last": { "at": "2026-12-17", "unresolved": 0, "partial": false } }`.
   `mappings` holds the renames a person confirmed, by the deployed identity, so the next import of the
@@ -292,8 +304,10 @@ checks. Start with the version and envelope, then use the topic headings to find
   and warns about anything it leaves out,
   including every entry with a duplicate identity. The limit is 5,000 entries. Source, environment
   and revision allow 256 characters each, resource and block IDs 1,024, name 512, and time 64.
+### Review baseline and overview
+
 - `reviewBaseline` is optional: `{ "at": "2026-12-03", "by": "Asha", "snapshot": "…" }`, recorded when
-  the diagram is marked as checked . The snapshot is a projection of what the drawing
+  the diagram is marked as checked. The snapshot is a projection of what the drawing
   meant then — its blocks, connections, settings, what was put aside, which optional rules were on,
   and where a value came from (an origin, and whether it was confirmed, never who, when or how sure) —
   with the layout left out, so dragging says nothing. The live drawing is compared against it in this
@@ -303,7 +317,7 @@ checks. Start with the version and envelope, then use the topic headings to find
   read is said to be unavailable too: it is never taken for "no changes".
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
-- `overview` is optional: what the system says of itself in the overview . It is
+- `overview` is optional: what the system says of itself in the overview. It is
   `{ "purpose": "Moves money between people and shops.", "journeys": [{ "diagram": "d_top", "flow": "f1" }] }`.
   `purpose` is a maintainer's own sentence, never read out of notes or counts. `journeys` holds the
   references to the recorded scenarios that stand for the system's outcomes, in the order they are
