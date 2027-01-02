@@ -1,3 +1,4 @@
+import { ReviewDelivery } from './ReviewDelivery.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { disconnectSlack, fetchSlackConnection, notifyReviewerInSlack, startSlackConnect, attachSlackWorkspace } from '../io/linkSlack.ts'
 import type { SlackConnection } from '../io/linkSlack.ts'
@@ -125,7 +126,8 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
   }
 
   const state = slackConnectionState(connection)
-  if (state.kind === 'hidden') return null
+  const chat = reviewers.some(one => one.chatAvailable)
+  if (state.kind === 'hidden') return chat ? <ReviewDelivery {...{ share, linkMadeAt, version, reviewers }} slack={false} /> : null
   const connected = state.kind === 'ready' && state.connection.connected
   const revoked = state.kind === 'ready' && !state.connection.connected && state.connection.revoked === true
   const undecided = reviewers.filter((one) => one.decision === null)
@@ -133,7 +135,8 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     <div className="version-review-slack" aria-label={`Slack notification for version ${version}`}>
       <p className="version-review-handoff__heading">Private Slack notification</p>
       {state.kind === 'ready' && <p className="share__note">{slackConnectionWords(state.connection, owner)}</p>}
-      {state.kind === 'ready' && connected && reviewers.length > 0 && (
+      {chat && <ReviewDelivery {...{ share, linkMadeAt, version, reviewers }} slack={connected} />}
+      {!chat && state.kind === 'ready' && connected && reviewers.length > 0 && (
         <>
           <ul className="version-review-slack__reviewers" aria-label={`Reviewers of version ${version} to tell`}>
             {undecided.map((one) => (

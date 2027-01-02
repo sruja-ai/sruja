@@ -1,3 +1,4 @@
+import { readSlackNotice } from '../slackRules.ts'
 import { externalReader, signInIsFresh, TEAM_SESSION_MS } from './reader.ts'
 import { isPersonalAccount, readToLimit, reply, withinReadBudget, type Allowed, type Who } from '../http.ts'
 import type { ReviewQueue, WaitingReview } from '../../../src/io/linkReview.ts'
@@ -20,7 +21,10 @@ const LINKS_PER_BATCH = 4
 async function readChange(request: Request) {
   try {
     const body = await readToLimit(request, 8 * 1024)
-    if (body.ok) return readReview(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body.bytes)))
+    if (body.ok) {
+      const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body.bytes))
+      return value?.action === 'chat-notify' ? readSlackNotice({ ...value, action: 'notify' }) : readReview(value)
+    }
   } catch {
     // A partial body or decoder error can contain private words.
   }
@@ -49,12 +53,19 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
 
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
-  if (asked?.action === 'slack-actions') {
+  const chat = env.CHAT_REVIEWS
+  const internal = chat && chat.domain === access.record.teamDomain && access.who.hd === chat.domain && !person.external && env.REVIEW_WRITES
+  if (asked?.action === 'notify') {
+    if (!internal || !chat) return reply(403, allowed, { error: 'word' })
+    const state = await chat.notify(access.record, person, asked).catch(() => null)
+    return state ? reply(200, allowed, { state }) : reply(409, allowed, { error: 'none' })
+  }
+  if (asked?.action === 'chat-actions' || asked?.action === 'slack-actions') {
     const { who } = access
-    if (!env.SLACK_INTERACTIONS || !env.SLACK_NOTIFY || who.signInProvider !== 'google.com' ||
+    if ((asked.action === 'chat-actions' ? !internal : !env.SLACK_INTERACTIONS || !env.SLACK_NOTIFY) || who.signInProvider !== 'google.com' ||
       !who.authTime || !signInIsFresh(who, now)) return reply(403, allowed, { error: 'word' })
-    person.slackAuthTime = who.authTime
-    person.slackUntil = Math.min(now + 86400000, who.authTime * 1000 + TEAM_SESSION_MS)
+    person.actionAuthTime = who.authTime
+    person.actionUntil = Math.min(now + 86400000, who.authTime * 1000 + TEAM_SESSION_MS)
   }
   if (person.external && (asked?.action === 'request' || asked?.action === 'replace')) return reply(403, allowed, { error: 'word' })
   // Keep errors from the store, including fragments of unreadable review data, out of request logs.
@@ -67,6 +78,16 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     if (result.error === 'review-missing') return reply(409, allowed, { error: 'none' })
     if (result.error === 'review-exists') return reply(409, allowed, { error: 'review-exists' })
     return reply(400, allowed, result)
+  }
+  if ('reviews' in result) {
+    for (const review of result.reviews) {
+      if (!internal) {
+        delete review.chatActions
+        delete review.chatRevision
+      } else if (result.canRequest && review.inHistory && access.record.access?.revision) {
+        for (const one of review.reviewers) if (one.by.endsWith('@' + chat.domain)) one.chatAvailable = true
+      }
+    }
   }
   if ('reviews' in result && (!env.SLACK_INTERACTIONS || !env.SLACK_NOTIFY || !env.REVIEW_WRITES)) {
     for (const review of result.reviews) delete review.slackActions

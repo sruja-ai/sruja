@@ -1,3 +1,4 @@
+import { ReviewDelivery } from './ReviewDelivery.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { versionLinkTo } from '../io/versionLink.ts'
 import type { LinkAccess } from '../io/linkAccess.ts'
@@ -134,6 +135,9 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
 
   return (
     <section className="version-review-handoff" aria-label={`Share version ${version} for review`}>
+      {import.meta.env.VITE_SLACK_NOTIFY !== '1' && slackShown && reviewers.some(one => one.chatAvailable) && (
+        <ReviewDelivery {...{ share, linkMadeAt, version, reviewers }} slack={false} />
+      )}
       {import.meta.env.VITE_SLACK_NOTIFY === '1' && slackShown && (
         <VersionReviewSlack share={share} linkMadeAt={linkMadeAt} version={version} reviewers={reviewers} owner={access.heard?.part === 'owner'} />
       )}
